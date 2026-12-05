@@ -1,13 +1,21 @@
 package com.yezdiconnect.app.obd
 
+import com.yezdiconnect.app.diag.DiagLog
+
 /** A link to an ELM327-compatible adapter (Bluetooth LE, classic Bluetooth, or a test fake). */
 interface ElmTransport {
-    /** Sends [command] (without "\r") and returns everything the adapter replies before its '>' prompt. */
+    /**
+     * Sends [command] (without "\r") and returns everything the adapter replies before its '>' prompt.
+     * Throws [ObdTimeoutException] when no prompt arrives in time, [ObdException] when the link is lost.
+     */
     suspend fun request(command: String, timeoutMs: Long): String
     fun close()
 }
 
-class ObdException(message: String) : Exception(message)
+open class ObdException(message: String) : Exception(message)
+
+/** The adapter didn't answer in time. Often temporary (e.g. a slow K-line reply), unlike a lost link. */
+class ObdTimeoutException(message: String) : ObdException(message)
 
 /** What the adapter and the bike's engine computer (ECU) told us when connecting. */
 data class ObdInfo(val adapter: String, val protocol: String, val supportedPids: Set<Int>)
@@ -15,21 +23,83 @@ data class ObdInfo(val adapter: String, val protocol: String, val supportedPids:
 /**
  * Talks OBD-II through an ELM327-compatible adapter. Read-only: it never sends commands that
  * clear codes or change anything on the bike.
+ *
+ * Every exchange is reported to [log] (for "Share diagnostics"). Set [verbose] to false while
+ * polling to keep the log short: then only timeouts and newly appearing errors are logged.
  */
-class ElmSession(private val io: ElmTransport) {
+class ElmSession(
+    private val io: ElmTransport,
+    private val log: (String) -> Unit = {},
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    @Volatile var verbose: Boolean = true
 
-    private suspend fun cmd(command: String, timeoutMs: Long = 2_000): List<String> =
-        ElmResponse.lines(io.request(command, timeoutMs))
+    /** Last error logged per command while not verbose, so a repeating "NO DATA" is logged once. */
+    private val quietErrors = mutableMapOf<String, String>()
 
-    /** Resets the adapter, lets it find the bike's protocol, and asks which values the ECU supports. */
-    suspend fun initialize(): ObdInfo {
+    private suspend fun cmd(command: String, timeoutMs: Long = 2_000): List<String> {
+        val start = clock()
+        val raw = try {
+            io.request(command, timeoutMs)
+        } catch (e: ObdException) {
+            log("$command ✕ ${e.message} (${clock() - start} ms)")
+            throw e
+        }
+        val lines = ElmResponse.lines(raw)
+        val error = ElmResponse.error(lines)
+        val shouldLog = verbose || synchronized(quietErrors) {
+            if (error == null) {
+                quietErrors.remove(command)
+                false
+            } else {
+                quietErrors.put(command, error) != error
+            }
+        }
+        if (shouldLog) log("$command → ${DiagLog.visible(raw.trim())} (${clock() - start} ms)")
+        return lines
+    }
+
+    /**
+     * Resets the adapter, finds the bike's protocol and asks which values the ECU supports.
+     * If the adapter's auto-detect fails, the protocols bikes use are tried one by one
+     * (some motorcycle ECUs only answer when the K-line protocol is set explicitly).
+     * [onProgress] gets short, rider-friendly status texts.
+     */
+    suspend fun initialize(onProgress: (String) -> Unit = {}): ObdInfo {
+        onProgress("Resetting the adapter…")
         val id = cmd("ATZ", 3_000).lastOrNull { it.startsWith("ELM") || it.startsWith("STN") || it.startsWith("OBDLINK") }
             ?: "ELM327-compatible"
-        for (c in listOf("ATE0", "ATL0", "ATS1", "ATH0", "ATAT1", "ATSP0")) cmd(c)
+        for (c in listOf("ATE0", "ATL0", "ATS1", "ATH0", "ATAT1")) cmd(c)
 
-        // The first request makes the adapter search through the protocols; that can take a while.
-        val first = cmd("0100", 15_000)
-        ElmResponse.error(first)?.let { throw ObdException(explain(it)) }
+        var first: List<String>? = null
+        var firstError: String? = null
+        for ((protocol, label, timeout) in PROTOCOL_ATTEMPTS) {
+            onProgress(label)
+            cmd("ATSP$protocol")
+            val reply = try {
+                cmd("0100", timeout)
+            } catch (e: ObdTimeoutException) {
+                resync()
+                null
+            }
+            val error = when {
+                reply == null -> "NO ANSWER"
+                ElmResponse.error(reply) != null -> ElmResponse.error(reply)
+                ElmResponse.payload(reply, 0x01, 0x00) == null -> "UNREADABLE REPLY"
+                else -> null
+            }
+            if (error == null) {
+                first = reply
+                break
+            }
+            log("Protocol ${if (protocol == "0") "auto-detect" else protocolName(protocol)} failed: $error")
+            if (firstError == null) firstError = error
+        }
+        if (first == null) {
+            throw ObdException(explain(firstError ?: "NO DATA") + " The app tried auto-detect and each K-line and CAN protocol.")
+        }
+
+        onProgress("Asking which values the bike shares…")
         val supported = mutableSetOf<Int>()
         var base = 0x00
         var reply: List<String>? = first
@@ -46,7 +116,7 @@ class ElmSession(private val io: ElmTransport) {
         return ObdInfo(adapter = id, protocol = protocolName(protocol), supportedPids = supported - listOf(0x20, 0x40, 0x60, 0x80, 0xA0, 0xC0))
     }
 
-    /** One mode 01 value, or null if the ECU didn't answer it. */
+    /** One mode 01 value, or null if the ECU didn't answer it. Throws [ObdTimeoutException] on timeout. */
     suspend fun read(pid: ObdPid): Double? {
         val lines = cmd("01%02X".format(pid.pid))
         if (ElmResponse.error(lines) != null) return null
@@ -65,13 +135,46 @@ class ElmSession(private val io: ElmTransport) {
     /** Battery voltage measured by the adapter at the OBD port. */
     suspend fun batteryVoltage(): Double? = ObdDecoders.adapterVoltage(cmd("ATRV"))
 
+    /**
+     * After a timeout the adapter may still send its late reply, which would then be taken as the
+     * answer to the next command (and every answer after it would be off by one). Ask for the
+     * adapter's ID until it comes back, so request and reply line up again.
+     */
+    suspend fun resync() {
+        repeat(3) {
+            val reply = try {
+                io.request("ATI", 3_000)
+            } catch (e: ObdTimeoutException) {
+                return@repeat
+            }
+            if (reply.contains("ELM", ignoreCase = true) || reply.contains("STN", ignoreCase = true)) {
+                log("Resynced with the adapter")
+                return
+            }
+        }
+        log("Resync with the adapter didn't confirm")
+    }
+
     fun close() = io.close()
 
+    private data class Attempt(val protocol: String, val label: String, val timeoutMs: Long)
+
     companion object {
+        private val PROTOCOL_ATTEMPTS = listOf(
+            Attempt("0", "Looking for the bike's protocol (can take 25 s)…", 25_000),
+            Attempt("5", "Trying K-line (fast init)…", 10_000),
+            Attempt("4", "Trying K-line (slow init)…", 10_000),
+            Attempt("3", "Trying K-line (ISO 9141)…", 10_000),
+            Attempt("6", "Trying CAN (500 kbit/s)…", 10_000),
+            Attempt("8", "Trying CAN (250 kbit/s)…", 10_000),
+        )
+
         fun explain(error: String): String = when (error) {
-            "UNABLE TO CONNECT", "NO DATA" -> "The adapter found no engine computer. Is the ignition on and the adapter firmly plugged in?"
+            "UNABLE TO CONNECT", "NO DATA", "NO ANSWER" ->
+                "The adapter found no engine computer. Is the ignition on, the kill switch on RUN, and the cable firmly plugged in?"
             "BUS INIT", "BUS ERROR", "CAN ERROR" -> "The adapter couldn't talk to the bike (bus error). Check the cable/adapter fit."
             "STOPPED" -> "The adapter stopped the request. Try again."
+            "UNREADABLE REPLY" -> "The bike answered, but in a format the app doesn't understand yet."
             else -> "The adapter replied \"$error\"."
         }
 

@@ -32,8 +32,11 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.yezdiconnect.app.R
 import com.yezdiconnect.app.YezdiApp
+import com.yezdiconnect.app.bike.RecorderState
 import com.yezdiconnect.app.obd.ObdState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
+private const val RECORDER_ROUTE = "recorder"
 
 private enum class Tab(val route: String, @StringRes val label: Int, @DrawableRes val icon: Int) {
     Map("map", R.string.tab_map, R.drawable.ic_map),
@@ -55,9 +58,18 @@ fun YezdiAppUi(app: YezdiApp) {
                     Wordmark(Modifier.padding(horizontal = 16.dp, vertical = 14.dp))
                     // The bike's own Bluetooth link isn't built yet; the OBD adapter is the only live link so far.
                     val obd by app.obd.state.collectAsStateWithLifecycle()
-                    when (val s = obd) {
-                        is ObdState.Connected -> StatusBanner(stringResource(R.string.banner_obd_connected, s.adapterName), BannerKind.Ok)
-                        is ObdState.Connecting -> StatusBanner(stringResource(R.string.banner_obd_connecting), BannerKind.Warn)
+                    val recorder by app.bikeRecorder.state.collectAsStateWithLifecycle()
+                    val rec = recorder
+                    val o = obd
+                    when {
+                        rec is RecorderState.Recording ->
+                            StatusBanner(stringResource(R.string.banner_recording, rec.bikeName), BannerKind.Ok)
+                        rec is RecorderState.Connecting ->
+                            StatusBanner(stringResource(R.string.banner_recorder_connecting), BannerKind.Warn)
+                        o is ObdState.Connected ->
+                            StatusBanner(stringResource(R.string.banner_obd_connected, o.adapterName), BannerKind.Ok)
+                        o is ObdState.Connecting ->
+                            StatusBanner(stringResource(R.string.banner_obd_connecting), BannerKind.Warn)
                         else -> StatusBanner(stringResource(R.string.banner_bike_not_connected), BannerKind.Warn)
                     }
                 }
@@ -99,8 +111,9 @@ fun YezdiAppUi(app: YezdiApp) {
                     "ride/{id}",
                     arguments = listOf(navArgument("id") { type = NavType.LongType }),
                 ) { entry -> RideDetailScreen(app, entry.arguments!!.getLong("id")) }
-                composable(Tab.Bike.route) { BikeScreen(app) }
-                composable(Tab.Setup.route) { SetupScreen() }
+                composable(Tab.Bike.route) { BikeScreen(app, onOpenRecorder = { nav.navigate(RECORDER_ROUTE) }) }
+                composable(RECORDER_ROUTE) { RecorderScreen(app) }
+                composable(Tab.Setup.route) { SetupScreen(app) }
             }
         }
     }

@@ -11,39 +11,63 @@ import com.yezdiconnect.app.alerts.PhoneAlert
  * Reads two kinds of notifications once the user grants notification access:
  *  - Google Maps' ongoing navigation notification → next turn for the dash;
  *  - incoming call and message notifications → caller/sender for the dash.
- * Nothing is stored or sent anywhere except the bike's dash.
+ * Nothing is stored or sent anywhere except the bike's dash. For "Share diagnostics", Google Maps
+ * notifications are logged (turn texts); call/message alerts are logged without any names.
  */
 class PhoneNotificationListener : NotificationListenerService() {
 
-    private val dash get() = (application as YezdiApp).dash
+    private val app get() = application as YezdiApp
+    private val dash get() = app.dash
     private var lastSentManeuver: Maneuver? = null
+
+    /** Key of the Google Maps notification currently followed as turn-by-turn navigation. */
+    private var navKey: String? = null
+    private var lastMapsLog: String? = null
+
+    override fun onListenerConnected() {
+        app.diag.log("NAV", "Notification access connected")
+    }
+
+    override fun onListenerDisconnected() {
+        app.diag.log("NAV", "Notification access disconnected")
+    }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val n = sbn.notification ?: return
         when {
-            sbn.packageName == GOOGLE_MAPS && n.isOngoingNavigation() -> onMapsNavigation(n)
+            sbn.packageName == GOOGLE_MAPS -> onMapsNotification(sbn, n)
             n.category == Notification.CATEGORY_CALL && sbn.packageName in DIALERS -> onAlert(sbn, AlertKind.CALL)
             n.category == Notification.CATEGORY_MESSAGE -> onAlert(sbn, AlertKind.MESSAGE)
         }
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
-        if (sbn.packageName == GOOGLE_MAPS && sbn.notification?.isOngoingNavigation() == true) {
-            NavigationState.update(null, null)
+        if (sbn.packageName != GOOGLE_MAPS) return
+        val wasNavigation = sbn.key == navKey
+        app.diag.log("NAV", "Google Maps notification removed (${if (wasNavigation) "navigation ended" else "not navigation"})")
+        lastMapsLog = null
+        if (wasNavigation) {
+            navKey = null
             lastSentManeuver = null
+            NavigationState.update(null, null)
             dash.clearNavigation()
         }
     }
 
-    private fun onMapsNavigation(n: Notification) {
-        val e = n.extras
-        val lines = listOf(
-            e.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
-            e.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
-            e.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
-            e.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString(),
-        )
-        val maneuver = ManeuverParser.parse(*lines.toTypedArray())
+    /**
+     * Google Maps' navigation notification is recognised by being ongoing and reading like a turn
+     * instruction; its category isn't relied on (it has varied between Maps versions).
+     */
+    private fun onMapsNotification(sbn: StatusBarNotification, n: Notification) {
+        val lines = texts(n)
+        val ongoing = n.flags and Notification.FLAG_ONGOING_EVENT != 0
+        val maneuver = if (ongoing) ManeuverParser.parse(*lines.toTypedArray()) else null
+        logMaps(n, lines, ongoing, maneuver)
+
+        // Follow it if it reads as a turn, or if it's the navigation notification we already follow
+        // (e.g. a "Rerouting…" update without a turn).
+        if (maneuver == null && sbn.key != navKey) return
+        navKey = sbn.key
         NavigationState.update(maneuver, lines.filterNotNull().joinToString(" | "))
         // Google Maps reposts the notification often; only send real changes to the dash.
         if (maneuver != null && maneuver != lastSentManeuver) {
@@ -52,19 +76,38 @@ class PhoneNotificationListener : NotificationListenerService() {
         }
     }
 
+    private fun texts(n: Notification): List<String?> {
+        val e = n.extras
+        return listOf(
+            e.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
+            e.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
+            e.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
+            e.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString(),
+        )
+    }
+
+    private fun logMaps(n: Notification, lines: List<String?>, ongoing: Boolean, maneuver: Maneuver?) {
+        fun q(s: String?) = s?.let { "\"$it\"" } ?: "-"
+        val summary = "Maps: category=${n.category ?: "-"} ongoing=$ongoing channel=${n.channelId ?: "-"} " +
+            "title=${q(lines[0])} text=${q(lines[1])} big=${q(lines[2])} sub=${q(lines[3])} " +
+            "icon=${if (n.getLargeIcon() != null) "yes" else "no"} → " +
+            (maneuver?.let { "${it.type} ${it.distance?.display() ?: "-"} ${it.road.orEmpty()}".trim() } ?: "not a turn")
+        if (summary != lastMapsLog) {
+            lastMapsLog = summary
+            app.diag.log("NAV", summary)
+        }
+    }
+
     private fun onAlert(sbn: StatusBarNotification, kind: AlertKind) {
         // Group summaries and our own notifications are not real alerts.
         if (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         if (sbn.packageName == packageName) return
         val from = sbn.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: return
+        app.diag.log("ALERT", "$kind via ${sbn.packageName} (name not logged)")
         val alert = PhoneAlert(kind, from, sbn.packageName, sbn.postTime)
         NavigationState.alert(alert)
         dash.showAlert(alert)
     }
-
-    private fun Notification.isOngoingNavigation(): Boolean =
-        flags and Notification.FLAG_ONGOING_EVENT != 0 &&
-            (category == Notification.CATEGORY_NAVIGATION || category == null)
 
     companion object {
         const val GOOGLE_MAPS = "com.google.android.apps.maps"

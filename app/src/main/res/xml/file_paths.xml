@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Files the app may hand to the share sheet (diagnostics reports and bike recordings). -->
+<paths>
+    <cache-path name="diagnostics" path="diagnostics/" />
+    <files-path name="recordings" path="recordings/" />
+</paths>

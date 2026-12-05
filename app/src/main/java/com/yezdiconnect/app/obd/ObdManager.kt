@@ -5,6 +5,7 @@ import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.os.SystemClock
+import com.yezdiconnect.app.diag.DiagLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -30,6 +31,8 @@ data class ObdLive(
     val fuelRate: FuelRate?,
     val tripKm: Double,
     val tripLitres: Double,
+    /** True when the bike has stopped answering (e.g. ignition off); [values] are then the last known ones. */
+    val stale: Boolean = false,
 ) {
     /** Estimated km/l since connecting; null until enough fuel has been used to be meaningful. */
     val tripKmPerLitre: Double? get() = if (tripLitres >= 0.02 && tripKm >= 0.5) tripKm / tripLitres else null
@@ -48,7 +51,11 @@ data class SavedAdapter(val address: String, val name: String, val ble: Boolean)
  * Owns the connection to an OBD adapter. Read-only: polls engine values, reads fault codes and the
  * VIN; never clears codes or writes to the bike.
  */
-class ObdManager(private val context: Context, private val scope: CoroutineScope) {
+class ObdManager(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val diag: DiagLog,
+) {
 
     private val _state = MutableStateFlow<ObdState>(ObdState.Idle)
     val state: StateFlow<ObdState> = _state.asStateFlow()
@@ -59,10 +66,20 @@ class ObdManager(private val context: Context, private val scope: CoroutineScope
     private val _faultCodes = MutableStateFlow<FaultCodes>(FaultCodes.NotRead)
     val faultCodes: StateFlow<FaultCodes> = _faultCodes.asStateFlow()
 
+    /** The adapter conversation of the last connection attempt, for "Share diagnostics". */
+    @Volatile var lastConnectTranscript: List<String> = emptyList()
+        private set
+
     private val prefs = context.getSharedPreferences("obd", Context.MODE_PRIVATE)
     private var job: Job? = null
     @Volatile private var session: ElmSession? = null
     private var lastAttempt: Pair<BluetoothDevice, Boolean>? = null
+
+    /**
+     * Bumped on every connect/disconnect. A connection job only touches shared state while its own
+     * generation is current, so the cleanup of an old connection can't wipe out a newer one.
+     */
+    @Volatile private var generation = 0L
 
     val savedAdapter: SavedAdapter?
         get() {
@@ -73,30 +90,58 @@ class ObdManager(private val context: Context, private val scope: CoroutineScope
     @SuppressLint("MissingPermission") // the UI asks for Bluetooth permissions before connecting
     fun connect(device: BluetoothDevice, ble: Boolean) {
         disconnect()
+        val gen = ++generation
         lastAttempt = device to ble
         val name = runCatching { device.name }.getOrNull() ?: device.address
+        val connectLog = DiagLog(capacity = 600)
+        val log: (String) -> Unit = { line ->
+            connectLog.log("OBD", line)
+            diag.log("OBD", line)
+        }
+        fun current() = gen == generation
+        fun setState(s: ObdState) {
+            if (current()) _state.value = s
+        }
+
         job = scope.launch {
-            _state.value = ObdState.Connecting(name, "Connecting to the adapter…")
+            setState(ObdState.Connecting(name, "Connecting to the adapter…"))
             var transport: ElmTransport? = null
             try {
-                transport = if (ble) BleElmTransport.connect(context, device) else ClassicElmTransport.connect(device)
-                val s = ElmSession(transport)
-                _state.value = ObdState.Connecting(name, "Talking to the bike…")
-                val info = s.initialize()
+                transport = if (ble) BleElmTransport.connect(context, device, log) else ClassicElmTransport.connect(device, log)
+                val s = ElmSession(transport, log)
+                val info = s.initialize { step -> setState(ObdState.Connecting(name, step)) }
                 val vin = runCatching { s.readVin() }.getOrNull()
+                log(
+                    "Connected: ${info.adapter}, ${info.protocol}, values " +
+                        info.supportedPids.sorted().joinToString(" ") { "%02X".format(it) } + ", VIN ${vin ?: "unknown"}",
+                )
+                lastConnectTranscript = connectLog.lines()
                 prefs.edit().putString("address", device.address).putString("name", name).putBoolean("ble", ble).apply()
+                if (!current()) return@launch
                 session = s
                 _faultCodes.value = FaultCodes.NotRead
-                _state.value = ObdState.Connected(name, info, vin)
-                poll(s, info)
+                setState(ObdState.Connected(name, info, vin))
+                s.verbose = false // while polling, log only timeouts and new errors
+                poll(s, info, gen)
             } catch (e: CancellationException) {
-                throw e
+                if (currentCoroutineContext().isActive) {
+                    // Not the rider disconnecting: some library timeout surfaced as a cancellation.
+                    log("Stopped unexpectedly: ${e.message}")
+                    lastConnectTranscript = connectLog.lines()
+                    setState(ObdState.Failed(name, "The connection stopped unexpectedly. Try again."))
+                } else {
+                    throw e
+                }
             } catch (e: Exception) {
-                _state.value = ObdState.Failed(name, e.message ?: "Connection failed.")
+                log("Failed: ${e.message ?: e.javaClass.simpleName}")
+                lastConnectTranscript = connectLog.lines()
+                setState(ObdState.Failed(name, e.message ?: "Connection failed."))
             } finally {
-                session = null
                 transport?.close()
-                _live.value = null
+                if (current()) {
+                    session = null
+                    _live.value = null
+                }
             }
         }
     }
@@ -114,8 +159,12 @@ class ObdManager(private val context: Context, private val scope: CoroutineScope
     }
 
     fun disconnect() {
+        if (_state.value is ObdState.Connected || _state.value is ObdState.Connecting) diag.log("OBD", "Disconnected")
+        generation++
         job?.cancel()
         job = null
+        session = null
+        _live.value = null
         _state.value = ObdState.Idle
     }
 
@@ -123,51 +172,84 @@ class ObdManager(private val context: Context, private val scope: CoroutineScope
         val s = session ?: return
         scope.launch {
             _faultCodes.value = FaultCodes.Reading
-            _faultCodes.value = try {
-                FaultCodes.Read(s.readFaultCodes(), System.currentTimeMillis())
+            s.verbose = true
+            try {
+                val codes = s.readFaultCodes()
+                diag.log("OBD", "Fault codes: ${codes.joinToString { it.code + if (it.pending) " (pending)" else "" }.ifEmpty { "none" }}")
+                _faultCodes.value = FaultCodes.Read(codes, System.currentTimeMillis())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                FaultCodes.Failed(e.message ?: "Couldn't read fault codes.")
+                _faultCodes.value = FaultCodes.Failed(e.message ?: "Couldn't read fault codes.")
+            } finally {
+                s.verbose = false
             }
         }
     }
 
-    private suspend fun poll(s: ElmSession, info: ObdInfo) {
+    private suspend fun poll(s: ElmSession, info: ObdInfo, gen: Long) {
         val fast = listOf(ObdPid.RPM, ObdPid.SPEED, ObdPid.THROTTLE, ObdPid.INTAKE_PRESSURE, ObdPid.MAF, ObdPid.INTAKE_AIR_TEMP)
             .filter { it.pid in info.supportedPids }
         val slow = listOf(ObdPid.COOLANT_TEMP, ObdPid.ENGINE_LOAD, ObdPid.OIL_TEMP, ObdPid.FUEL_LEVEL, ObdPid.MODULE_VOLTAGE)
             .filter { it.pid in info.supportedPids }
         val values = mutableMapOf<ObdPid, Double>()
+        val health = PollHealth()
         var battery: Double? = null
         var tripKm = 0.0
         var tripLitres = 0.0
         var cycle = 0
+        var wasStale = false
         var last = SystemClock.elapsedRealtime()
 
-        while (currentCoroutineContext().isActive) {
+        while (currentCoroutineContext().isActive && gen == generation) {
             val slowTurn = cycle % SLOW_EVERY == 0
-            for (pid in if (slowTurn) fast + slow else fast) s.read(pid)?.let { values[pid] = it }
-            if (slowTurn) battery = s.batteryVoltage() ?: battery
+            var answers = 0
+            for (pid in if (slowTurn) fast + slow else fast) {
+                val value = tolerant(s, health) { s.read(pid) }
+                if (value != null) {
+                    values[pid] = value
+                    answers++
+                }
+            }
+            if (slowTurn) battery = tolerant(s, health) { s.batteryVoltage() } ?: battery
+            health.onCycle(answers, expectAnswers = (fast + slow).isNotEmpty())
 
+            val stale = health.stale
+            if (stale != wasStale) {
+                diag.log("OBD", if (stale) "Bike stopped answering (ignition off?)" else "Bike answering again")
+                wasStale = stale
+            }
             val now = SystemClock.elapsedRealtime()
             val seconds = (now - last) / 1000.0
             last = now
             val speed = values[ObdPid.SPEED] ?: 0.0
-            val rate = estimateFuel(values, speed)
-            if (cycle > 0 && seconds in 0.0..MAX_GAP_S) {
+            val rate = if (stale) null else estimateFuel(values, speed)
+            if (cycle > 0 && !stale && seconds in 0.0..MAX_GAP_S) {
                 tripKm += speed * seconds / 3600
                 if (rate != null) tripLitres += rate.litresPerHour * seconds / 3600
             }
-            _live.value = ObdLive(values.toMap(), battery, rate, tripKm, tripLitres)
+            if (gen == generation) _live.value = ObdLive(values.toMap(), battery, rate, tripKm, tripLitres, stale)
             cycle++
-            delay(POLL_PAUSE_MS)
+            delay(if (stale) STALE_PAUSE_MS else POLL_PAUSE_MS)
         }
     }
+
+    /** Runs one request; a timeout is tolerated (and the adapter resynced) unless too many happen in a row. */
+    private suspend fun <T> tolerant(s: ElmSession, health: PollHealth, request: suspend () -> T?): T? =
+        try {
+            request().also { health.onAnswer() }
+        } catch (e: ObdTimeoutException) {
+            val giveUp = health.onTimeout()
+            diag.log("OBD", "Timeout (${health.consecutiveTimeouts} in a row)")
+            if (giveUp) throw ObdException("The adapter stopped answering. Is it still plugged in and powered?")
+            s.resync()
+            null
+        }
 
     companion object {
         private const val SLOW_EVERY = 5
         private const val POLL_PAUSE_MS = 150L
+        private const val STALE_PAUSE_MS = 1_000L
         private const val MAX_GAP_S = 10.0
 
         /** MAF if the bike has the sensor, otherwise speed-density from MAP + intake temp + RPM. */

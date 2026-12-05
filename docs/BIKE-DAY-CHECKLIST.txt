@@ -1,0 +1,119 @@
+YEZDI CONNECT - BIKE-DAY CHECKLIST
+==================================
+
+For app version 0.4.0. Tick each box as you go; "(optional)" items can be
+skipped. The detailed steps for tasks 1-3 are in docs/YOUR-TASKS.txt.
+
+
+A. BEFORE YOU GO  (at home, on Wi-Fi)
+------------------------------------------------------------
+
+[ ] 1. GitHub: remove the old release that hosts the official Yezdi APK.
+       github.com/Patrickoo7/yezdi-connect-app/releases -> "base app"
+       (0.0.1) -> Delete. Then the Tags tab -> 0.0.1 -> Delete tag.
+
+[ ] 2. GitHub: publish this version, so the install link in the README works.
+       Releases -> Draft a new release -> tag v0.4.0 -> attach the
+       yezdi-connect.apk I sent (keep that exact file name) -> leave
+       "pre-release" UNTICKED -> Publish.  (Details: docs/RELEASING.txt)
+
+[ ] 3. Save yezdi-connect-release.jks and signing-info.txt (sent earlier) to
+       Google Drive. Every future update must be signed with them.
+
+[ ] 4. Google Maps key, so the map shows inside the app: section D below.
+       You can also do bike day without it (navigation still works through
+       the Google Maps app).
+
+[ ] 5. Install the app on the Galaxy M31:
+       - If an older Yezdi Connect is installed, uninstall it first (only
+         this once: from now on, updates install over the top).
+       - Open the download link from the README (or the APK I sent) ->
+         Install. Allow "install unknown apps" for your browser if asked.
+
+[ ] 6. Open the app -> Setup tab -> tap every "Allow": Location, Notification
+       access, Run in background. Then do the two Samsung steps shown on the
+       same screen (battery Unrestricted + Never sleeping apps).
+
+[ ] 7. Call your Jawa-Yezdi service centre about the 4-pin OBD cable or its
+       wiring (task 3).
+
+[ ] 8. Install "nRF Connect for Mobile" from the Play Store (only a backup
+       for task 1).
+
+[ ] 9. Test without the bike (as a passenger in a car or bus is fine):
+       a) Map tab -> Start ride. After 5+ minutes -> Stop ride.
+          The Rides tab should list it with its distance.
+       b) Map tab -> type a nearby place -> Go. Google Maps starts
+          navigation. Follow it a little, then open Yezdi Connect -> Bike
+          tab: "Last Google Maps navigation text" should show the turn text.
+       c) Setup tab -> Share diagnostics -> send me the file.
+
+[ ] 10. Charge the phone. Bring a phone mount if you have one. Arrange a
+        friend (or a second phone) for a test call and a test SMS (task 2).
+
+
+B. AT THE BIKE  (in this order)
+------------------------------------------------------------
+
+[ ] 1. (optional, 2 minutes) MotoBridge check:
+       Force-stop the official app. Chrome -> motobridge26.web.app ->
+       Connect -> pick the bike (enter the PIN if asked). Screenshot what it
+       shows on Home and Trip. That tells us what the bike's own Bluetooth
+       shares. Close the Chrome tab afterwards: the bike talks to one app at
+       a time.
+
+[ ] 2. Task 1: Yezdi Connect -> Bike tab -> Open recorder.
+       Recording A (official app force-stopped), then optional Recording B
+       (official app open and navigating). Keep the recorder on screen while
+       recording; the screen stays on by itself.
+
+[ ] 3. Task 2: Bluetooth log while the official app navigates. Turn the
+       "Bluetooth HCI snoop log" on BEFORE you start, and get the file out
+       with *#9900# afterwards.
+
+[ ] 4. Task 3, only if you already have the cable and adapter:
+       plug in -> ignition on, kill switch RUN -> Bike tab -> Find adapter ->
+       Read fault codes -> ride a few minutes with the Bike tab open.
+
+[ ] 5. Setup tab -> Share diagnostics, once more, after everything.
+
+If something fails, don't retry many times: tap Share diagnostics (or
+"Send me the details" on the OBD card) and send me the file.
+
+
+C. SEND ME AFTERWARDS
+------------------------------------------------------------
+
+  - The recording file(s) from task 1 ("Stop & share")
+  - btsnoop_hci.log from task 2 (only that file) + your list of times
+  - The MotoBridge screenshots, if you did B1
+  - The diagnostics file(s)
+  - Photos of the OBD socket + what the service centre said about the cable
+  - If the bike asked for a PIN: where you found it (not the PIN itself)
+  - Your bike's model year
+
+
+D. GOOGLE MAPS KEY  (shows the map inside the app, about 15 minutes)
+------------------------------------------------------------
+
+Showing a map in an Android app costs nothing, but Google only gives a key
+to a project that has billing turned on.
+
+1. On a computer, open console.cloud.google.com and sign in.
+2. Project list (top bar) -> New project -> name it "Yezdi Connect" -> Create.
+3. Menu -> Billing -> link a billing account (a card).
+   For peace of mind: Billing -> Budgets & alerts -> create a small budget
+   (e.g. Rs 100) with email alerts.
+4. Menu -> APIs & Services -> Library -> search "Maps SDK for Android" ->
+   Enable.
+5. APIs & Services -> Credentials -> Create credentials -> API key.
+6. Open the new key ("Edit API key"):
+   - Application restrictions: Android apps -> Add an item:
+       Package name:  com.yezdiconnect.app
+       SHA-1:         EC:38:E3:6E:93:4D:8A:DE:62:E5:42:70:32:CD:AA:EB:3C:5C:30:3A
+   - API restrictions: Restrict key -> tick only "Maps SDK for Android".
+   - Save.
+7. Copy the key (it starts with "AIza") and send it to me in the chat.
+   It isn't a password: it ends up inside the app file that anyone can
+   download, and the restrictions in step 6 are what stop others from using
+   it. I'll build it into the next version and send you the new APK.

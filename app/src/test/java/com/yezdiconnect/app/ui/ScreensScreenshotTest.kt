@@ -13,6 +13,8 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.yezdiconnect.app.YezdiApp
 import com.yezdiconnect.app.nav.ManeuverParser
 import com.yezdiconnect.app.nav.NavigationState
+import com.yezdiconnect.app.bike.CharacteristicStat
+import com.yezdiconnect.app.bike.RecorderState
 import com.yezdiconnect.app.obd.Dtc
 import com.yezdiconnect.app.obd.FaultCodes
 import com.yezdiconnect.app.obd.FuelRate
@@ -28,6 +30,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
 
 /**
  * Renders each tab at Galaxy M31 size (411 x 891 dp, 420 dpi) with sample data.
@@ -117,5 +120,34 @@ class ScreensScreenshotTest {
         compose.onNodeWithText("Setup").performClick()
         compose.waitForIdle()
         shot("4-setup")
+        compose.onNodeWithText("Share diagnostics").performScrollTo()
+        compose.waitForIdle()
+        shot("4b-setup-help")
+    }
+
+    @Test fun recorder() {
+        // Sample values only (not from a real bike), to show the layout.
+        app.bikeRecorder.showSample(
+            RecorderState.Recording("Sample bike", System.currentTimeMillis() - 83_000, File("sample.txt")),
+            listOf(
+                CharacteristicStat("8110", "READ|NOTIFY", notifications = 42, lastValue = "01 02 03 04"),
+                CharacteristicStat("8210", "WRITE|NOTIFY"),
+                CharacteristicStat("8410", "NOTIFY", notifications = 318, lastValue = "0A 0B 0C 0D 0E 0F"),
+                CharacteristicStat("8420", "READ", lastValue = "00 11 22"),
+                CharacteristicStat("8610", "READ|NOTIFY", problem = "pairing needed"),
+            ),
+            marker = "Revving · 1:12",
+        )
+        compose.setContent { YezdiAppUi(app) }
+        compose.onNodeWithText("Bike").performClick()
+        compose.onNodeWithText("Open recorder").performScrollTo()
+        compose.waitForIdle()
+        shot("6-bike-recorder-card")
+        compose.onNodeWithText("Open recorder").performClick()
+        compose.waitForIdle()
+        shot("6b-recorder")
+        compose.onNodeWithText("8610").performScrollTo()
+        compose.waitForIdle()
+        shot("6c-recorder-data")
     }
 }

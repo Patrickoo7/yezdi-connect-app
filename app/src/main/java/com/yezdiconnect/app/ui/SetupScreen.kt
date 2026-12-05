@@ -20,6 +20,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -33,9 +34,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.yezdiconnect.app.R
+import com.yezdiconnect.app.YezdiApp
+import com.yezdiconnect.app.diag.CrashReporter
+import com.yezdiconnect.app.diag.DiagReport
 
 @Composable
-fun SetupScreen() {
+fun SetupScreen(app: YezdiApp) {
     val context = LocalContext.current
     // Bumped on resume and after dialogs, so statuses refresh after returning from system settings.
     var refresh by remember { mutableIntStateOf(0) }
@@ -46,11 +50,21 @@ fun SetupScreen() {
     val hasPostNotifications = remember(refresh) { Permissions.hasPostNotifications(context) }
     val hasNotificationAccess = remember(refresh) { Permissions.hasNotificationAccess(context) }
     val ignoresBatteryLimits = remember(refresh) { Permissions.ignoresBatteryOptimizations(context) }
+    val lastCrash = remember(refresh) { CrashReporter.lastCrash(app.filesDir) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         ScreenHeader(stringResource(R.string.tab_setup), stringResource(R.string.setup_subtitle))
+        if (lastCrash != null) {
+            CrashCard(
+                onShare = { DiagReport.share(context, app) },
+                onDismiss = {
+                    CrashReporter.clear(app.filesDir)
+                    refresh++
+                },
+            )
+        }
         SectionLabel(stringResource(R.string.section_permissions))
         PermissionItem(
             title = stringResource(R.string.perm_location),
@@ -98,6 +112,29 @@ fun SetupScreen() {
                     modifier = Modifier.padding(top = 14.dp),
                 )
             }
+        }
+
+        SectionLabel(stringResource(R.string.section_help))
+        SurfaceCard {
+            Text(stringResource(R.string.diag_intro), style = MaterialTheme.typography.bodySmall, color = YezdiColors.Muted)
+            PrimaryButton(
+                stringResource(R.string.diag_share),
+                onClick = { DiagReport.share(context, app) },
+                modifier = Modifier.padding(top = 14.dp),
+            )
+        }
+    }
+}
+
+/** Shown at the top of Setup after the app crashed, so the crash details can be sent. */
+@Composable
+private fun CrashCard(onShare: () -> Unit, onDismiss: () -> Unit) {
+    SurfaceCard {
+        Text(stringResource(R.string.crash_title), style = MaterialTheme.typography.titleMedium, color = YezdiColors.Error)
+        Text(stringResource(R.string.crash_body), style = MaterialTheme.typography.bodySmall, color = YezdiColors.Muted)
+        PrimaryButton(stringResource(R.string.diag_share), onClick = onShare, modifier = Modifier.padding(top = 12.dp))
+        TextButton(onClick = onDismiss, modifier = Modifier.padding(top = 4.dp)) {
+            Text(stringResource(R.string.crash_dismiss), color = YezdiColors.Muted)
         }
     }
 }

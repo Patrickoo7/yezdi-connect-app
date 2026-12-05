@@ -14,6 +14,13 @@ A light, clean Android companion app for Yezdi motorcycles, built on **Google Ma
   (full tank to full tank). Read-only: the app never clears codes or changes anything on the bike.
 - **Bike Bluetooth and dash** (in progress): the bike's own Bluetooth link (gear, odometer, range,
   turn arrows on the dash) is still being mapped; see [docs/YOUR-TASKS.txt](docs/YOUR-TASKS.txt).
+  The built-in **bike data recorder** (Bike tab → Record bike data) records what the bike sends,
+  with rider markers ("Engine started", "Revving", …). Read-only: it never writes to the bike.
+- **Share diagnostics** (Setup tab): one tap sends a text report with the OBD adapter
+  conversation, the Google Maps turn texts the app saw, and any crash details. Caller and sender
+  names are never included.
+
+Going to test with the bike? Follow [docs/BIKE-DAY-CHECKLIST.txt](docs/BIKE-DAY-CHECKLIST.txt).
 
 Everything stays on your phone. There are no accounts and no servers, and the app never talks to
 the official app's backends.
@@ -27,6 +34,8 @@ the official app's backends.
   <img src="docs/screenshots/3b-bike-health.png" width="200" alt="Bike tab, fault codes">
   <img src="docs/screenshots/3c-bike-fuel.png" width="200" alt="Bike tab, fuel economy">
   <img src="docs/screenshots/4-setup.png" width="200" alt="Setup tab">
+  <img src="docs/screenshots/4b-setup-help.png" width="200" alt="Setup tab, share diagnostics">
+  <img src="docs/screenshots/6b-recorder.png" width="200" alt="Bike data recorder">
 </p>
 
 Screenshots are rendered by `ScreensScreenshotTest` at Galaxy M31 size with sample data
@@ -56,6 +65,8 @@ To update later, open the same link again. Requires Android 8 or newer.
 | OBD-2 adapter (Bluetooth LE or classic) | ✅ tested with a simulated adapter; real-bike test pending |
 | Live engine data, fault codes, battery voltage | ✅ (whatever the bike's ECU supports) |
 | Fuel economy: live estimate + fill-up log | ✅ |
+| Bike data recorder (for mapping the bike's protocol) | ✅ untested on a real bike yet |
+| Share diagnostics + crash reports | ✅ |
 | Bluetooth connection to the bike | ⏳ waiting for bike data |
 | Live bike stats | ⏳ waiting for bike data |
 | Turn arrows / call / SMS on the dash | ⏳ waiting for bike data |

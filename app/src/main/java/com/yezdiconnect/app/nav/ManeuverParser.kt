@@ -23,19 +23,20 @@ object ManeuverParser {
 
     /** Ordered: more specific phrases must come before the general ones they contain. */
     private val typeRules: List<Pair<Regex, ManeuverType>> = listOf(
-        "u-?turn|make a u" to ManeuverType.U_TURN,
-        "roundabout|rotary|traffic circle" to ManeuverType.ROUNDABOUT,
-        "arriv|destination|you have reached|is on the (left|right)" to ManeuverType.DESTINATION,
-        "sharp left" to ManeuverType.SHARP_LEFT,
-        "sharp right" to ManeuverType.SHARP_RIGHT,
-        "slight left|bear left" to ManeuverType.SLIGHT_LEFT,
-        "slight right|bear right" to ManeuverType.SLIGHT_RIGHT,
-        "keep left|stay left|fork left|take the left fork|use the left" to ManeuverType.KEEP_LEFT,
-        "keep right|stay right|fork right|take the right fork|use the right" to ManeuverType.KEEP_RIGHT,
-        "merge" to ManeuverType.MERGE,
-        "turn left|left turn|\\bleft onto\\b" to ManeuverType.TURN_LEFT,
-        "turn right|right turn|\\bright onto\\b" to ManeuverType.TURN_RIGHT,
-        "continue|head|straight|go straight|stay on" to ManeuverType.STRAIGHT,
+        // Word boundaries (\b) matter: "Traffic ahead" must not count as "head" (straight on).
+        """\bu-?turn\b|\bmake a u\b""" to ManeuverType.U_TURN,
+        """\broundabout\b|\brotary\b|\btraffic circle\b""" to ManeuverType.ROUNDABOUT,
+        """\barriv\w*|\bdestination\b|\byou have reached\b|\bis on the (left|right)\b""" to ManeuverType.DESTINATION,
+        """\bsharp left\b""" to ManeuverType.SHARP_LEFT,
+        """\bsharp right\b""" to ManeuverType.SHARP_RIGHT,
+        """\bslight left\b|\bbear left\b""" to ManeuverType.SLIGHT_LEFT,
+        """\bslight right\b|\bbear right\b""" to ManeuverType.SLIGHT_RIGHT,
+        """\bkeep left\b|\bstay left\b|\bfork left\b|\btake the left fork\b|\buse the left\b""" to ManeuverType.KEEP_LEFT,
+        """\bkeep right\b|\bstay right\b|\bfork right\b|\btake the right fork\b|\buse the right\b""" to ManeuverType.KEEP_RIGHT,
+        """\bmerge\b""" to ManeuverType.MERGE,
+        """\bturn left\b|\bleft turn\b|\bleft onto\b""" to ManeuverType.TURN_LEFT,
+        """\bturn right\b|\bright turn\b|\bright onto\b""" to ManeuverType.TURN_RIGHT,
+        """\bcontinue\b|\bhead\b|\bgo straight\b|\bstraight\b|\bstay on\b""" to ManeuverType.STRAIGHT,
     ).map { (pattern, type) -> Regex(pattern, RegexOption.IGNORE_CASE) to type }
 
     /**

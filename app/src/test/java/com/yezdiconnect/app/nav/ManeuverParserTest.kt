@@ -69,4 +69,19 @@ class ManeuverParserTest {
         assertNull(ManeuverParser.parseDistance("NH48m"))
         assertNull(ManeuverParser.parseDistance("Sector 5"))
     }
+
+    @Test fun `words inside other words don't count`() {
+        // "ahead" contains "head", "emerge" contains "merge"; neither is a turn instruction.
+        assertNull(ManeuverParser.parse("Traffic ahead"))
+        assertNull(ManeuverParser.parse("Heavy traffic ahead, 5 min delay"))
+        assertEquals(ManeuverType.UNKNOWN, ManeuverParser.parse("300 m", "Emerge Avenue")!!.type)
+    }
+
+    @Test fun `head and merge as real instructions`() {
+        val head = ManeuverParser.parse("Head north on MG Road")!!
+        assertEquals(ManeuverType.STRAIGHT, head.type)
+        assertEquals("MG Road", head.road)
+        assertEquals(ManeuverType.MERGE, ManeuverParser.parse("500 m", "Merge onto NH 48")!!.type)
+        assertEquals(ManeuverType.DESTINATION, ManeuverParser.parse("Arriving at Lalbagh")!!.type)
+    }
 }

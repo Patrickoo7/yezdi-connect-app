@@ -11,14 +11,17 @@ import android.bluetooth.BluetoothSocket
 import android.bluetooth.BluetoothStatusCodes
 import android.content.Context
 import android.os.Build
+import com.yezdiconnect.app.ble.GattText
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
 import java.util.UUID
 
 private const val PROMPT = '>'
@@ -27,6 +30,9 @@ private const val PROMPT = '>'
  * ELM327 over Bluetooth LE. Adapters don't agree on UUIDs (FFF0/FFF1/FFF2, FFE0/FFE1, vendor ones),
  * so after discovery this picks, in a non-standard service, one characteristic that can notify
  * (adapter → phone) and one that can be written (phone → adapter); they may be the same one.
+ *
+ * Note: timeouts use withTimeoutOrNull, never withTimeout. withTimeout's exception is a kind of
+ * coroutine cancellation and would silently end the connection instead of reporting an error.
  */
 @SuppressLint("MissingPermission") // callers check BLUETOOTH_CONNECT first
 class BleElmTransport private constructor(
@@ -41,7 +47,8 @@ class BleElmTransport private constructor(
         callback.clearBuffer()
         val bytes = (command + "\r").toByteArray(Charsets.US_ASCII)
         bytes.toList().chunked(20).forEach { chunk -> callback.write(gatt, write, chunk.toByteArray()) }
-        withTimeoutOrNull(timeoutMs) { callback.awaitPrompt() } ?: throw ObdException("The adapter didn't answer \"$command\" in time.")
+        withTimeoutOrNull(timeoutMs) { callback.awaitPrompt() }
+            ?: throw ObdTimeoutException("The adapter didn't answer \"$command\" in time.")
     }
 
     override fun close() {
@@ -49,20 +56,22 @@ class BleElmTransport private constructor(
         gatt.close()
     }
 
-    internal class Callback : BluetoothGattCallback() {
+    internal class Callback(private val log: (String) -> Unit) : BluetoothGattCallback() {
         val connected = CompletableDeferred<Boolean>()
         val discovered = CompletableDeferred<Boolean>()
         val mtuChanged = CompletableDeferred<Unit>()
-        private var descriptorWritten = CompletableDeferred<Boolean>()
-        private var written = CompletableDeferred<Boolean>()
+        @Volatile private var descriptorWritten = CompletableDeferred<Boolean>()
+        @Volatile private var written = CompletableDeferred<Boolean>()
         private val buffer = StringBuilder()
         private val promptSignal = Channel<Unit>(Channel.CONFLATED)
         @Volatile var lost = false
 
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
             if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
+                log("Adapter link up")
                 connected.complete(true)
             } else {
+                log("Adapter link down: ${GattText.status(status)}")
                 lost = true
                 connected.complete(false)
                 promptSignal.trySend(Unit)
@@ -70,6 +79,7 @@ class BleElmTransport private constructor(
         }
 
         override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
+            log("MTU $mtu (${GattText.status(status)})")
             mtuChanged.complete(Unit)
         }
 
@@ -78,10 +88,12 @@ class BleElmTransport private constructor(
         }
 
         override fun onDescriptorWrite(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
+            if (status != BluetoothGatt.GATT_SUCCESS) log("Enabling notifications failed: ${GattText.status(status)}")
             descriptorWritten.complete(status == BluetoothGatt.GATT_SUCCESS)
         }
 
         override fun onCharacteristicWrite(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
+            if (status != BluetoothGatt.GATT_SUCCESS) log("Write failed: ${GattText.status(status)}")
             written.complete(status == BluetoothGatt.GATT_SUCCESS)
         }
 
@@ -118,6 +130,7 @@ class BleElmTransport private constructor(
 
         @Suppress("DEPRECATION")
         suspend fun write(gatt: BluetoothGatt, ch: BluetoothGattCharacteristic, data: ByteArray) {
+            if (lost) throw ObdException("The adapter disconnected.")
             val type = if (ch.properties and BluetoothGattCharacteristic.PROPERTY_WRITE != 0) {
                 BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
             } else {
@@ -132,7 +145,8 @@ class BleElmTransport private constructor(
                 gatt.writeCharacteristic(ch)
             }
             if (!started) throw ObdException("Couldn't send to the adapter.")
-            withTimeout(2_000) { written.await() }
+            withTimeoutOrNull(2_000) { written.await() }
+                ?: throw ObdTimeoutException("The adapter didn't confirm a write in time.")
         }
 
         @Suppress("DEPRECATION")
@@ -151,7 +165,9 @@ class BleElmTransport private constructor(
                 cccd.value = value
                 gatt.writeDescriptor(cccd)
             }
-            if (started) withTimeout(3_000) { descriptorWritten.await() }
+            if (!started) throw ObdException("Couldn't turn on the adapter's replies.")
+            withTimeoutOrNull(3_000) { descriptorWritten.await() }
+                ?: throw ObdException("The adapter didn't confirm turning on its replies.")
         }
     }
 
@@ -160,21 +176,31 @@ class BleElmTransport private constructor(
         /** Generic Access, Generic Attribute, Device Information, Battery: never the data channel. */
         private val standardServices = setOf("1800", "1801", "180a", "180f")
 
-        suspend fun connect(context: Context, device: BluetoothDevice): BleElmTransport {
-            val cb = Callback()
+        suspend fun connect(context: Context, device: BluetoothDevice, log: (String) -> Unit = {}): BleElmTransport {
+            log("Connecting over Bluetooth LE to ${runCatching { device.name }.getOrNull() ?: "?"} (${device.address})")
+            val cb = Callback(log)
             val gatt = device.connectGatt(context, false, cb, BluetoothDevice.TRANSPORT_LE)
                 ?: throw ObdException("Couldn't start a Bluetooth connection.")
             try {
-                if (withTimeoutOrNull(15_000) { cb.connected.await() } != true) throw ObdException("Couldn't connect to the adapter. Is it plugged in and powered?")
+                if (withTimeoutOrNull(15_000) { cb.connected.await() } != true) {
+                    throw ObdException("Couldn't connect to the adapter. Is it plugged in and powered?")
+                }
                 // One GATT operation at a time: wait for the MTU reply (or give up) before discovery.
                 if (gatt.requestMtu(185)) withTimeoutOrNull(3_000) { cb.mtuChanged.await() }
                 if (withTimeoutOrNull(10_000) { gatt.discoverServices(); cb.discovered.await() } != true) {
                     throw ObdException("Connected, but the adapter didn't list its services.")
                 }
-                val (notify, write) = pickCharacteristics(gatt) ?: throw ObdException("This Bluetooth device doesn't look like an OBD adapter.")
+                gatt.services.forEach { s ->
+                    log("Service ${s.uuid}")
+                    s.characteristics.forEach { c -> log("  ${c.uuid} [${GattText.properties(c.properties)}]") }
+                }
+                val (notify, write) = pickCharacteristics(gatt)
+                    ?: throw ObdException("This Bluetooth device doesn't look like an OBD adapter.")
+                log("Using notify ${notify.uuid}, write ${write.uuid}")
                 cb.enableNotifications(gatt, notify)
                 return BleElmTransport(gatt, cb, write)
             } catch (e: Throwable) {
+                log("Connection failed: ${e.message ?: e.javaClass.simpleName}")
                 gatt.disconnect()
                 gatt.close()
                 throw e
@@ -210,23 +236,27 @@ class ClassicElmTransport private constructor(private val socket: BluetoothSocke
 
     override suspend fun request(command: String, timeoutMs: Long): String = lock.withLock {
         withContext(Dispatchers.IO) {
-            while (input.available() > 0) input.read() // drop leftovers
-            output.write((command + "\r").toByteArray(Charsets.US_ASCII))
-            output.flush()
-            val sb = StringBuilder()
-            val deadline = System.currentTimeMillis() + timeoutMs
-            while (true) {
-                if (input.available() > 0) {
-                    val c = input.read()
-                    if (c < 0) throw ObdException("The adapter disconnected.")
-                    if (c.toChar() == PROMPT) break
-                    sb.append(c.toChar())
-                } else {
-                    if (System.currentTimeMillis() > deadline) throw ObdException("The adapter didn't answer \"$command\" in time.")
-                    Thread.sleep(10)
+            try {
+                while (input.available() > 0) input.read() // drop leftovers
+                output.write((command + "\r").toByteArray(Charsets.US_ASCII))
+                output.flush()
+                val sb = StringBuilder()
+                val deadline = System.currentTimeMillis() + timeoutMs
+                while (true) {
+                    if (input.available() > 0) {
+                        val c = input.read()
+                        if (c < 0) throw ObdException("The adapter disconnected.")
+                        if (c.toChar() == PROMPT) break
+                        sb.append(c.toChar())
+                    } else {
+                        if (System.currentTimeMillis() > deadline) throw ObdTimeoutException("The adapter didn't answer \"$command\" in time.")
+                        Thread.sleep(10)
+                    }
                 }
+                sb.toString()
+            } catch (e: IOException) {
+                throw ObdException("The adapter disconnected.")
             }
-            sb.toString()
         }
     }
 
@@ -237,14 +267,22 @@ class ClassicElmTransport private constructor(private val socket: BluetoothSocke
     companion object {
         private val SPP: UUID = UUID.fromString("00001101-0000-1000-8000-00805f9b34fb")
 
-        suspend fun connect(device: BluetoothDevice): ClassicElmTransport = withContext(Dispatchers.IO) {
+        suspend fun connect(device: BluetoothDevice, log: (String) -> Unit = {}): ClassicElmTransport = withContext(Dispatchers.IO) {
+            log("Connecting over classic Bluetooth to ${runCatching { device.name }.getOrNull() ?: "?"} (${device.address})")
             val socket = device.createRfcommSocketToServiceRecord(SPP)
             try {
-                socket.connect()
+                socket.connect() // blocking; can't be interrupted by coroutine cancellation
             } catch (e: Exception) {
+                log("Connection failed: ${e.message ?: e.javaClass.simpleName}")
                 runCatching { socket.close() }
                 throw ObdException("Couldn't connect to the adapter. Pair it in Android's Bluetooth settings first (PIN is usually 1234 or 0000).")
             }
+            // If the connection was cancelled while connect() was blocking, don't leak the open socket.
+            if (!currentCoroutineContext().isActive) {
+                runCatching { socket.close() }
+                throw kotlinx.coroutines.CancellationException("Cancelled while connecting")
+            }
+            log("Adapter link up")
             ClassicElmTransport(socket)
         }
     }

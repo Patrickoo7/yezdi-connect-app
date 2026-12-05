@@ -45,6 +45,7 @@ class RideTrackingService : LifecycleService() {
         super.onStartCommand(intent, flags, startId)
         when (intent?.action) {
             ACTION_STOP -> {
+                (application as YezdiApp).diag.log("RIDE", "Ride recording stopped")
                 lifecycleScope.launch {
                     recorder.stop(System.currentTimeMillis())
                     stopSelf()
@@ -61,6 +62,7 @@ class RideTrackingService : LifecycleService() {
             this, NOTIFICATION_ID, buildNotification(),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
         )
+        (application as YezdiApp).diag.log("RIDE", "Ride recording started")
         lifecycleScope.launch { recorder.start(System.currentTimeMillis()) }
         val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1_000L)
             .setMinUpdateDistanceMeters(2f)

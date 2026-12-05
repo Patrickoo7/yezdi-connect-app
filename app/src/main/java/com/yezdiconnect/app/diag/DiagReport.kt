@@ -1,0 +1,101 @@
+package com.yezdiconnect.app.diag
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.core.content.FileProvider
+import com.yezdiconnect.app.BuildConfig
+import com.yezdiconnect.app.YezdiApp
+import com.yezdiconnect.app.nav.PhoneNotificationListener
+import com.yezdiconnect.app.obd.ObdState
+import com.yezdiconnect.app.ui.Permissions
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Builds the "Share diagnostics" text file and hands it to the Android share sheet.
+ * Contents: app/phone versions, permission states, OBD state, the last OBD connection attempt,
+ * the last crash (if any) and the in-memory log. Caller and sender names are never logged.
+ */
+object DiagReport {
+
+    fun build(app: YezdiApp, now: Long = System.currentTimeMillis()): String = buildString {
+        appendLine("Yezdi Connect diagnostics")
+        appendLine("Created:        ${stamp(now, "yyyy-MM-dd HH:mm:ss")}")
+        appendLine("App:            ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}, ${BuildConfig.BUILD_TYPE})")
+        appendLine("Phone:          ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+        appendLine("Google Maps:    ${googleMapsVersion(app) ?: "not installed"}")
+        appendLine("Maps key built in: ${if (BuildConfig.MAPS_API_KEY_SET) "yes" else "no"}")
+        appendLine()
+        appendLine("Permissions")
+        appendLine("  Location:            ${yesNo(Permissions.hasLocation(app))}")
+        appendLine("  Notification access: ${yesNo(Permissions.hasNotificationAccess(app))}")
+        appendLine("  Bluetooth:           ${yesNo(Permissions.hasBluetooth(app))}")
+        appendLine("  Battery unrestricted: ${yesNo(Permissions.ignoresBatteryOptimizations(app))}")
+        appendLine("  Post notifications:  ${yesNo(Permissions.hasPostNotifications(app))}")
+        appendLine()
+        appendLine("OBD")
+        appendLine("  State:         ${describe(app.obd.state.value)}")
+        appendLine("  Saved adapter: ${app.obd.savedAdapter?.let { "${it.name} (${it.address}, ${if (it.ble) "BLE" else "classic"})" } ?: "none"}")
+        appendLine()
+        appendLine("Bike recorder:  ${app.bikeRecorder.state.value.javaClass.simpleName}")
+        val transcript = app.obd.lastConnectTranscript
+        if (transcript.isNotEmpty()) {
+            appendLine()
+            appendLine("--- last OBD connection attempt (${transcript.size} lines) ---")
+            transcript.forEach(::appendLine)
+        }
+        CrashReporter.lastCrash(app.filesDir)?.let {
+            appendLine()
+            appendLine("--- last crash ---")
+            appendLine(it.trimEnd())
+        }
+        val lines = app.diag.lines()
+        appendLine()
+        appendLine("--- log (${lines.size} lines, oldest first) ---")
+        lines.forEach(::appendLine)
+    }
+
+    /** Writes the report to a file and opens the share sheet. */
+    fun share(context: Context, app: YezdiApp) {
+        val dir = File(context.cacheDir, "diagnostics").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() } // only ever keep the newest report
+        val file = File(dir, "yezdi-diagnostics-${stamp(System.currentTimeMillis(), "yyyyMMdd-HHmmss")}.txt")
+        file.writeText(build(app))
+        app.diag.log("APP", "Shared diagnostics (${file.length()} bytes)")
+        shareFile(context, file, "Yezdi Connect diagnostics")
+    }
+
+    /** Opens the share sheet for one of the app's own files (diagnostics or a bike recording). */
+    fun shareFile(context: Context, file: File, title: String) {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+        val send = Intent(Intent.ACTION_SEND)
+            .setType("text/plain")
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .putExtra(Intent.EXTRA_SUBJECT, title)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val chooser = Intent.createChooser(send, title)
+        if (context !is Activity) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(chooser)
+    }
+
+    private fun describe(state: ObdState): String = when (state) {
+        ObdState.Idle -> "not connected"
+        is ObdState.Connecting -> "connecting to ${state.adapterName}: ${state.step}"
+        is ObdState.Connected -> "connected to ${state.adapterName}; ${state.info.adapter}; ${state.info.protocol}; " +
+            "${state.info.supportedPids.size} values; VIN ${state.vin ?: "unknown"}"
+        is ObdState.Failed -> "failed (${state.adapterName}): ${state.message}"
+    }
+
+    @Suppress("DEPRECATION") // getPackageInfo(String, Int) is fine for a version lookup
+    private fun googleMapsVersion(context: Context): String? = runCatching {
+        context.packageManager.getPackageInfo(PhoneNotificationListener.GOOGLE_MAPS, 0).versionName
+    }.getOrNull()
+
+    private fun yesNo(b: Boolean) = if (b) "yes" else "NO"
+
+    private fun stamp(time: Long, pattern: String) = SimpleDateFormat(pattern, Locale.US).format(Date(time))
+}

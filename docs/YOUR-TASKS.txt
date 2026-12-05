@@ -1,18 +1,65 @@
 YEZDI CONNECT - YOUR 3 TASKS
 ============================
 
-Tasks 1 and 2 are recordings that show how your bike talks over Bluetooth.
+Tasks 1 and 2 are recordings that show how your bike talks over Bluetooth
+(task 1 now uses the recorder built into Yezdi Connect).
 Task 3 is getting the right cable for the bike's 4-pin OBD-2 socket (engine
 data, fuel economy, bike health). Do them when you are free, then share the
 results in the chat. Task 1 takes about 15 minutes, Task 2 about 30 minutes
 (including a short ride), Task 3 is mostly a conversation with your service
 centre.
 
-You need: your Yezdi Adventure, your Galaxy M31, and the official Jawa/Yezdi app.
+You need: your Yezdi Adventure, your Galaxy M31 with Yezdi Connect 0.4.0 or
+newer, and the official Jawa/Yezdi app. For the order to do things in, see
+docs/BIKE-DAY-CHECKLIST.txt.
 
 
 ------------------------------------------------------------
-TASK 1 - Scan the bike with nRF Connect  (what the bike exposes)
+TASK 1 - Record what the bike sends  (use Yezdi Connect's recorder)
+------------------------------------------------------------
+
+The app has a built-in recorder that does this for you, with exact times.
+It only LISTENS: it reads values and turns on the bike's data messages, and
+never changes anything on the bike.
+
+Recording A - official app closed (about 10 minutes)
+1. Force-stop the official Jawa/Yezdi app:
+   Settings -> Apps -> (the Jawa/Yezdi app) -> Force stop.
+   The bike talks to one app at a time.
+2. Turn the ignition ON (kill switch on RUN).
+3. Open Yezdi Connect -> Bike tab -> scroll to "Record bike data" ->
+   Open recorder -> Find bike -> tap your bike (likely ones are orange).
+   - If the phone asks to PAIR or for a PIN: accept / enter it. The PIN may
+     show on the bike's display. Note WHERE you found it (don't send me the
+     PIN itself). Then tap "Record again".
+4. When it says "Recording", do these one at a time, and tap the matching
+   marker button each time:
+     a) Ignition off, then Ignition on
+     b) Engine started
+     c) Revving (a few times)
+     d) Riding (a minute or two; phone mounted, recorder on screen),
+        then Stopped
+     e) Trip reset (switch / reset the trip meter)
+     f) Other: anything else the dash shows (low fuel, indicators, ...)
+5. Tap "Stop & share" and send me the file.
+
+Recording B - official app open (optional, about 5 minutes)
+Same as A, but do NOT force-stop the official app: open it, let it connect
+to the bike, start its navigation, then start our recorder. This can catch
+data the bike only sends while the official app is connected. Mark what you
+do in the official app with "Other". If the bike doesn't appear in the
+list, skip Recording B.
+
+If the recorder can't find or connect to the bike:
+  - Setup tab -> Share diagnostics -> send me the file, and
+  - use nRF Connect instead (BACKUP below).
+
+SEND ME:
+  - the recording file(s) ("Stop & share")
+  - if the bike asked for a PIN: where you found it
+
+
+BACKUP - the same with nRF Connect (only if the recorder didn't work)
 ------------------------------------------------------------
 
 1. Install "nRF Connect for Mobile" (by Nordic Semiconductor) from the Play Store.

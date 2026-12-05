@@ -47,8 +47,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yezdiconnect.app.R
 import com.yezdiconnect.app.YezdiApp
+import com.yezdiconnect.app.bike.RecorderState
+import com.yezdiconnect.app.diag.DiagReport
 import com.yezdiconnect.app.nav.NavigationState
-import com.yezdiconnect.app.obd.AdapterScanner
+import com.yezdiconnect.app.ble.DeviceScanner
+import com.yezdiconnect.app.obd.ObdAdapters
 import com.yezdiconnect.app.obd.FaultCodes
 import com.yezdiconnect.app.obd.FillUpEntry
 import com.yezdiconnect.app.obd.FuelEconomy
@@ -60,12 +63,15 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 
 @Composable
-fun BikeScreen(app: YezdiApp) {
+fun BikeScreen(app: YezdiApp, onOpenRecorder: () -> Unit = {}) {
     val obdState by app.obd.state.collectAsStateWithLifecycle()
     val live by app.obd.live.collectAsStateWithLifecycle()
     val codes by app.obd.faultCodes.collectAsStateWithLifecycle()
     var showPicker by remember { mutableStateOf(false) }
     var showGuide by remember { mutableStateOf(false) }
+
+    // A phone mounted on the handlebar shouldn't go dark while it shows live engine data.
+    KeepScreenOn(obdState is ObdState.Connected)
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -85,6 +91,7 @@ fun BikeScreen(app: YezdiApp) {
         FuelSection(app)
 
         SectionLabel(stringResource(R.string.section_bike_bluetooth))
+        RecorderCard(app, onOpenRecorder)
         NoticeBox(stringResource(R.string.bike_waiting_protocol))
         DashTestCards(app)
     }
@@ -143,6 +150,9 @@ private fun ObdAdapterCard(app: YezdiApp, state: ObdState, onFind: () -> Unit, o
                     if (Permissions.hasBluetooth(context)) app.obd.retry() else permission.launch(Permissions.bluetooth)
                 })
                 SecondaryButton(stringResource(R.string.obd_find_adapter), Modifier.padding(top = 8.dp), onFind)
+                SecondaryButton(stringResource(R.string.obd_send_details), Modifier.padding(top = 8.dp)) {
+                    DiagReport.share(context, app)
+                }
                 HowItWorksLink(onHelp, Modifier.padding(top = 4.dp))
             }
         }
@@ -173,6 +183,7 @@ private fun fmt(v: Double, decimals: Int = 0) = String.format(Locale.getDefault(
 /** Live tiles for whatever the bike's engine computer supports. */
 @Composable
 private fun LiveEngine(live: ObdLive) {
+    if (live.stale) NoticeBox(stringResource(R.string.obd_stale))
     val v = live.values
     val tiles = buildList {
         v[ObdPid.SPEED]?.let { add(fmt(it) + " km/h" to R.string.stat_speed) }
@@ -326,58 +337,32 @@ private fun FillUpDialog(lastOdometer: Double?, onDismiss: () -> Unit, onSave: (
 /** Lists nearby/paired Bluetooth devices; tapping one connects to it as an OBD adapter. */
 @Composable
 private fun AdapterPicker(app: YezdiApp, onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val scanner = remember { AdapterScanner(context) }
-    var permitted by remember { mutableStateOf(Permissions.hasBluetooth(context)) }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        permitted = Permissions.hasBluetooth(context)
-    }
-    val found by scanner.found.collectAsStateWithLifecycle()
-    val scanning by scanner.scanning.collectAsStateWithLifecycle()
-
-    DisposableEffect(permitted) {
-        if (!permitted) launcher.launch(Permissions.bluetooth) else scanner.start()
-        onDispose { scanner.stop() }
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = YezdiColors.Surface,
-        title = { Text(stringResource(R.string.obd_pick_title)) },
-        text = {
-            Column {
-                when {
-                    !scanner.bluetoothAvailable -> Text(stringResource(R.string.obd_no_bluetooth))
-                    !permitted -> Text(stringResource(R.string.obd_need_permission))
-                    !scanner.bluetoothOn -> Text(stringResource(R.string.obd_bluetooth_off))
-                    else -> {
-                        Text(
-                            stringResource(if (scanning) R.string.obd_scanning else R.string.obd_pick_hint),
-                            style = MaterialTheme.typography.bodySmall, color = YezdiColors.Muted,
-                        )
-                        LazyColumn(Modifier.heightIn(max = 360.dp).padding(top = 8.dp)) {
-                            items(found, key = { it.device.address + it.ble }) { item ->
-                                Column(
-                                    Modifier.fillMaxWidth().clickable {
-                                        scanner.stop()
-                                        app.obd.connect(item.device, item.ble)
-                                        onDismiss()
-                                    }.padding(vertical = 10.dp),
-                                ) {
-                                    Text(item.name, style = MaterialTheme.typography.titleMedium, color = if (item.likelyObd) YezdiColors.Accent else YezdiColors.Text)
-                                    Text(
-                                        (if (item.ble) "Bluetooth LE" else "Bluetooth (paired)") + " · " + item.device.address,
-                                        style = MaterialTheme.typography.bodySmall, color = YezdiColors.Muted,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+    DevicePicker(
+        title = stringResource(R.string.obd_pick_title),
+        scanningHint = stringResource(R.string.obd_scanning),
+        idleHint = stringResource(R.string.obd_pick_hint),
+        newScanner = { context ->
+            DeviceScanner(context, pairedClassic = true, pairedLe = false, likely = { name, _ -> ObdAdapters.looksLikeObd(name) })
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close), color = YezdiColors.Muted) } },
+        onPick = { app.obd.connect(it.device, it.ble) },
+        onDismiss = onDismiss,
     )
+}
+
+/** Entry point to the bike recorder (task 1). */
+@Composable
+private fun RecorderCard(app: YezdiApp, onOpen: () -> Unit) {
+    val state by app.bikeRecorder.state.collectAsStateWithLifecycle()
+    val recording = state is RecorderState.Recording
+    SurfaceCard {
+        Text(stringResource(R.string.rec_card_title), style = MaterialTheme.typography.titleMedium)
+        Text(
+            stringResource(if (recording) R.string.rec_card_recording else R.string.rec_card_body),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (recording) YezdiColors.Accent else YezdiColors.Muted,
+        )
+        PrimaryButton(stringResource(R.string.rec_open), onClick = onOpen, modifier = Modifier.padding(top = 14.dp))
+    }
 }
 
 @Composable
