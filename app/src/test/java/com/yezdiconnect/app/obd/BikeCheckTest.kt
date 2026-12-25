@@ -106,26 +106,35 @@ class BikeCheckTest {
         listOf(112.0, 125.0).forEach {
             val old = live(rpm = 1_400.0, celsius = it, volts = 12.6, stale = true)
             assertEquals(Verdict.NoAnswer, BikeCheck.verdict(old, read()))
-            assertEquals(Verdict.NoAnswer, BikeCheck.ridingWarning(old))
+            assertEquals(Verdict.NoAnswer, BikeCheck.ridingWarning(old, batteryLasts = true))
         }
     }
 
     @Test fun `a cold engine and an unknown battery are no problem`() {
         val live = live(rpm = 1_400.0, celsius = 20.0, volts = null)
         assertEquals(Verdict.Fine, BikeCheck.verdict(live, read()))
-        assertNull(BikeCheck.ridingWarning(live))
+        assertNull(BikeCheck.ridingWarning(live, batteryLasts = true))
     }
 
     // --- while riding ---
 
     @Test fun `one riding warning, the most urgent first`() {
-        assertEquals(Verdict.EngineTooHot, BikeCheck.ridingWarning(live(rpm = 4_000.0, celsius = 118.0, volts = 12.9)))
-        assertEquals(Verdict.EngineHot, BikeCheck.ridingWarning(live(rpm = 4_000.0, celsius = 110.0, volts = 12.9)))
-        assertEquals(Verdict.Battery(Level.Low, running = true), BikeCheck.ridingWarning(live(rpm = 4_000.0, celsius = 86.0, volts = 12.9)))
-        assertEquals(Verdict.Battery(Level.Low, running = false), BikeCheck.ridingWarning(live(volts = 11.9, stale = true)))
-        assertEquals(Verdict.NoAnswer, BikeCheck.ridingWarning(live(volts = 12.6, stale = true)))
-        assertNull(BikeCheck.ridingWarning(live(rpm = 4_000.0, celsius = 86.0, volts = 13.8)))
-        assertNull(BikeCheck.ridingWarning(null))
+        fun warning(live: ObdLive?) = BikeCheck.ridingWarning(live, batteryLasts = true)
+        assertEquals(Verdict.EngineTooHot, warning(live(rpm = 4_000.0, celsius = 118.0, volts = 12.9)))
+        assertEquals(Verdict.EngineHot, warning(live(rpm = 4_000.0, celsius = 110.0, volts = 12.9)))
+        assertEquals(Verdict.Battery(Level.Low, running = true), warning(live(rpm = 4_000.0, celsius = 86.0, volts = 12.9)))
+        assertEquals(Verdict.Battery(Level.Low, running = false), warning(live(volts = 11.9, stale = true)))
+        assertEquals(Verdict.NoAnswer, warning(live(volts = 12.6, stale = true)))
+        assertNull(warning(live(rpm = 4_000.0, celsius = 86.0, volts = 13.8)))
+        assertNull(warning(null))
+    }
+
+    @Test fun `a battery problem that has not lasted yet gives way to the next warning`() {
+        fun warning(live: ObdLive?) = BikeCheck.ridingWarning(live, batteryLasts = false)
+        assertEquals(Verdict.EngineHot, warning(live(rpm = 4_000.0, celsius = 110.0, volts = 12.9)))
+        assertNull(warning(live(rpm = 4_000.0, celsius = 86.0, volts = 12.9)))
+        assertNull(warning(live(rpm = 4_000.0, celsius = 86.0, volts = 15.1)))
+        assertEquals(Verdict.NoAnswer, warning(live(volts = 11.9, stale = true)))
     }
 
     @Test fun `riding means recording, or a bike that turns or moves right now`() {

@@ -55,17 +55,23 @@ object BikeCheck {
 
     fun isRunning(live: ObdLive?): Boolean = fresh(live, ObdPid.RPM).isAboveZero()
 
-    /** The most urgent thing to say. [Verdict.Fine] needs codes that were really read and are empty. */
-    fun verdict(live: ObdLive?, codes: FaultCodes): Verdict {
+    /** What is wrong with the voltage right now; null when nothing is, or when it is unknown. */
+    fun batteryProblem(live: ObdLive?): Verdict.Battery? {
         val running = isRunning(live)
+        return live?.volts?.let { battery(it, running) }?.takeIf { it != Level.Normal }?.let { Verdict.Battery(it, running) }
+    }
+
+    /** The most urgent thing to say. [Verdict.Fine] needs codes that were really read and are empty. */
+    fun verdict(live: ObdLive?, codes: FaultCodes): Verdict = verdict(live, codes, batteryProblem(live))
+
+    private fun verdict(live: ObdLive?, codes: FaultCodes, battery: Verdict.Battery?): Verdict {
         val engine = fresh(live, ObdPid.COOLANT_TEMP)?.let(::engine)
-        val battery = live?.volts?.let { battery(it, running) } ?: Level.Normal
         val (pending, stored) = (codes as? FaultCodes.Read)?.codes.orEmpty().partition { it.pending }
         return when {
             engine == Level.TooHigh -> Verdict.EngineTooHot
             stored.isNotEmpty() -> Verdict.Faults(stored.size)
             engine == Level.High -> Verdict.EngineHot
-            battery != Level.Normal -> Verdict.Battery(battery, running)
+            battery != null -> battery
             pending.isNotEmpty() -> Verdict.Watching(pending.size)
             live?.stale == true -> Verdict.NoAnswer
             else -> when (codes) {
@@ -77,9 +83,9 @@ object BikeCheck {
         }
     }
 
-    /** Null when there is nothing to say. Fault codes wait until he stops. */
-    fun ridingWarning(live: ObdLive?): Verdict? =
-        verdict(live, FaultCodes.Read(emptyList(), at = 0)).takeIf { it != Verdict.Fine }
+    /** Null when there is nothing to say. Fault codes wait until the ride is over, and a battery problem until it [batteryLasts]. */
+    fun ridingWarning(live: ObdLive?, batteryLasts: Boolean): Verdict? =
+        verdict(live, FaultCodes.Read(emptyList(), at = 0), batteryProblem(live).takeIf { batteryLasts }).takeIf { it != Verdict.Fine }
 
     fun isRiding(live: ObdLive?, recording: Boolean): Boolean =
         recording || isRunning(live) || fresh(live, ObdPid.SPEED).isAboveZero()

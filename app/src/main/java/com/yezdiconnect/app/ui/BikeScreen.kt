@@ -31,6 +31,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -122,7 +123,16 @@ private fun RidingView(state: ObdState, live: ObdLive?, ride: LiveRide?, modifie
             delay(1_000)
         }
     }
-    val verdict = BikeCheck.ridingWarning(live)
+    // Every start pulls the voltage down for a few seconds, so a battery problem has to last before it is worth a look.
+    val battery = BikeCheck.batteryProblem(live)
+    var batteryLasts by rememberSaveable(battery?.running) { mutableStateOf(false) }
+    LaunchedEffect(battery?.running) {
+        if (battery != null) {
+            delay(10_000)
+            batteryLasts = true
+        }
+    }
+    val verdict = BikeCheck.ridingWarning(live, batteryLasts)
     val warning = when {
         verdict == Verdict.EngineTooHot -> RidingWarning(stringResource(R.string.health_too_hot_riding), stop = true)
         verdict != null -> RidingWarning(headlineFor(verdict), stop = false)

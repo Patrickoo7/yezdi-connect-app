@@ -40,6 +40,7 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -67,17 +68,24 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.yezdiconnect.app.YezdiApp
+import com.yezdiconnect.app.diag.DiagLog
+import com.yezdiconnect.app.obd.BikeCheck
 import com.yezdiconnect.app.obd.Dtc
 import com.yezdiconnect.app.obd.FaultCodes
 import com.yezdiconnect.app.obd.FuelRate
 import com.yezdiconnect.app.obd.ObdInfo
 import com.yezdiconnect.app.obd.ObdLive
+import com.yezdiconnect.app.obd.ObdManager
 import com.yezdiconnect.app.obd.ObdPid
 import com.yezdiconnect.app.obd.ObdState
+import com.yezdiconnect.app.obd.SimBike
 import com.yezdiconnect.app.rides.FillUp
 import com.yezdiconnect.app.rides.Ride
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -92,6 +100,8 @@ private const val SIDEWAYS = "w891dp-h411dp-land-420dpi"
 
 /** Tall enough to show everything on the tab at once. */
 private const val WHOLE_PAGE = "w411dp-h2400dp-port-420dpi"
+
+private const val STEP_MS = 100L
 
 /** The Bike tab at Galaxy M31 size: what it says, and pictures of every state with -Pscreenshots. */
 @RunWith(AndroidJUnit4::class)
@@ -418,6 +428,139 @@ class BikeScreenTest {
         assertTrue("$digits leaves the screen $screen", at.x >= 0 && at.y >= 0 && at.x + size.width <= screen.width && at.y + size.height <= screen.height)
         shot(shot)
     }
+
+    // --- second by second: what a real manager reports about a simulated bike, replayed on the screen ---
+
+    private class Moment(val state: ObdState, val live: ObdLive?, val codes: FaultCodes)
+
+    /** Every [STEP_MS]: what the manager reports while [script] happens to the bike, which has been connected for [connectedMs]. */
+    private fun record(bike: SimBike, connectedMs: Long, lengthMs: Long, script: suspend SimBike.() -> Unit): List<Moment> {
+        val moments = mutableListOf<Moment>()
+        runTest {
+            val manager = ObdManager(app, backgroundScope, DiagLog())
+            manager.start("OBDII", "00:11:22:33:44:55", true) { bike }
+            delay(connectedMs)
+            backgroundScope.launch { bike.script() }
+            repeat((lengthMs / STEP_MS).toInt()) {
+                delay(STEP_MS)
+                moments += Moment(manager.state.value, manager.live.value, manager.faultCodes.value)
+            }
+        }
+        return moments
+    }
+
+    private fun show(moment: Moment, forMs: Long = STEP_MS) {
+        compose.mainClock.autoAdvance = false // so that no more time passes than this
+        app.obd.showSample(moment.state, moment.live, moment.codes)
+        compose.mainClock.advanceTimeBy(forMs)
+    }
+
+    /** The words on the riding view's coloured band. The check-up further down has headings instead. */
+    private fun warnings(): List<String> = listOf(
+        "Engine too hot. Stop and let it cool.", "Engine running hot", "Battery isn't charging", "Battery is low",
+        "Battery voltage is high", "No answer from the bike", "Adapter not connected",
+    ).flatMap { text -> compose.onAllNodes(hasText(text) and !isHeading()).fetchSemanticsNodes().map { text } }
+
+    private val nothing = emptyList<String>()
+    private val notCharging = listOf("Battery isn't charging")
+
+    /** The warnings after [forMs] of riding with this voltage. */
+    private fun warningsAt(volts: Double, forMs: Long): List<String> {
+        show(Moment(adapter, cruising.copy(batteryVolts = volts), noCodes), forMs)
+        return warnings()
+    }
+
+    @Test fun `a battery warning shows once the problem has lasted 10 s`() {
+        app.obd.showSample(adapter, cruising, noCodes)
+        openBike()
+        assertEquals(nothing, warningsAt(12.6, 5_000))
+        assertEquals("9 s", nothing, warningsAt(12.4, 4_000))
+        assertEquals("11 s", notCharging, warningsAt(12.7, 2_000))
+        assertEquals("the same problem, whether too low or too high", listOf("Battery voltage is high"), warningsAt(15.4, 100))
+    }
+
+    @Test fun `charging in between starts the 10 s again`() {
+        app.obd.showSample(adapter, cruising, noCodes)
+        openBike()
+        assertEquals(nothing, warningsAt(12.6, 9_000))
+        assertEquals(nothing, warningsAt(13.9, 500))
+        assertEquals(nothing, warningsAt(12.6, 9_000))
+        assertEquals(notCharging, warningsAt(12.6, 2_000))
+        assertEquals("gone at once", nothing, warningsAt(13.9, 100))
+    }
+
+    @Test fun `only the battery waits, and the next warning shows meanwhile`() {
+        recordRide(kmh = 41.0)
+        app.obd.showSample(adapter, cruising, noCodes)
+        openBike()
+        show(Moment(adapter, live(rpm = 4_180.0, speed = 62.0, celsius = 121.0, volts = 12.6), noCodes))
+        assertEquals(listOf("Engine too hot. Stop and let it cool."), warnings())
+        show(Moment(adapter, cruising.copy(stale = true, batteryVolts = 11.6), noCodes))
+        assertEquals(listOf("No answer from the bike"), warnings())
+        show(Moment(adapter, cruising.copy(stale = true, batteryVolts = 11.6), noCodes), forMs = 11_000)
+        assertEquals(listOf("Battery is low"), warnings())
+        // Starting the engine is a new situation: "isn't charging" has to last by itself.
+        show(Moment(adapter, cruising.copy(batteryVolts = 11.6), noCodes))
+        assertEquals(nothing, warnings())
+    }
+
+    @Test fun `the check-up says at once that the battery is low`() {
+        app.obd.showSample(adapter, engineOff, noCodes)
+        openBike()
+        show(Moment(adapter, engineOff.copy(batteryVolts = 11.6), noCodes))
+        compose.onNodeWithText("Battery is low").assertIsDisplayed()
+        compose.onNodeWithText("Looks fine").assertDoesNotExist()
+    }
+
+    @Test fun `a battery warning is still there after turning the phone`() {
+        app.obd.showSample(adapter, cruising, noCodes)
+        val restorer = StateRestorationTester(compose)
+        restorer.setContent { YezdiAppUi(app) }
+        tapBikeTab()
+        assertEquals(notCharging, warningsAt(12.6, 11_000))
+        compose.mainClock.autoAdvance = true
+        restorer.emulateSavedInstanceStateRestore()
+        assertEquals(notCharging, warnings())
+    }
+
+    @Test fun `starting and stopping a healthy engine shows no warning`() {
+        app.obd.showSample(adapter, engineOff, noCodes)
+        openBike()
+        // The voltage is only read every 2.3 s, so start at different moments of that turn.
+        for (connectedMs in 5_000L..7_000L step 500) {
+            val ride = record(SimBike(), connectedMs, lengthMs = 12_000) {
+                startEngine()
+                delay(5_000)
+                ignition = false
+                volts = 12.7
+            }
+            assertTrue("the voltage never looked wrong", ride.any { BikeCheck.isRunning(it.live) && it.live!!.volts!! < 13 })
+            ride.forEach {
+                show(it)
+                assertEquals("engine started after $connectedMs ms", nothing, warnings())
+            }
+        }
+    }
+
+    @Test fun `adapter goes silent in the middle of a recorded ride`() {
+        recordRide(kmh = 41.0)
+        app.obd.showSample(adapter, cruising, noCodes)
+        openBike()
+        val moments = record(SimBike().apply { ride() }, connectedMs = 5_000, lengthMs = 14_000) { silent = true }
+        moments.forEachIndexed { i, moment ->
+            show(moment)
+            val silentMs = (i + 1) * STEP_MS
+            if (silentMs >= 2_500) {
+                speed("41 kilometres per hour").assertIsDisplayed()
+                compose.onNodeWithText("from GPS").assertIsDisplayed()
+                val expected = if (moment.state is ObdState.Failed) "Adapter not connected" else "No answer from the bike"
+                assertEquals("after $silentMs ms", listOf(expected), warnings())
+            }
+        }
+        assertTrue(moments.last().state is ObdState.Failed)
+    }
+
+    // --- parked ---
 
     @Test fun `parked and fine`() {
         app.obd.showSample(adapter, engineOff, noCodes)
