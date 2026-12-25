@@ -7,14 +7,22 @@ A light, clean Android companion app for Yezdi motorcycles, built on **Google Ma
   The app reads the next turn from Google Maps' navigation notification so it can be shown on the
   bike's dash.
 - **Rides**: start/stop ride recording. Route, distance, duration, average and top speed are saved
-  on your phone.
-- **Bike**: with a Bluetooth OBD-2 adapter in the bike's diagnostic port: live engine data
-  (speed, RPM, engine temp, throttle, load, battery voltage…), **fault codes** with plain-English
-  descriptions, and a live **fuel-economy estimate**. Exact economy comes from a fill-up log
-  (full tank to full tank). Read-only: the app never clears codes or changes anything on the bike.
+  on your phone. If the phone closes the app during a ride, the ride is rebuilt the next time you
+  open it. You can delete a ride.
+- **Bike**: two views that switch by themselves.
+  - **Riding view**, while a ride records or the bike is running or moving: a rev strip, a very
+    large speed and a few readings. It also works sideways. With no adapter, the speed comes from
+    the phone's GPS while a ride records.
+  - **Parked check-up**: says whether the bike reports a problem, shows battery and engine against
+    their normal range, then fuel economy and your last ride.
+
+  Live engine data needs a Bluetooth OBD-2 adapter in the bike's diagnostic port. The app reads
+  **fault codes** by itself and describes them in plain English, and estimates **fuel economy**.
+  Exact economy comes from a fill-up log (full tank to full tank); you can delete a fill-up.
+  Read-only: the app never clears codes or changes anything on the bike.
 - **Bike Bluetooth and dash** (in progress): the bike's own Bluetooth link (gear, odometer, range,
   turn arrows on the dash) is still being mapped; see [docs/YOUR-TASKS.txt](docs/YOUR-TASKS.txt).
-  The built-in **bike data recorder** (Bike tab → Record bike data) records what the bike sends,
+  The built-in **bike data recorder** (Bike tab → Open recorder) records what the bike sends,
   with rider markers ("Engine started", "Revving", …). Read-only: it never writes to the bike.
 - **Share diagnostics** (Setup tab): one tap sends a text report with the OBD adapter
   conversation, the Google Maps turn texts the app saw, and any crash details. Caller and sender
@@ -28,17 +36,26 @@ the official app's backends.
 > Not affiliated with or endorsed by Classic Legends, Jawa or Yezdi.
 
 <p>
+  <img src="docs/screenshots/3a-riding.png" width="200" alt="Bike tab, riding view">
+  <img src="docs/screenshots/3b-riding-sideways.png" width="400" alt="Riding view, phone sideways">
+  <img src="docs/screenshots/3c-riding-gps.png" width="200" alt="Riding view with speed from GPS">
+  <img src="docs/screenshots/3d-riding-too-hot.png" width="200" alt="Riding view, engine too hot">
+  <img src="docs/screenshots/3d2-riding-too-hot-sideways.png" width="400" alt="Engine too hot, phone sideways">
+  <img src="docs/screenshots/3e-parked-fine.png" width="200" alt="Parked check-up, looks fine">
+  <img src="docs/screenshots/3f-parked-faults.png" width="200" alt="Parked check-up with fault codes">
+  <img src="docs/screenshots/3g-not-connected.png" width="200" alt="Bike tab, not connected">
+  <img src="docs/screenshots/3h-no-answer.png" width="200" alt="Parked check-up, no answer from the bike">
+  <img src="docs/screenshots/3i-largest-font.png" width="200" alt="Riding view with the phone's largest font">
+  <img src="docs/screenshots/3j-parked-fuel.png" width="200" alt="Parked check-up, fuel economy">
   <img src="docs/screenshots/1-map.png" width="200" alt="Map tab">
   <img src="docs/screenshots/2-rides.png" width="200" alt="Rides tab">
-  <img src="docs/screenshots/3-bike.png" width="200" alt="Bike tab, OBD live data">
-  <img src="docs/screenshots/3b-bike-health.png" width="200" alt="Bike tab, fault codes">
-  <img src="docs/screenshots/3c-bike-fuel.png" width="200" alt="Bike tab, fuel economy">
   <img src="docs/screenshots/4-setup.png" width="200" alt="Setup tab">
   <img src="docs/screenshots/4b-setup-help.png" width="200" alt="Setup tab, share diagnostics">
   <img src="docs/screenshots/6b-recorder.png" width="200" alt="Bike data recorder">
 </p>
 
-Screenshots are rendered by `ScreensScreenshotTest` at Galaxy M31 size with sample data
+Screenshots are rendered by `BikeScreenTest` and `ScreensScreenshotTest` at Galaxy M31 size with
+sample data
 (`./gradlew :app:testDebugUnitTest -Pscreenshots`, output in `app/build/screenshots/`).
 The design is described in [docs/design-notes.md](docs/design-notes.md).
 
@@ -65,6 +82,8 @@ To update later, open the same link again. Requires Android 8 or newer.
 | OBD-2 adapter (Bluetooth LE or classic) | ✅ tested with a simulated adapter; real-bike test pending |
 | Live engine data, fault codes, battery voltage | ✅ (whatever the bike's ECU supports) |
 | Fuel economy: live estimate + fill-up log | ✅ |
+| Riding view (rev strip, large speed) | ✅ not yet tried on a real phone or bike |
+| Parked check-up | ✅ not yet tried on a real phone or bike |
 | Bike data recorder (for mapping the bike's protocol) | ✅ untested on a real bike yet |
 | Share diagnostics + crash reports | ✅ |
 | Bluetooth connection to the bike | ⏳ waiting for bike data |
@@ -105,8 +124,8 @@ Without a key the app still builds and runs; the map area shows a message instea
 ### CI
 
 GitHub Actions ([.github/workflows/android.yml](.github/workflows/android.yml)) runs the unit tests
-and builds a debug APK on every push. Download it from the run's **Artifacts**. To get a working map
-in CI builds, add a repository secret named `MAPS_API_KEY`.
+and lint, and builds a debug APK, on every push. Download it from the run's **Artifacts**. The map
+only shows in the signed release, because the Maps key is restricted to the release signature.
 
 ## First run on the phone
 
@@ -132,9 +151,17 @@ app/src/main/java/com/yezdiconnect/app/
   nav/        Google Maps notification reader + turn instruction parser
   alerts/     Call / message alert model
   dash/       What gets shown on the bike dash (logging stand-in until the protocol is known)
+  obd/        OBD-2 adapter: connection, readings, fault codes, fuel economy
+  bike/       Bike data recorder
+  ble/        Bluetooth scanning and helpers
+  diag/       Crash reports and the diagnostics file
   rides/      Ride recording service, Room database, distance math
   ui/         Compose screens: Map, Rides, Bike, Setup
+docs/licenses/  Licences for bundled fonts
 ```
 
 Built with Kotlin, Jetpack Compose, Google Maps Compose, Play Services Location and Room.
-No DI framework or analytics, to keep the app small (release APK ≈ 1.6 MB).
+No DI framework or analytics, to keep the app small (release APK ≈ 2 MB).
+
+Numbers on the Bike tab use the B612 typeface (SIL Open Font License,
+[docs/licenses/B612-OFL.txt](docs/licenses/B612-OFL.txt)).

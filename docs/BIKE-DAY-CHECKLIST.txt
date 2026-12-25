@@ -1,7 +1,7 @@
 YEZDI CONNECT - BIKE-DAY CHECKLIST
 ==================================
 
-For app version 0.4.0. Tick each box as you go; "(optional)" items can be
+For app version 0.5.0. Tick each box as you go; "(optional)" items can be
 skipped. The detailed steps for tasks 1-3 are in docs/YOUR-TASKS.txt.
 
 
@@ -13,7 +13,7 @@ A. BEFORE YOU GO  (at home, on Wi-Fi)
        (0.0.1) -> Delete. Then the Tags tab -> 0.0.1 -> Delete tag.
 
 [ ] 2. GitHub: publish this version, so the install link in the README works.
-       Releases -> Draft a new release -> tag v0.4.0 -> attach the
+       Releases -> Draft a new release -> tag v0.5.0 -> attach the
        yezdi-connect.apk I sent (keep that exact file name) -> leave
        "pre-release" UNTICKED -> Publish.  (Details: docs/RELEASING.txt)
 
@@ -41,11 +41,13 @@ A. BEFORE YOU GO  (at home, on Wi-Fi)
        for task 1).
 
 [ ] 9. Test without the bike (as a passenger in a car or bus is fine):
-       a) Map tab -> Start ride. After 5+ minutes -> Stop ride.
-          The Rides tab should list it with its distance.
+       a) Map tab -> Start ride, then open the Bike tab: the speed should
+          fill the screen. Turn the phone sideways too. After 5+ minutes ->
+          Map tab -> Stop ride. The Rides tab should list it with its
+          distance.
        b) Map tab -> type a nearby place -> Go. Google Maps starts
-          navigation. Follow it a little, then open Yezdi Connect -> Bike
-          tab: "Last Google Maps navigation text" should show the turn text.
+          navigation. Follow it a little, then open Yezdi Connect -> Map
+          tab: it should show the next turn.
        c) Setup tab -> Share diagnostics -> send me the file.
 
 [ ] 10. Charge the phone. Bring a phone mount if you have one. Arrange a
@@ -73,12 +75,19 @@ B. AT THE BIKE  (in this order)
 
 [ ] 4. Task 3, only if you already have the cable and adapter:
        plug in -> ignition on, kill switch RUN -> Bike tab -> Find adapter ->
-       Read fault codes -> ride a few minutes with the Bike tab open.
+       tap your adapter. The app reads the fault codes by itself. Then ride
+       a few minutes with the Bike tab open, and check:
+       - The red zone on the rev strip starts at 8,000. Compare it with the
+         bike's own rev counter and tell me if it's different.
+       - Do the digits read well in the sun?
+       - If "Battery isn't charging" shows on a healthy bike, note the
+         voltage shown with it (some bikes charge just under 13 V at idle).
 
 [ ] 5. Setup tab -> Share diagnostics, once more, after everything.
 
-If something fails, don't retry many times: tap Share diagnostics (or
-"Send me the details" on the OBD card) and send me the file.
+If something fails, don't retry many times: tap Share diagnostics on the
+Setup tab (or "Send me the details" on the Bike tab, if the adapter didn't
+connect) and send me the file.
 
 
 C. SEND ME AFTERWARDS

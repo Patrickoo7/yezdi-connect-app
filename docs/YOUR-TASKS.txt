@@ -9,7 +9,7 @@ results in the chat. Task 1 takes about 15 minutes, Task 2 about 30 minutes
 (including a short ride), Task 3 is mostly a conversation with your service
 centre.
 
-You need: your Yezdi Adventure, your Galaxy M31 with Yezdi Connect 0.4.0 or
+You need: your Yezdi Adventure, your Galaxy M31 with Yezdi Connect 0.5.0 or
 newer, and the official Jawa/Yezdi app. For the order to do things in, see
 docs/BIKE-DAY-CHECKLIST.txt.
 
@@ -27,7 +27,7 @@ Recording A - official app closed (about 10 minutes)
    Settings -> Apps -> (the Jawa/Yezdi app) -> Force stop.
    The bike talks to one app at a time.
 2. Turn the ignition ON (kill switch on RUN).
-3. Open Yezdi Connect -> Bike tab -> scroll to "Record bike data" ->
+3. Open Yezdi Connect -> Bike tab -> scroll to the bottom ->
    Open recorder -> Find bike -> tap your bike (likely ones are orange).
    - If the phone asks to PAIR or for a PIN: accept / enter it. The PIN may
      show on the bike's display. Note WHERE you found it (don't send me the
@@ -202,7 +202,8 @@ adapter. So DON'T buy a 4-pin cable made for another brand.
    Avoid very cheap "ELM327 v1.5 / v2.1" mini dongles (often fake chips).
 
 5. Once everything is plugged in: ignition ON, kill switch on RUN, then in
-   the app: Bike tab -> Find adapter -> tap your adapter -> Read fault codes.
+   the app: Bike tab -> Find adapter -> tap your adapter. The app reads the
+   fault codes by itself after connecting; "Read fault codes" checks again.
 
 SEND ME:
   - what the service centre said (cable name, or the 4-pin wiring)

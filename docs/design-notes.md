@@ -16,9 +16,14 @@ No code, images, logos or text were copied.
 | text | `#E8EAF0` | primary text |
 | muted | `#8A90A2` | secondary text, section labels, inactive icons |
 | accent | `#FF5A1F` | primary buttons, active tab, highlights |
+| onAccent | `#0F1115` | text on accent |
 | ok | `#2FB673` | "connected", "allowed" |
 | warn | `#E8C547` on `#3A3420` | notice boxes |
 | error | `#FF7A6B` on `#3A1F1F` | error / disconnected banner |
+| stop | `#F03A31` | red zone of the rev strip, engine too hot |
+
+Text on orange is dark: white on this orange has a contrast of only 3.1 to 1, which is hard to read
+in the sun. Dark has 6.1 to 1.
 
 ## Type
 
@@ -38,10 +43,49 @@ System sans (Roboto on Android). Rough scale at the M31's width (unit ≈ 15 sp)
 
 ## Layout patterns
 
-- Top bar: wordmark on the left. A full-width status banner sits under it when something needs
-  attention (e.g. bike not connected).
+- Top bar: wordmark on the left. A full-width status strip sits under it only when there is
+  something to say (e.g. connected, connecting, not connected). Sideways, both are hidden.
 - Screen header: big uppercase title + muted subtitle.
 - Stats: two-column grid of tiles (big number, small label).
 - Primary action: full-width accent button.
 - Numbered steps: accent-tinted circle with the number, text beside it.
 - Bottom navigation: icon + label; the active tab gets an accent icon/label and a tinted pill.
+
+## Bike tab
+
+Built to be read on the handlebar. No cards and no uppercase labels on this tab: thin dividers,
+sentence case and space instead. (The recorder screen it opens keeps the general style.)
+
+**Two views, no switch to tap.** The riding view fills the screen while a ride records, the engine
+runs or the bike reports that it moves. Otherwise the parked check-up comes first. The page jumps
+back to the top when the view changes.
+
+**Riding view** (`ui/RidingPanel.kt`), sized to the screen. It ignores the phone's font setting.
+
+- Rev strip at the top, only when the bike gives RPM: 0 to 9 thousand, edge to edge, with an orange
+  needle. From 8,000 it is hatched and numbered in red, and the bar fills red.
+- Speed, very large. Its field is always three digits wide, so its size does not change between
+  9, 90 and 100. "from GPS" shows under km/h when the phone supplies it.
+- A warning strip, only when there is something to say. Fault codes wait for the parked view.
+- A few readings: Engine, Battery, This trip (est.), Distance. With no adapter: Distance, Time,
+  Top speed.
+- Sideways: speed and warning on the left, readings on the right.
+- The parked check-up is below; scroll down to it.
+
+**Parked check-up** (`ui/CheckUp.kt`): one verdict in large words with a lamp, any fault codes, then
+battery and engine as a dot on a scale with the normal part marked. Below: fuel economy, last ride,
+the adapter and the bike's own Bluetooth.
+
+**B612** (`InstrumentFont`), a typeface made for cockpit screens, is for instrument numbers on this
+tab only, never for words.
+
+**Colour** always comes with words.
+
+| Colour | Means here |
+|---|---|
+| orange | the rev needle and the main button, nothing else |
+| green | connected; "Looks fine", only after the fault codes were read and there are none |
+| amber | keep an eye on it (engine running hot, battery, faults, no answer) |
+| red | stop (engine too hot), and the rev red zone |
+
+Amber and red warning strips have dark text.
