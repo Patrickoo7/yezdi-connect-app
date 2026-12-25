@@ -10,6 +10,7 @@ package com.yezdiconnect.app.obd
  * 0: 49 02 01 4D 44 32
  * 1: 31 41 42 43 44 45 46
  * ```
+ * The first line is the reply's length in bytes; the rest of the last part is filler.
  */
 object ElmResponse {
 
@@ -39,9 +40,12 @@ object ElmResponse {
         val singles = lines.filterNot { framePrefix.containsMatchIn(it) || lengthLine.matches(it) || error(listOf(it)) != null }
             .mapNotNull(::hexBytes)
         if (multi.isEmpty()) return singles
+        // shortcut: one long reply per request; needs headers on (ATH1) if a bike has two answering computers.
+        val length = lines.firstOrNull { lengthLine.matches(it) }?.toInt(16) ?: Int.MAX_VALUE
         val joined = multi
             .sortedBy { framePrefix.find(it)!!.groupValues[1].toInt(16) }
             .flatMap { hexBytes(it.replace(framePrefix, "")) ?: emptyList() }
+            .take(length)
         return listOf(joined) + singles
     }
 

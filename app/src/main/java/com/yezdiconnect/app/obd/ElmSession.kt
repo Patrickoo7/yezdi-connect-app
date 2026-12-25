@@ -1,6 +1,8 @@
 package com.yezdiconnect.app.obd
 
 import com.yezdiconnect.app.diag.DiagLog
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** A link to an ELM327-compatible adapter (Bluetooth LE, classic Bluetooth, or a test fake). */
 interface ElmTransport {
@@ -37,13 +39,20 @@ class ElmSession(
     /** Last error logged per command while not verbose, so a repeating "NO DATA" is logged once. */
     private val quietErrors = mutableMapOf<String, String>()
 
+    /** Held across a request and its resync, so no other command can receive the late reply. */
+    private val lock = Mutex()
+
     private suspend fun cmd(command: String, timeoutMs: Long = 2_000): List<String> {
-        val start = clock()
-        val raw = try {
-            io.request(command, timeoutMs)
-        } catch (e: ObdException) {
-            log("$command ✕ ${e.message} (${clock() - start} ms)")
-            throw e
+        var start = 0L
+        val raw = lock.withLock {
+            start = clock()
+            try {
+                io.request(command, timeoutMs)
+            } catch (e: ObdException) {
+                log("$command ✕ ${e.message} (${clock() - start} ms)")
+                if (e is ObdTimeoutException) resync()
+                throw e
+            }
         }
         val lines = ElmResponse.lines(raw)
         val error = ElmResponse.error(lines)
@@ -79,7 +88,6 @@ class ElmSession(
             val reply = try {
                 cmd("0100", timeout)
             } catch (e: ObdTimeoutException) {
-                resync()
                 null
             }
             val error = when {
@@ -123,10 +131,30 @@ class ElmSession(
         return ElmResponse.payload(lines, 0x01, pid.pid)?.let(pid.decode)
     }
 
-    /** Stored (mode 03) and pending (mode 07) fault codes. */
+    /**
+     * Stored (mode 03) and pending (mode 07) fault codes. An empty list means the bike said it has none;
+     * when it didn't answer, or reports a fault (mode 01 PID 01) that can't be read, this throws.
+     */
     suspend fun readFaultCodes(): List<Dtc> {
-        val stored = cmd("03", 5_000).let { if (ElmResponse.error(it) == "NO DATA") emptyList() else DtcDecoder.decode(it, 0x03) }
-        val pending = cmd("07", 5_000).let { if (ElmResponse.error(it) == "NO DATA") emptyList() else DtcDecoder.decode(it, 0x07) }
+        // A timeout counts as no answer; a lost link still throws.
+        suspend fun ask(command: String) = try {
+            cmd(command, 5_000)
+        } catch (e: ObdTimeoutException) {
+            emptyList()
+        }
+        // "41 01 A …": A = 0 means no stored codes and check-engine light off. Several computers may answer.
+        val status = ElmResponse.frames(ask("0101"))
+            .filter { it.size > 2 && it[0] == 0x41 && it[1] == 0x01 }
+            .maxOfOrNull { it[2] }
+        val reply = ask("03")
+        val stored = DtcDecoder.decode(reply, 0x03)
+        val pending = DtcDecoder.decode(ask("07"), 0x07)
+        if (stored.isEmpty() && status != 0) {
+            if (status != null) throw ObdException("The bike reports a stored fault, but the app couldn't read which one. Try again.")
+            if (ElmResponse.frames(reply).none { it.firstOrNull() == 0x43 }) {
+                throw ObdException(explain(ElmResponse.error(reply) ?: "NO DATA"))
+            }
+        }
         return stored + pending.filter { p -> stored.none { it.code == p.code } }
     }
 
@@ -140,7 +168,7 @@ class ElmSession(
      * answer to the next command (and every answer after it would be off by one). Ask for the
      * adapter's ID until it comes back, so request and reply line up again.
      */
-    suspend fun resync() {
+    private suspend fun resync() {
         repeat(3) {
             val reply = try {
                 io.request("ATI", 3_000)

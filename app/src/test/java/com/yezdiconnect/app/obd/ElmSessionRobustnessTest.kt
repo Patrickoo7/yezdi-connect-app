@@ -1,6 +1,8 @@
 package com.yezdiconnect.app.obd
 
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -72,7 +74,42 @@ class ElmSessionRobustnessTest {
             ElmSession(elm, log = { lines += it }).read(ObdPid.RPM)
             fail("expected timeout")
         } catch (e: ObdTimeoutException) {
-            assertTrue(lines.single().startsWith("010C ✕"))
+            assertTrue(lines.first().startsWith("010C ✕"))
         }
+    }
+
+    @Test fun `a timeout is followed by a resync before any other command`() = runBlocking {
+        val elm = ScriptedElm { cmd ->
+            when (cmd) {
+                "03" -> throw ObdTimeoutException("timeout")
+                "ATI" -> "ELM327 v1.5"
+                else -> "41 01 81 07 E5 00"
+            }
+        }
+        val s = ElmSession(elm)
+        runCatching { s.readFaultCodes() }
+        assertEquals("ATI", elm.sent[elm.sent.indexOf("03") + 1])
+    }
+
+    @Test fun `a command waiting its turn does not get between a timeout and the resync`() = runBlocking {
+        val sent = mutableListOf<String>()
+        val elm = object : ElmTransport {
+            override suspend fun request(command: String, timeoutMs: Long): String {
+                sent += command
+                if (command == "010C") {
+                    yield() // let the other caller try to get in
+                    throw ObdTimeoutException("timeout")
+                }
+                yield()
+                return "ELM327 v1.5"
+            }
+            override fun close() {}
+        }
+        val s = ElmSession(elm)
+        val first = async { runCatching { s.read(ObdPid.RPM) } }
+        val second = async { s.read(ObdPid.SPEED) }
+        first.await()
+        second.await()
+        assertEquals(listOf("010C", "ATI", "010D"), sent)
     }
 }

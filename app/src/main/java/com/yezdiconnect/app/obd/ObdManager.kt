@@ -234,7 +234,7 @@ class ObdManager(
         }
     }
 
-    /** Runs one request; a timeout is tolerated (and the adapter resynced) unless too many happen in a row. */
+    /** Runs one request; a timeout is tolerated unless too many happen in a row. */
     private suspend fun <T> tolerant(s: ElmSession, health: PollHealth, request: suspend () -> T?): T? =
         try {
             request().also { health.onAnswer() }
@@ -242,7 +242,6 @@ class ObdManager(
             val giveUp = health.onTimeout()
             diag.log("OBD", "Timeout (${health.consecutiveTimeouts} in a row)")
             if (giveUp) throw ObdException("The adapter stopped answering. Is it still plugged in and powered?")
-            s.resync()
             null
         }
 

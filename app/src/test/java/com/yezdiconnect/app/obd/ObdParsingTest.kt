@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 class ObdParsingTest {
 
@@ -72,5 +73,24 @@ class ObdParsingTest {
 
     @Test fun `adapter voltage`() {
         assertEquals(12.6, ObdDecoders.adapterVoltage(lines("12.6V\r>"))!!, 0.001)
+    }
+
+    @Test fun `three fault codes on a CAN bike, whatever the filler bytes`() {
+        for (filler in listOf("00", "AA", "55", "FF")) {
+            val raw = "008\r0: 43 03 01 33 01 34\r1: 02 01 " + List(5) { filler }.joinToString(" ") + "\r\r>"
+            assertEquals("filler $filler", listOf("P0133", "P0134", "P0201"), DtcDecoder.decode(lines(raw), 0x03).map { it.code })
+        }
+    }
+
+    @Test fun `codes are plain digits whatever the phone language`() {
+        val before = Locale.getDefault()
+        try {
+            for (tag in listOf("mr-IN", "bn-IN", "ne-NP", "ar", "fa-IR")) {
+                Locale.setDefault(Locale.forLanguageTag(tag))
+                assertEquals(tag, "P0301", DtcDecoder.format(0x03, 0x01))
+            }
+        } finally {
+            Locale.setDefault(before)
+        }
     }
 }

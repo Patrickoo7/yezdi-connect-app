@@ -1,5 +1,7 @@
 package com.yezdiconnect.app.obd
 
+import java.util.Locale
+
 /** A diagnostic trouble code such as "P0301", with a plain-English description when known. */
 data class Dtc(val code: String, val pending: Boolean = false) {
     val description: String get() = DtcDescriptions.describe(code)
@@ -29,7 +31,8 @@ object DtcDecoder {
     fun format(a: Int, b: Int): String {
         val system = "PCBU"[(a shr 6) and 0x3]
         val first = (a shr 4) and 0x3
-        return "%c%d%X%02X".format(system, first, a and 0xF, b)
+        // Locale.ROOT: some phone languages would write other digits, and no description would be found.
+        return "%c%d%X%02X".format(Locale.ROOT, system, first, a and 0xF, b)
     }
 }
 
