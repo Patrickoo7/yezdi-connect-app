@@ -25,10 +25,12 @@ A. BEFORE YOU GO  (at home, on Wi-Fi)
        the Google Maps app).
 
 [ ] 5. Install the app on the Galaxy M31:
-       - If an older Yezdi Connect is installed, uninstall it first (only
-         this once: from now on, updates install over the top).
        - Open the download link from the README (or the APK I sent) ->
          Install. Allow "install unknown apps" for your browser if asked.
+       - It installs over the version you have, and your rides stay.
+         DON'T uninstall the old one: that deletes its rides and fill-ups.
+       - If Android says "App not installed", the old one is a test
+         version. Tell me before you do anything else.
 
 [ ] 6. Open the app -> Setup tab -> tap every "Allow": Location, Notification
        access, Run in background. Then do the two Samsung steps shown on the

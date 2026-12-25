@@ -40,17 +40,13 @@ the official app's backends.
   <img src="docs/screenshots/3b-riding-sideways.png" width="400" alt="Riding view, phone sideways">
   <img src="docs/screenshots/3c-riding-gps.png" width="200" alt="Riding view with speed from GPS">
   <img src="docs/screenshots/3d-riding-too-hot.png" width="200" alt="Riding view, engine too hot">
-  <img src="docs/screenshots/3d2-riding-too-hot-sideways.png" width="400" alt="Engine too hot, phone sideways">
   <img src="docs/screenshots/3e-parked-fine.png" width="200" alt="Parked check-up, looks fine">
   <img src="docs/screenshots/3f-parked-faults.png" width="200" alt="Parked check-up with fault codes">
   <img src="docs/screenshots/3g-not-connected.png" width="200" alt="Bike tab, not connected">
-  <img src="docs/screenshots/3h-no-answer.png" width="200" alt="Parked check-up, no answer from the bike">
-  <img src="docs/screenshots/3i-largest-font.png" width="200" alt="Riding view with the phone's largest font">
   <img src="docs/screenshots/3j-parked-fuel.png" width="200" alt="Parked check-up, fuel economy">
   <img src="docs/screenshots/1-map.png" width="200" alt="Map tab">
   <img src="docs/screenshots/2-rides.png" width="200" alt="Rides tab">
   <img src="docs/screenshots/4-setup.png" width="200" alt="Setup tab">
-  <img src="docs/screenshots/4b-setup-help.png" width="200" alt="Setup tab, share diagnostics">
   <img src="docs/screenshots/6b-recorder.png" width="200" alt="Bike data recorder">
 </p>
 
