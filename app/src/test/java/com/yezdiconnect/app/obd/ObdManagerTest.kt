@@ -23,4 +23,26 @@ class ObdManagerTest {
         assertNull(ObdLive(emptyMap(), null, null, tripKm = 0.1, tripLitres = 0.001).tripKmPerLitre)
         assertEquals(35.0, ObdLive(emptyMap(), null, null, tripKm = 3.5, tripLitres = 0.1).tripKmPerLitre!!, 0.001)
     }
+
+    private fun live(module: Double?, adapter: Double?, stale: Boolean = false) = ObdLive(
+        module?.let { mapOf(ObdPid.MODULE_VOLTAGE to it) } ?: emptyMap(), adapter, null, 0.0, 0.0, stale,
+    ).volts
+
+    @Test fun `the bike's own voltage comes before the adapter's`() {
+        assertEquals(14.1, live(14.1, 12.6)!!, 0.001)
+    }
+
+    @Test fun `a stale bike voltage gives way to the adapter's`() {
+        assertEquals(12.6, live(14.1, 12.6, stale = true)!!, 0.001)
+    }
+
+    @Test fun `the adapter's voltage is used when the bike shares none`() {
+        assertEquals(12.6, live(null, 12.6)!!, 0.001)
+    }
+
+    @Test fun `zero volts is no reading`() {
+        assertNull(live(null, 0.0))
+        assertNull(live(0.0, null))
+        assertEquals(12.6, live(0.0, 12.6)!!, 0.001)
+    }
 }
