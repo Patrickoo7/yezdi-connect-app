@@ -12,7 +12,7 @@ import com.yezdiconnect.app.alerts.PhoneAlert
  *  - Google Maps' ongoing navigation notification → next turn for the dash;
  *  - incoming call and message notifications → caller/sender for the dash.
  * Nothing is stored or sent anywhere except the bike's dash. For "Share diagnostics", Google Maps
- * notifications are logged (turn texts); call/message alerts are logged without any names.
+ * navigation texts are logged (see logMaps); call/message alerts are logged without any names.
  */
 class PhoneNotificationListener : NotificationListenerService() {
 
@@ -70,7 +70,7 @@ class PhoneNotificationListener : NotificationListenerService() {
         val lines = texts(n)
         val ongoing = n.flags and Notification.FLAG_ONGOING_EVENT != 0
         val maneuver = if (ongoing) ManeuverParser.parse(*lines.toTypedArray()) else null
-        logMaps(n, lines, ongoing, maneuver)
+        logMaps(n, lines, ongoing, maneuver, followed = sbn.key == navKey)
 
         // Follow it if it reads as a turn, or if it's the navigation notification we already follow
         // (e.g. a "Rerouting…" update without a turn).
@@ -94,8 +94,13 @@ class PhoneNotificationListener : NotificationListenerService() {
         )
     }
 
-    private fun logMaps(n: Notification, lines: List<String?>, ongoing: Boolean, maneuver: Maneuver?) {
-        fun q(s: String?) = s?.let { "\"$it\"" } ?: "-"
+    /**
+     * Texts are logged only for navigation (read as a turn, already followed, or in the navigation
+     * category): other Maps notifications, ongoing ones too, can name people (location sharing).
+     */
+    private fun logMaps(n: Notification, lines: List<String?>, ongoing: Boolean, maneuver: Maneuver?, followed: Boolean) {
+        val navigation = maneuver != null || followed || n.category == Notification.CATEGORY_NAVIGATION
+        fun q(s: String?) = if (!navigation) "(text not logged)" else s?.let { "\"$it\"" } ?: "-"
         val summary = "Maps: category=${n.category ?: "-"} ongoing=$ongoing channel=${n.channelId ?: "-"} " +
             "title=${q(lines[0])} text=${q(lines[1])} big=${q(lines[2])} sub=${q(lines[3])} " +
             "icon=${if (n.getLargeIcon() != null) "yes" else "no"} → " +

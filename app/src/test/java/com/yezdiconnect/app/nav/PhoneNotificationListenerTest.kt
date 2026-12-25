@@ -9,6 +9,7 @@ import com.yezdiconnect.app.YezdiApp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,5 +60,26 @@ class PhoneNotificationListenerTest {
         )
         assertFalse(app.diag.lines().any { "Asha" in it })
         assertFalse(ShadowLog.getLogs().any { "Asha" in it.msg })
+    }
+
+    private fun logged() = app.diag.lines() + ShadowLog.getLogs().map { it.msg }
+
+    private fun assertMapsTextHidden(n: Notification) {
+        service.onNotificationPosted(posted(PhoneNotificationListener.GOOGLE_MAPS, n))
+        assertFalse(logged().any { "Asha" in it })
+        assertTrue(app.diag.lines().any { "text not logged" in it })
+    }
+
+    @Test fun `maps sharing notification keeps the name out of the log`() =
+        assertMapsTextHidden(notification("Asha Rao is sharing their location", "Tap to view"))
+
+    @Test fun `ongoing maps sharing notification keeps the name out of the log`() =
+        assertMapsTextHidden(notification("Sharing location", "With Asha Rao", ongoing = true))
+
+    @Test fun `navigation text that is not a turn is still logged`() {
+        service.onNotificationPosted(
+            posted(PhoneNotificationListener.GOOGLE_MAPS, notification("Rerouting…", "", Notification.CATEGORY_NAVIGATION, ongoing = true)),
+        )
+        assertTrue(app.diag.lines().any { "Rerouting…" in it })
     }
 }
