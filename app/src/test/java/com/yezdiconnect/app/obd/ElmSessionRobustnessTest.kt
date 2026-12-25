@@ -91,6 +91,22 @@ class ElmSessionRobustnessTest {
         assertEquals("ATI", elm.sent[elm.sent.indexOf("03") + 1])
     }
 
+    @Test fun `a missing reply is reported before the slow resync, and only then`() = runBlocking {
+        val sentBefore = mutableListOf<List<String>>()
+        val elm = ScriptedElm { cmd ->
+            when (cmd) {
+                "010C" -> throw ObdTimeoutException("timeout")
+                "010D" -> throw ObdException("The adapter disconnected.")
+                else -> "ELM327 v1.5"
+            }
+        }
+        val s = ElmSession(elm, onSilence = { sentBefore += elm.sent.toList() })
+        s.batteryVoltage()
+        runCatching { s.read(ObdPid.SPEED) }
+        runCatching { s.read(ObdPid.RPM) }
+        assertEquals(listOf(listOf("ATRV", "010D", "010C")), sentBefore)
+    }
+
     @Test fun `a command waiting its turn does not get between a timeout and the resync`() = runBlocking {
         val sent = mutableListOf<String>()
         val elm = object : ElmTransport {

@@ -32,11 +32,14 @@ data class ObdInfo(val adapter: String, val protocol: String, val supportedPids:
  *
  * Every exchange is reported to [log] (for "Share diagnostics"). Set [verbose] to false while
  * polling to keep the log short: then only timeouts and newly appearing errors are logged.
+ *
+ * [onSilence] is called as soon as a reply is missing, before getting back in step, which can take 9 s.
  */
 class ElmSession(
     private val io: ElmTransport,
     private val log: (String) -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis,
+    private val onSilence: () -> Unit = {},
 ) {
     @Volatile var verbose: Boolean = true
 
@@ -54,7 +57,10 @@ class ElmSession(
                 io.request(command, timeoutMs)
             } catch (e: ObdException) {
                 log("$command ✕ ${e.message} (${clock() - start} ms)")
-                if (e is ObdTimeoutException) resync()
+                if (e is ObdTimeoutException) {
+                    onSilence()
+                    resync()
+                }
                 throw e
             }
         }

@@ -34,7 +34,7 @@ data class ObdLive(
     val fuelRate: FuelRate?,
     val tripKm: Double,
     val tripLitres: Double,
-    /** True when the bike has stopped answering (e.g. ignition off); [values] are then the last known ones. */
+    /** True when the bike or the adapter has stopped answering (e.g. ignition off); [values] are then the last known ones. */
     val stale: Boolean = false,
 ) {
     /** Battery voltage: the bike's own reading first, then the adapter's meter, which can be well off on cheap ones. */
@@ -121,13 +121,16 @@ class ObdManager(
         fun setState(s: ObdState) = synchronized(this@ObdManager) {
             if (current()) _state.value = s
         }
+        fun markLiveOld() = synchronized(this@ObdManager) {
+            if (current()) _live.value = _live.value?.copy(fuelRate = null, stale = true)
+        }
 
         job = scope.launch {
             setState(ObdState.Connecting(name, "Connecting to the adapter…"))
             var transport: ElmTransport? = null
             try {
                 transport = open(log)
-                val s = ElmSession(transport, log)
+                val s = ElmSession(transport, log, onSilence = ::markLiveOld)
                 val info = s.initialize { step -> setState(ObdState.Connecting(name, step)) }
                 val vin = runCatching { s.readVin() }.getOrNull()
                 log(

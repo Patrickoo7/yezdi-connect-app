@@ -3,13 +3,20 @@ package com.yezdiconnect.app.obd
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.yezdiconnect.app.diag.DiagLog
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -23,12 +30,14 @@ class ObdManagerOverTimeTest {
 
     private val bike = SimBike()
 
-    private suspend fun TestScope.connect(): ObdManager {
+    private suspend fun TestScope.connect(adapter: ElmTransport = bike): ObdManager {
         val manager = ObdManager(ApplicationProvider.getApplicationContext(), backgroundScope, DiagLog())
-        manager.start("OBDII", "00:11:22:33:44:55", true) { bike }
+        manager.connectTo(adapter)
         delay(5_000)
         return manager
     }
+
+    private fun ObdManager.connectTo(adapter: ElmTransport) = start("OBDII", "00:11:22:33:44:55", true) { adapter }
 
     private val ObdManager.shown get() = (faultCodes.value as? FaultCodes.Read)?.codes?.map { it.code }
     private val reads get() = bike.sent.count { it == "03" }
@@ -112,5 +121,51 @@ class ObdManagerOverTimeTest {
         bike.stop()
         delay(5_000)
         assertEquals(listOf<FaultCodes>(FaultCodes.Reading), seen)
+    }
+
+    // --- an adapter that doesn't answer ---
+
+    @Test fun `the readings are old as soon as a reply is missing`() = runTest {
+        bike.ride()
+        val manager = connect()
+        assertFalse(manager.live.value!!.stale)
+        bike.silent = true
+        delay(2_500)
+        assertTrue("62 km/h must not stay on screen", manager.live.value!!.stale)
+        assertNull(manager.live.value!!.fuelRate)
+        delay(9_500)
+        assertTrue("${manager.state.value}", manager.state.value is ObdState.Failed)
+    }
+
+    @Test fun `one late reply only interrupts the readings`() = runTest {
+        bike.ride()
+        val manager = connect()
+        bike.silent = true
+        delay(1_000)
+        bike.silent = false
+        assertNotNull("marked as old", withTimeoutOrNull(2_000) { manager.live.first { it!!.stale } })
+        delay(1_500)
+        assertFalse("fresh again after the next turn", manager.live.value!!.stale)
+        assertTrue(manager.state.value is ObdState.Connected)
+    }
+
+    @Test fun `a connection that was replaced can't mark the new one's readings`() = runTest {
+        val timeout = CompletableDeferred<Unit>()
+        val hanging = object : ElmTransport by bike {
+            // Like a blocking read, it doesn't notice that its connection was cancelled.
+            override suspend fun request(command: String, timeoutMs: Long): String {
+                if (command != "010C") return bike.request(command, timeoutMs)
+                withContext(NonCancellable) { timeout.await() }
+                throw ObdTimeoutException("late")
+            }
+        }
+        val manager = connect(hanging)
+        manager.connectTo(SimBike().apply { ride() })
+        delay(5_000)
+        val stale = mutableSetOf<Boolean>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { manager.live.collect { stale += it!!.stale } }
+        timeout.complete(Unit)
+        delay(1_000)
+        assertEquals("always fresh", setOf(false), stale)
     }
 }

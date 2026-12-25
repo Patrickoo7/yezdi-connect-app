@@ -145,8 +145,8 @@ class ObdManagerConnectionTest {
         }
         watch(manager.state)
         watch(manager.live)
-        manager.connectTo(Adapter())
-        manager.live.await { it != null }
+        manager.connectTo(Adapter(FakeElm.canBike + ("ATI" to "ELM327 v1.5"), before = { if (it == "010B") throw ObdTimeoutException("late") }))
+        manager.live.await { it?.stale == true }
         manager.disconnect()
         assertEquals(emptyList<Any>(), unguarded)
     }
