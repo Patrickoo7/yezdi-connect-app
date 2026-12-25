@@ -793,8 +793,8 @@ class BikeScreenTest {
             app.database.rides().insert(Ride(startedAt = checkedAt - 86_400_000L, endedAt = checkedAt - 86_000_000L, distanceMeters = 5_000.0))
             app.database.rides().insert(Ride(startedAt = checkedAt, endedAt = checkedAt + 65 * 60_000, distanceMeters = 38_400.0))
         }
-        waitFor("Last ride")
-        shows("38.4", "1:05", formatDateTime(checkedAt))
+        waitFor("38.4") // the second of the two; "Last ride" is already there after the first
+        shows("Last ride", "1:05", formatDateTime(checkedAt))
     }
 
     // --- fuel ---
