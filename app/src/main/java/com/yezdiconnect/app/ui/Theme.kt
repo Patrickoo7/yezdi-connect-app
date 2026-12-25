@@ -35,6 +35,8 @@ object YezdiColors {
     val ErrorBg = Color(0xFF3A1F1F)
     /** Red as on a warning lamp: stop. [Error] is for text about things that went wrong. */
     val Stop = Color(0xFFF03A31)
+    /** Behind white text: in daylight, dark text on red is the hardest to read. */
+    val StopBg = Color(0xFFD32F2F)
 }
 
 /** B612, made for cockpit screens: only for instrument numbers on the Bike tab, never for words. */

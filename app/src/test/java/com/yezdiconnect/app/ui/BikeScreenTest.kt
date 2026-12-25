@@ -276,12 +276,15 @@ class BikeScreenTest {
         assertEquals("the longest warning", places[0], places[2])
     }
 
-    @Test fun `text on both warning colours is readable`() {
+    @Test fun `text on both warning colours is readable, also outside`() {
         var warning by mutableStateOf(longestWarning)
         compose.setContent { Panel(speed = 48.0, warning = warning) }
-        assertReadable(longestWarning.text)
-        warning = longestWarning.copy(stop = false)
-        assertReadable(longestWarning.text)
+        for (stop in listOf(true, false)) {
+            warning = longestWarning.copy(stop = stop)
+            assertReadable(longestWarning.text)
+            // A cloudy day: 10,000 lux on a screen of 420 nits that reflects 4.5 %.
+            assertReadable(longestWarning.text, reflected = 0.34, atLeast = 2.5)
+        }
     }
 
     private fun assertFits(sideways: Boolean, visible: Dp) {
@@ -1017,15 +1020,18 @@ class BikeScreenTest {
         assertReadable("Allow")
     }
 
-    /** At least 4.5 to 1 between the button's colour (its most common one) and the text on it. */
-    private fun assertReadable(button: String) {
+    /** The contrast between the most common colour behind [text] and the text itself. Indoors, 0.05 of white is [reflected]. */
+    private fun assertReadable(text: String, reflected: Double = 0.05, atLeast: Double = 4.5) {
         compose.waitForIdle()
-        val image = compose.onAllNodesWithText(button).onFirst().captureToImage().asAndroidBitmap()
+        val image = compose.onAllNodesWithText(text).onFirst().captureToImage().asAndroidBitmap()
         val pixels = IntArray(image.width * image.height).also { image.getPixels(it, 0, image.width, 0, 0, image.width, image.height) }
         val background = pixels.toList().groupingBy { it }.eachCount().maxBy { it.value }.key
         // Away from the rounded corners, only the text differs from the background.
         val middle = (image.width / 4 until image.width * 3 / 4).flatMap { x -> (image.height / 4 until image.height * 3 / 4).map { y -> image.getPixel(x, y) } }
-        val best = middle.maxOf { ColorUtils.calculateContrast(it, background) }
-        assertTrue("$button: only $best to 1", best >= 4.5)
+        val best = middle.distinct().maxOf {
+            val (dark, light) = listOf(it, background).map(ColorUtils::calculateLuminance).sorted()
+            (light + reflected) / (dark + reflected)
+        }
+        assertTrue("$text: only $best to 1", best >= atLeast)
     }
 }

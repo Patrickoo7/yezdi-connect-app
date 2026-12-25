@@ -226,9 +226,9 @@ private fun Warning(warning: RidingWarning, size: Dp, left: Dp, modifier: Modifi
         warning.text,
         modifier
             .fillMaxWidth()
-            .background(if (warning.stop) YezdiColors.Stop else YezdiColors.Warn)
+            .background(if (warning.stop) YezdiColors.StopBg else YezdiColors.Warn)
             .padding(start = left, end = MARGIN, top = 10.dp, bottom = 10.dp),
-        color = YezdiColors.Background,
+        color = if (warning.stop) Color.White else YezdiColors.Background,
         fontWeight = FontWeight.Bold,
         style = fixedStyle(size).copy(lineBreak = LineBreak.Heading),
     )
