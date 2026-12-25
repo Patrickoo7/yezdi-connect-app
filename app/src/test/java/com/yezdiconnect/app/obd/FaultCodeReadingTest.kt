@@ -75,4 +75,26 @@ class FaultCodeReadingTest {
         val e = assertThrows(ObdException::class.java) { runBlocking { timingOut("0101", "03", "07").readFaultCodes() } }
         assertEquals(ElmSession.explain("NO DATA"), e.message)
     }
+
+    @Test fun `a cut-short or damaged reply is not no codes`() {
+        val replies = listOf(
+            "43", "43 01", "43 02", "008\n0: 43 03", "43 00\nBUFFER FULL",
+            "43 00 00 00 00 00 00\n43 01 33 <DATA ERROR", "43 00\n43 01",
+        )
+        for (reply in replies) {
+            assertThrows(reply, ObdException::class.java) { read("0101" to "NO DATA", "03" to reply) }
+        }
+    }
+
+    @Test fun `the three genuine ways a bike says it has no codes`() {
+        for ((status, stored) in listOf(clear to "NO DATA", "NO DATA" to "43 00", "NO DATA" to "43 00 00 00 00 00 00")) {
+            assertEquals(stored, emptyList<String>(), read("0101" to status, "03" to stored))
+        }
+    }
+
+    @Test fun `a bike that answers with something unusable is not reported as absent`() {
+        for (reply in listOf("7F 03 11", "43 01")) {
+            assertEquals(reply, ElmSession.explain("UNREADABLE REPLY"), failure("0101" to "NO DATA", "03" to reply))
+        }
+    }
 }

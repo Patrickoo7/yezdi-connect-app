@@ -5,6 +5,7 @@ import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.os.SystemClock
+import com.yezdiconnect.app.bike.BikeRecorder
 import com.yezdiconnect.app.diag.DiagLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -100,6 +101,8 @@ class ObdManager(
         lastAttempt = device to ble
         val name = runCatching { device.name }.getOrNull() ?: device.address
         start(name, device.address, ble) { log ->
+            // Before any link: over classic Bluetooth the first thing sent would already be a command.
+            if (BikeRecorder.looksLikeBike(name, device.uuids.orEmpty().map { it.uuid })) throw ObdException(BIKE_REFUSED)
             if (ble) BleElmTransport.connect(context, device, log) else ClassicElmTransport.connect(device, log)
         }
     }
@@ -114,7 +117,8 @@ class ObdManager(
             diag.log("OBD", line)
         }
         fun current() = gen == generation
-        fun setState(s: ObdState) {
+        // Check and write under one lock, or a disconnect in between would leave this on screen.
+        fun setState(s: ObdState) = synchronized(this@ObdManager) {
             if (current()) _state.value = s
         }
 
@@ -181,15 +185,15 @@ class ObdManager(
 
     fun disconnect() {
         if (_state.value is ObdState.Connected || _state.value is ObdState.Connecting) diag.log("OBD", "Disconnected")
-        generation++
-        job?.cancel()
-        job = null
         synchronized(this) {
+            generation++
+            job?.cancel()
+            job = null
             session = null
             _faultCodes.value = savedFaultCodes()
+            _live.value = null
+            _state.value = ObdState.Idle
         }
-        _live.value = null
-        _state.value = ObdState.Idle
     }
 
     fun readFaultCodes() {
@@ -205,7 +209,12 @@ class ObdManager(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                publish(s, FaultCodes.Failed(e.message ?: "Couldn't read fault codes."))
+                publish(s, FaultCodes.Failed(e.message ?: "Couldn't read fault codes.")) {
+                    val saved = savedFaultCodes()
+                    if (e is UnreadableFaultException && saved is FaultCodes.Read && saved.codes.isEmpty()) {
+                        prefs.edit().remove("codes").remove("codesAt").apply()
+                    }
+                }
             } finally {
                 s.verbose = false
             }
@@ -278,7 +287,9 @@ class ObdManager(
                 tripKm += speed * seconds / 3600
                 if (rate != null) tripLitres += rate.litresPerHour * seconds / 3600
             }
-            if (gen == generation) _live.value = ObdLive(values.toMap(), battery, rate, tripKm, tripLitres, stale)
+            synchronized(this) {
+                if (gen == generation) _live.value = ObdLive(values.toMap(), battery, rate, tripKm, tripLitres, stale)
+            }
             cycle++
             delay(if (stale) STALE_PAUSE_MS else POLL_PAUSE_MS)
         }
@@ -291,7 +302,7 @@ class ObdManager(
         } catch (e: ObdTimeoutException) {
             val giveUp = health.onTimeout()
             diag.log("OBD", "Timeout (${health.consecutiveTimeouts} in a row)")
-            if (giveUp) throw ObdException("The adapter stopped answering. Is it still plugged in and powered?")
+            if (giveUp) throw ObdException(ElmSession.ADAPTER_SILENT)
             null
         }
 

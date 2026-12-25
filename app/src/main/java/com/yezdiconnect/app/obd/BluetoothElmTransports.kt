@@ -28,6 +28,9 @@ import java.util.UUID
 
 private const val PROMPT = '>'
 
+internal const val BIKE_REFUSED =
+    "That's the bike itself, not an OBD adapter, so nothing was sent to it. Choose the small adapter plugged into the bike."
+
 /**
  * ELM327 over Bluetooth LE. Adapters don't agree on UUIDs (FFF0/FFF1/FFF2, FFE0/FFE1, vendor ones),
  * so after discovery this picks, in a non-standard service, one characteristic that can notify
@@ -147,10 +150,9 @@ class BleElmTransport private constructor(
                 gatt.writeCharacteristic(ch)
             }
             if (!started) throw ObdException("Couldn't send to the adapter.")
-            val accepted = withTimeoutOrNull(2_000) { written.await() }
+            // An error status is only logged (see onCharacteristicWrite): some cheap adapters report one and still obey.
+            withTimeoutOrNull(2_000) { written.await() }
                 ?: throw ObdTimeoutException("The adapter didn't confirm a write in time.")
-            // No answer can come, so fail like a slow reply: tolerated and resynced.
-            if (!accepted) throw ObdTimeoutException("The adapter refused a command.")
         }
 
         @Suppress("DEPRECATION")
@@ -171,7 +173,10 @@ class BleElmTransport private constructor(
             }
             if (!started) throw ObdException("Couldn't turn on the adapter's replies.")
             val status = withTimeoutOrNull(3_000) { descriptorWritten.await() }
-                ?: throw ObdException("The adapter didn't confirm turning on its replies.")
+                // Android repeats the write while its pairing question is open, so this can end first.
+                ?: throw ObdException(
+                    "The adapter didn't confirm turning on its replies. If your phone shows a pairing request, accept it, then try again.",
+                )
             // Other errors are tolerated: some cheap adapters report one and still work.
             if (GattText.needsPairing(status)) {
                 throw ObdException("The adapter wants to be paired first. Accept the pairing request on your phone, then try again.")
@@ -209,7 +214,7 @@ class BleElmTransport private constructor(
                 }
                 // The adapter list can show the bike; adapter commands must never reach its electronics.
                 if (isBike(gatt.services)) {
-                    throw ObdException("That's the bike itself, not an OBD adapter, so nothing was sent to it. Choose the small adapter plugged into the bike.")
+                    throw ObdException(BIKE_REFUSED)
                 }
                 val (notify, write) = pickCharacteristics(gatt)
                     ?: throw ObdException("This Bluetooth device doesn't look like an OBD adapter.")

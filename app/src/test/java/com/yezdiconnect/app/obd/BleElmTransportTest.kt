@@ -105,12 +105,19 @@ class BleElmTransportTest {
         assertEquals(null, subscribeFailure(133))
     }
 
-    @Test fun `a refused write is treated like a slow reply`() {
+    @Test fun `no confirmation of replies points to a pairing request still open`() {
+        val e = failure({ cb, gatt -> cb.enableNotifications(gatt, characteristic) }, { _, _ -> })
+        assertEquals(
+            "The adapter didn't confirm turning on its replies. If your phone shows a pairing request, accept it, then try again.",
+            e?.message,
+        )
+    }
+
+    @Test fun `a write error is only logged, since some cheap adapters report one and still obey`() {
         val e = failure(
             { cb, gatt -> cb.write(gatt, characteristic, "ATI\r".toByteArray()) },
             { cb, gatt -> cb.onCharacteristicWrite(gatt, characteristic, 3) },
         )
-        assertTrue("$e", e is ObdTimeoutException)
-        assertEquals("The adapter refused a command.", e!!.message)
+        assertEquals(null, e)
     }
 }

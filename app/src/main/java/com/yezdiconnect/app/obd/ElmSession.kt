@@ -1,6 +1,7 @@
 package com.yezdiconnect.app.obd
 
 import com.yezdiconnect.app.diag.DiagLog
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -18,6 +19,9 @@ open class ObdException(message: String) : Exception(message)
 
 /** The adapter didn't answer in time. Often temporary (e.g. a slow K-line reply), unlike a lost link. */
 class ObdTimeoutException(message: String) : ObdException(message)
+
+/** The bike says it has a stored fault, but not which one: an earlier "no codes" is no longer true. */
+class UnreadableFaultException(message: String) : ObdException(message)
 
 /** What the adapter and the bike's engine computer (ECU) told us when connecting. */
 data class ObdInfo(val adapter: String, val protocol: String, val supportedPids: Set<Int>)
@@ -150,12 +154,21 @@ class ElmSession(
         val stored = DtcDecoder.decode(reply, 0x03)
         val pending = DtcDecoder.decode(ask("07"), 0x07)
         if (stored.isEmpty() && status != 0) {
-            if (status != null) throw ObdException("The bike reports a stored fault, but the app couldn't read which one. Try again.")
-            if (ElmResponse.frames(reply).none { it.firstOrNull() == 0x43 }) {
-                throw ObdException(explain(ElmResponse.error(reply) ?: "NO DATA"))
+            if (status != null) throw UnreadableFaultException("The bike reports a stored fault, but the app couldn't read which one. Try again.")
+            if (!saysNoCodes(reply)) {
+                // Something came back from the bike, just nothing usable.
+                val error = ElmResponse.error(reply) ?: if (ElmResponse.frames(reply).isEmpty()) "NO DATA" else "UNREADABLE REPLY"
+                throw ObdException(explain(error))
             }
         }
         return stored + pending.filter { p -> stored.none { it.code == p.code } }
+    }
+
+    /** A whole, undamaged mode 03 reply holding only zeros. A cut-short one must not pass for "no codes". */
+    private fun saysNoCodes(reply: List<String>): Boolean {
+        if (ElmResponse.error(reply) != null || reply.any { '<' in it }) return false
+        val answers = ElmResponse.frames(reply).filter { it.firstOrNull() == 0x43 }
+        return answers.isNotEmpty() && answers.all { frame -> frame.size > 1 && frame.drop(1).all { it == 0 } }
     }
 
     suspend fun readVin(): String? = cmd("0902", 5_000).let(ObdDecoders::vin)
@@ -169,17 +182,23 @@ class ElmSession(
      * adapter's ID until it comes back, so request and reply line up again.
      */
     private suspend fun resync() {
+        var heard = false
         repeat(3) {
             val reply = try {
                 io.request("ATI", 3_000)
             } catch (e: ObdTimeoutException) {
                 return@repeat
             }
+            heard = true
             if (reply.contains("ELM", ignoreCase = true) || reply.contains("STN", ignoreCase = true)) {
                 log("Resynced with the adapter")
                 return
             }
+            // That was a late answer, so ours is still coming: let it arrive, and the next request drops it.
+            delay(300)
         }
+        // Total silence is a lost link, not a slow reply: end now instead of leaving old numbers on screen.
+        if (!heard) throw ObdException(ADAPTER_SILENT)
         log("Resync with the adapter didn't confirm")
     }
 
@@ -188,6 +207,8 @@ class ElmSession(
     private data class Attempt(val protocol: String, val label: String, val timeoutMs: Long)
 
     companion object {
+        const val ADAPTER_SILENT = "The adapter stopped answering. Is it still plugged in and powered?"
+
         private val PROTOCOL_ATTEMPTS = listOf(
             Attempt("0", "Looking for the bike's protocol (can take 25 s)…", 25_000),
             Attempt("5", "Trying K-line (fast init)…", 10_000),

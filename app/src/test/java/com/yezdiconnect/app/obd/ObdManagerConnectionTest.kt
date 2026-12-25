@@ -1,17 +1,22 @@
 package com.yezdiconnect.app.obd
 
+import android.bluetooth.BluetoothAdapter
 import android.content.Context
+import android.os.ParcelUuid
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.yezdiconnect.app.diag.DiagLog
+import com.yezdiconnect.app.protocol.BikeUuids
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -20,6 +25,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
@@ -52,8 +58,8 @@ class ObdManagerConnectionTest {
 
     private suspend fun <T> Flow<T>.await(match: (T) -> Boolean): T = withTimeout(10_000) { first { match(it) } }
 
-    private suspend fun readOnce(): FaultCodes {
-        manager.connectTo(Adapter())
+    private suspend fun readOnce(replies: Map<String, String> = FakeElm.canBike): FaultCodes {
+        manager.connectTo(Adapter(replies))
         val read = manager.faultCodes.await { it is FaultCodes.Read }
         manager.disconnect()
         return read
@@ -72,6 +78,31 @@ class ObdManagerConnectionTest {
         manager.faultCodes.await { it is FaultCodes.Failed }
         manager.disconnect()
         assertEquals(saved, manager.faultCodes.value)
+    }
+
+    private val noCodes = FakeElm.canBike + mapOf("0101" to "41 01 00 07 E5 00", "03" to "43 00")
+    private val unreadableFault = FakeElm.canBike + mapOf("0101" to "41 01 81 07 E5 00", "03" to "43 00")
+
+    private suspend fun failOnce(replies: Map<String, String>) {
+        manager.connectTo(Adapter(replies))
+        manager.faultCodes.await { it is FaultCodes.Failed }
+        manager.disconnect()
+    }
+
+    @Test fun `an old no codes is forgotten once the bike reports a fault`() = runBlocking {
+        readOnce(noCodes)
+        failOnce(unreadableFault)
+        assertEquals(FaultCodes.NotRead, manager.faultCodes.value)
+        assertEquals(FaultCodes.NotRead, ObdManager(context, scope, DiagLog()).faultCodes.value)
+    }
+
+    @Test fun `saved codes survive an unreadable fault, and no codes survives silence`() = runBlocking {
+        val codes = readOnce()
+        failOnce(unreadableFault)
+        assertEquals(codes, manager.faultCodes.value)
+        val none = readOnce(noCodes)
+        failOnce(silentAboutFaults)
+        assertEquals(none, manager.faultCodes.value)
     }
 
     @Test fun `a lost link brings the last result back`() = runBlocking {
@@ -104,6 +135,63 @@ class ObdManagerConnectionTest {
         withTimeout(10_000) { scope.coroutineContext.job.children.forEach { it.join() } }
         assertEquals(FaultCodes.NotRead, manager.faultCodes.value)
         assertEquals(FaultCodes.NotRead, ObdManager(context, scope, DiagLog()).faultCodes.value)
+    }
+
+    /** Disconnect can only not be overtaken if the generation check and the write happen under one lock. */
+    @Test fun `state and live readings are only written while the lock is held`() = runBlocking {
+        val unguarded = java.util.concurrent.CopyOnWriteArrayList<Any>()
+        fun <T> watch(flow: Flow<T>) = scope.launch(Dispatchers.Unconfined) {
+            flow.drop(1).collect { if (!Thread.holdsLock(manager)) unguarded += it ?: "live cleared" }
+        }
+        watch(manager.state)
+        watch(manager.live)
+        manager.connectTo(Adapter())
+        manager.live.await { it != null }
+        manager.disconnect()
+        assertEquals(emptyList<Any>(), unguarded)
+    }
+
+    @Test fun `the bike itself is refused before any connection, classic or LE`() = runBlocking {
+        val bluetooth = BluetoothAdapter.getDefaultAdapter()
+        val byName = bluetooth.getRemoteDevice("00:11:22:33:44:66").also { shadowOf(it).setName("Yezdi Adventure") }
+        val byService = bluetooth.getRemoteDevice("00:11:22:33:44:77").also {
+            shadowOf(it).setName("OBDII")
+            shadowOf(it).setUuids(arrayOf(ParcelUuid(BikeUuids.of(0x100))))
+        }
+        for (device in listOf(byName, byService)) {
+            for (ble in listOf(false, true)) {
+                val diag = DiagLog()
+                val m = ObdManager(context, scope, diag)
+                m.connect(device, ble)
+                val state = m.state.await { it is ObdState.Failed } as ObdState.Failed
+                assertEquals(
+                    "That's the bike itself, not an OBD adapter, so nothing was sent to it. Choose the small adapter plugged into the bike.",
+                    state.message,
+                )
+                assertTrue("no link was opened", diag.lines().none { "Connecting over" in it })
+                assertTrue(shadowOf(device).bluetoothGatts.isEmpty())
+            }
+        }
+    }
+
+    @Test fun `an ignition turned off is noticed even when nothing is asked on most turns`() = runBlocking {
+        // Only the engine temperature (PID 05) is shared, so four turns in five ask nothing.
+        manager.connectTo(Adapter(FakeElm.canBike + mapOf("0100" to "41 00 08 00 00 00", "0105" to "NO DATA")))
+        manager.live.await { it?.stale == true }
+        Unit
+    }
+
+    @Test fun `the saved result is put away once connected`() = runBlocking {
+        readOnce()
+        var atConnected: FaultCodes? = null
+        scope.launch(Dispatchers.Unconfined) {
+            manager.state.first { it is ObdState.Connected }
+            atConnected = manager.faultCodes.value
+        }
+        manager.connectTo(Adapter())
+        manager.state.await { it is ObdState.Connected }
+        manager.disconnect()
+        assertEquals(FaultCodes.NotRead, atConnected)
     }
 
     @Test fun `engine speed is read far more often than the throttle`() = runBlocking {

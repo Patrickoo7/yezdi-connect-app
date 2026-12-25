@@ -112,4 +112,12 @@ class ElmSessionRobustnessTest {
         second.await()
         assertEquals(listOf("010C", "ATI", "010D"), sent)
     }
+
+    @Test fun `an adapter that answers nothing at all ends the connection at once`() = runBlocking {
+        val elm = ScriptedElm { throw ObdTimeoutException("timeout") }
+        val e = runCatching { ElmSession(elm).read(ObdPid.RPM) }.exceptionOrNull()
+        assertEquals("The adapter stopped answering. Is it still plugged in and powered?", e?.message)
+        assertFalse("a lost link, not a slow reply", e is ObdTimeoutException)
+        assertEquals(listOf("010C", "ATI", "ATI", "ATI"), elm.sent)
+    }
 }
