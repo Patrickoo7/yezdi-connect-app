@@ -10,8 +10,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,6 +39,7 @@ import com.yezdiconnect.app.BuildConfig
 import com.yezdiconnect.app.R
 import com.yezdiconnect.app.YezdiApp
 import com.yezdiconnect.app.rides.Ride
+import kotlinx.coroutines.launch
 
 @Composable
 fun RidesScreen(app: YezdiApp, onOpen: (Long) -> Unit) {
@@ -83,7 +86,7 @@ private fun rideSummary(ride: Ride): String = buildList {
 }.joinToString(" · ")
 
 @Composable
-fun RideDetailScreen(app: YezdiApp, rideId: Long) {
+fun RideDetailScreen(app: YezdiApp, rideId: Long, onDeleted: () -> Unit) {
     val context = LocalContext.current
     val dao = app.database.rides()
     val ride by remember(rideId) { dao.observeRide(rideId) }.collectAsStateWithLifecycle(initialValue = null)
@@ -91,6 +94,7 @@ fun RideDetailScreen(app: YezdiApp, rideId: Long) {
     val camera = rememberCameraPositionState()
     val path = points.map { LatLng(it.lat, it.lng) }
     var mapLoaded by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
 
     // Fitting bounds needs the map's size, so wait until it has loaded.
     LaunchedEffect(path.size, mapLoaded) {
@@ -114,6 +118,9 @@ fun RideDetailScreen(app: YezdiApp, rideId: Long) {
                 StatTile(r.avgSpeedKmh?.let(::formatKmh) ?: "–", stringResource(R.string.stat_avg_speed), Modifier.weight(1f))
                 StatTile(formatKmh(r.maxSpeedKmh), stringResource(R.string.stat_max_speed), Modifier.weight(1f))
             }
+            TextButton(onClick = { confirmDelete = true }) {
+                Text(stringResource(R.string.ride_delete), color = YezdiColors.Error)
+            }
         }
         if (BuildConfig.MAPS_API_KEY_SET) {
             val mapStyle = remember { MapStyleOptions.loadRawResourceStyle(context, R.raw.map_style_dark) }
@@ -127,5 +134,23 @@ fun RideDetailScreen(app: YezdiApp, rideId: Long) {
                 if (path.size >= 2) Polyline(points = path, color = YezdiColors.Accent, width = 12f)
             }
         }
+    }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            containerColor = YezdiColors.Surface,
+            title = { Text(stringResource(R.string.ride_delete_title)) },
+            text = { Text(stringResource(R.string.ride_delete_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    app.appScope.launch { dao.delete(rideId) }
+                    onDeleted()
+                }) { Text(stringResource(R.string.delete), color = YezdiColors.Error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel), color = YezdiColors.Muted) }
+            },
+        )
     }
 }

@@ -24,6 +24,12 @@
     <string name="channel_ride">Ride recording</string>
     <string name="ride_recording">Recording your ride</string>
     <string name="no_rides">No rides yet. Start one from the Map tab.</string>
+    <string name="ride_too_short">Ride not saved: it was shorter than 100 m.</string>
+    <string name="location_precise_needed">Recording a ride needs your precise location. Tap Start ride again and choose Precise, or allow it in the Setup tab.</string>
+    <string name="ride_delete">Delete ride</string>
+    <string name="ride_delete_title">Delete this ride?</string>
+    <string name="ride_delete_body">Its route and stats are removed from this phone. This can\'t be undone.</string>
+    <string name="delete">Delete</string>
 
     <string name="bike_subtitle">Live data from your bike</string>
     <string name="section_obd">OBD-2 adapter</string>

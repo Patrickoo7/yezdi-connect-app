@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Looper
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -22,6 +23,8 @@ import com.google.android.gms.location.Priority
 import com.yezdiconnect.app.MainActivity
 import com.yezdiconnect.app.R
 import com.yezdiconnect.app.YezdiApp
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Records GPS while a ride is active, also with the screen off. Started from the map screen. */
@@ -30,12 +33,19 @@ class RideTrackingService : LifecycleService() {
     private val recorder get() = (application as YezdiApp).rideRecorder
     private val fused by lazy { LocationServices.getFusedLocationProviderClient(this) }
 
+    private var signalWatch: Job? = null
+
     private val callback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
             val locations = result.locations
+            signalWatch?.cancel()
+            signalWatch = lifecycleScope.launch {
+                delay(SIGNAL_LOST_MS)
+                recorder.onSignalLost()
+            }
             lifecycleScope.launch {
                 for (l in locations) {
-                    recorder.onLocation(l.time, l.latitude, l.longitude, l.speed * 3.6, l.accuracy)
+                    recorder.onLocation(l.time, l.latitude, l.longitude, if (l.hasSpeed()) l.speed * 3.6 else null, l.accuracy)
                 }
             }
         }
@@ -47,7 +57,9 @@ class RideTrackingService : LifecycleService() {
             ACTION_STOP -> {
                 (application as YezdiApp).diag.log("RIDE", "Ride recording stopped")
                 lifecycleScope.launch {
-                    recorder.stop(System.currentTimeMillis())
+                    if (!recorder.stop(System.currentTimeMillis())) {
+                        Toast.makeText(this@RideTrackingService, R.string.ride_too_short, Toast.LENGTH_LONG).show()
+                    }
                     stopSelf()
                 }
             }
@@ -64,9 +76,8 @@ class RideTrackingService : LifecycleService() {
         )
         (application as YezdiApp).diag.log("RIDE", "Ride recording started")
         lifecycleScope.launch { recorder.start(System.currentTimeMillis()) }
-        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1_000L)
-            .setMinUpdateDistanceMeters(2f)
-            .build()
+        // No minimum distance: standing still must still report speed 0.
+        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1_000L).build()
         fused.requestLocationUpdates(request, callback, Looper.getMainLooper())
     }
 
@@ -98,6 +109,7 @@ class RideTrackingService : LifecycleService() {
     companion object {
         private const val CHANNEL_ID = "ride"
         private const val NOTIFICATION_ID = 1
+        private const val SIGNAL_LOST_MS = 5_000L
         private const val ACTION_STOP = "com.yezdiconnect.app.STOP_RIDE"
 
         fun start(context: Context) =

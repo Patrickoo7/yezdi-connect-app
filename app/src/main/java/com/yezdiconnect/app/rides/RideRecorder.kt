@@ -3,13 +3,17 @@ package com.yezdiconnect.app.rides
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** Live state of the ride being recorded, for the map screen. */
 data class LiveRide(
     val rideId: Long,
     val startedAt: Long,
     val distanceMeters: Double,
-    val speedKmh: Double,
+    val speedKmh: Double?,
     val maxSpeedKmh: Double,
     val path: List<Pair<Double, Double>>,
 )
@@ -21,16 +25,18 @@ class RideRecorder(private val dao: RideDao) {
 
     private var lastAccepted: RidePoint? = null
 
-    suspend fun start(now: Long) {
-        if (_live.value != null) return
-        // Close rides a crash left open, so they show up in history.
-        dao.unfinished().forEach { dao.update(it.copy(endedAt = it.endedAt ?: now)) }
+    // Start, stop and recovery suspend on the database; they must not interleave.
+    private val mutex = Mutex()
+
+    suspend fun start(now: Long) = mutex.withLock {
+        if (_live.value != null) return@withLock
+        rebuildUnfinished()
         val id = dao.insert(Ride(startedAt = now))
         lastAccepted = null
-        _live.value = LiveRide(id, now, 0.0, 0.0, 0.0, emptyList())
+        _live.value = LiveRide(id, now, 0.0, null, 0.0, emptyList())
     }
 
-    suspend fun onLocation(time: Long, lat: Double, lng: Double, speedKmh: Double, accuracyMeters: Float) {
+    suspend fun onLocation(time: Long, lat: Double, lng: Double, speedKmh: Double?, accuracyMeters: Float) {
         val live = _live.value ?: return
         val prev = lastAccepted
         val step = if (prev == null) 0.0 else RideMath.usableStep(prev.lat, prev.lng, prev.time, lat, lng, time, accuracyMeters)
@@ -39,26 +45,51 @@ class RideRecorder(private val dao: RideDao) {
         _live.value = live.copy(
             speedKmh = speedKmh,
             distanceMeters = live.distanceMeters + step,
-            maxSpeedKmh = if (accept) maxOf(live.maxSpeedKmh, speedKmh) else live.maxSpeedKmh,
+            maxSpeedKmh = if (accept) maxOf(live.maxSpeedKmh, speedKmh ?: 0.0) else live.maxSpeedKmh,
             path = if (accept) live.path + (lat to lng) else live.path,
         )
         if (accept) {
-            val point = RidePoint(rideId = live.rideId, time = time, lat = lat, lng = lng, speedKmh = speedKmh, accuracyMeters = accuracyMeters)
+            val point = RidePoint(rideId = live.rideId, time = time, lat = lat, lng = lng, speedKmh = speedKmh ?: 0.0, accuracyMeters = accuracyMeters)
             // Update before the (suspending) insert, so a fix arriving meanwhile measures from this one.
             lastAccepted = point
             dao.insertPoint(point)
         }
     }
 
-    suspend fun stop(now: Long) {
-        val live = _live.value ?: return
+    /** No GPS fix for a while: the last speed no longer means anything. */
+    fun onSignalLost() = _live.update { it?.copy(speedKmh = null) }
+
+    /** Ends the ride. False when it was too short to keep. */
+    suspend fun stop(now: Long): Boolean = mutex.withLock {
+        val live = _live.value ?: return@withLock true
         _live.value = null
         lastAccepted = null
-        if (live.distanceMeters < MIN_RIDE_METERS) {
-            dao.delete(live.rideId) // too short to be a ride
-        } else {
-            dao.update(Ride(live.rideId, live.startedAt, now, live.distanceMeters, live.maxSpeedKmh))
+        save(Ride(live.rideId, live.startedAt, now, live.distanceMeters, live.maxSpeedKmh))
+    }
+
+    /** Rebuilds rides that ended without being saved (the phone closed the app mid-ride) from their stored GPS points. */
+    suspend fun recoverUnfinished() = mutex.withLock { rebuildUnfinished() }
+
+    private suspend fun rebuildUnfinished() {
+        for (ride in dao.unfinished()) {
+            if (ride.id == _live.value?.rideId) continue
+            val points = dao.points(ride.id).first()
+            save(
+                ride.copy(
+                    endedAt = points.lastOrNull()?.time,
+                    // The stored points were already filtered while recording.
+                    distanceMeters = points.zipWithNext { a, b -> RideMath.haversineMeters(a.lat, a.lng, b.lat, b.lng) }.sum(),
+                    maxSpeedKmh = points.maxOfOrNull { it.speedKmh } ?: 0.0,
+                ),
+            )
         }
+    }
+
+    /** Keeps a ride, or removes it when it is too short to be one. */
+    private suspend fun save(ride: Ride): Boolean {
+        val keep = ride.distanceMeters >= MIN_RIDE_METERS
+        if (keep) dao.update(ride) else dao.delete(ride.id)
+        return keep
     }
 
     companion object { const val MIN_RIDE_METERS = 100.0 }

@@ -69,6 +69,7 @@ fun MapScreen(app: YezdiApp) {
     var hasLocation by remember { mutableStateOf(Permissions.hasLocation(context)) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         hasLocation = Permissions.hasLocation(context)
+        if (!hasLocation) Toast.makeText(context, R.string.location_precise_needed, Toast.LENGTH_LONG).show()
     }
     val live by app.rideRecorder.live.collectAsStateWithLifecycle()
     val maneuver by NavigationState.maneuver.collectAsStateWithLifecycle()
@@ -131,7 +132,7 @@ fun MapScreen(app: YezdiApp) {
             } else {
                 SectionLabel(stringResource(R.string.ride_recording), Modifier.padding(bottom = 8.dp))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    StatValue(formatKmh(ride.speedKmh), stringResource(R.string.stat_speed), Modifier.weight(1f))
+                    StatValue(ride.speedKmh?.let(::formatKmh) ?: "–", stringResource(R.string.stat_speed), Modifier.weight(1f))
                     StatValue(formatKm(ride.distanceMeters), stringResource(R.string.stat_distance), Modifier.weight(1f))
                     OutlinedButton(
                         onClick = { RideTrackingService.stop(context) },

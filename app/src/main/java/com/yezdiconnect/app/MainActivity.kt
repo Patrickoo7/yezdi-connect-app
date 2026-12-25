@@ -11,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import com.yezdiconnect.app.nav.PhoneNotificationListener
 import com.yezdiconnect.app.ui.Permissions
 import com.yezdiconnect.app.ui.YezdiAppUi
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -19,6 +20,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(statusBarStyle = dark, navigationBarStyle = dark)
         super.onCreate(savedInstanceState)
         val app = application as YezdiApp
+        // A ride the phone cut off shows up as soon as the app is opened.
+        app.appScope.launch { app.rideRecorder.recoverUnfinished() }
         setContent { YezdiAppUi(app) }
     }
 

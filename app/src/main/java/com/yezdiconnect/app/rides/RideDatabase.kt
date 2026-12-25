@@ -23,8 +23,8 @@ interface RideDao {
     @Query("SELECT * FROM rides WHERE id = :id") fun observeRide(id: Long): Flow<Ride?>
     @Query("SELECT * FROM ride_points WHERE rideId = :rideId ORDER BY time") fun points(rideId: Long): Flow<List<RidePoint>>
     @Query("DELETE FROM rides WHERE id = :id") suspend fun delete(id: Long)
-    /** Rides left open by a crash or a killed service. */
-    @Query("SELECT * FROM rides WHERE endedAt IS NULL") suspend fun unfinished(): List<Ride>
+    /** Rides never saved: left open, or closed with no distance by version 0.4.0. Includes the ride being recorded. */
+    @Query("SELECT * FROM rides WHERE endedAt IS NULL OR distanceMeters = 0") suspend fun unfinished(): List<Ride>
 
     @Insert suspend fun insertFillUp(fillUp: FillUp): Long
     @Query("SELECT * FROM fill_ups ORDER BY odometerKm DESC") fun fillUps(): Flow<List<FillUp>>

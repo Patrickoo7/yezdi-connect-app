@@ -110,7 +110,7 @@ fun YezdiAppUi(app: YezdiApp) {
                 composable(
                     "ride/{id}",
                     arguments = listOf(navArgument("id") { type = NavType.LongType }),
-                ) { entry -> RideDetailScreen(app, entry.arguments!!.getLong("id")) }
+                ) { entry -> RideDetailScreen(app, entry.arguments!!.getLong("id"), onDeleted = { nav.popBackStack() }) }
                 composable(Tab.Bike.route) { BikeScreen(app, onOpenRecorder = { nav.navigate(RECORDER_ROUTE) }) }
                 composable(RECORDER_ROUTE) { RecorderScreen(app) }
                 composable(Tab.Setup.route) { SetupScreen(app) }
