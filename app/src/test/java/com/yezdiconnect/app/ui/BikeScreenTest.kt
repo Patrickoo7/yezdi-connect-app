@@ -637,6 +637,26 @@ class BikeScreenTest {
         compose.onNodeWithText("Last check", substring = true).assert(hasText("no fault codes.", substring = true))
     }
 
+    private val adapterFailed = ObdState.Failed("OBDLink CX", "The adapter stopped answering. Is it still plugged in and powered?")
+
+    @Test fun `a failed adapter can be left at home`() {
+        app.obd.showSample(adapterFailed, null, FaultCodes.Read(listOf(Dtc("P0133")), checkedAt))
+        openBike()
+        shows("Adapter not connected", adapterFailed.message, "Try again", "Find adapter", "Send me the details", "How it works", "P0133")
+        compose.onNodeWithText("Last check", substring = true).assert(hasText("1 fault code.", substring = true))
+        shot("3k-adapter-failed")
+        val below = compose.onNodeWithText("Try again").getBoundsInRoot().bottom
+        val next = compose.onNodeWithText("Ride without it").getBoundsInRoot().top
+        assertTrue("directly under it", next >= below && next < compose.onNodeWithText("Find adapter").getBoundsInRoot().top)
+
+        compose.onNodeWithText("Ride without it").performClick()
+        shows("Not connected")
+        recordRide(kmh = 58.0)
+        compose.waitForIdle()
+        speed("58 kilometres per hour").assertIsDisplayed()
+        assertEquals(nothing, warnings())
+    }
+
     @Test fun `buttons do what they say`() {
         app.obd.showSample(ObdState.Connecting("OBDLink CX", "Connecting to the adapter…"), null, FaultCodes.NotRead)
         openBike()

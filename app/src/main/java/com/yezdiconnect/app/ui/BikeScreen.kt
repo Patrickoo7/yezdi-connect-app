@@ -97,7 +97,7 @@ fun BikeScreen(app: YezdiApp, onOpenRecorder: () -> Unit = {}) {
                     ObdState.Idle -> NotConnected(app, codes, riding, onFind = { showPicker = true }, onHelp = { showGuide = true })
                     is ObdState.Connecting -> Connecting(s, onCancel = app.obd::disconnect)
                     is ObdState.Connected -> CheckUp(live, codes, showRanges = !riding, onRead = app.obd::readFaultCodes)
-                    is ObdState.Failed -> AdapterFailed(app, s, riding, onFind = { showPicker = true }, onHelp = { showGuide = true })
+                    is ObdState.Failed -> AdapterFailed(app, s, codes, riding, onFind = { showPicker = true }, onHelp = { showGuide = true })
                 }
                 Fuel(app)
                 LastRide(app)
@@ -197,15 +197,17 @@ private fun Connecting(state: ObdState.Connecting, onCancel: () -> Unit) {
 }
 
 @Composable
-private fun AdapterFailed(app: YezdiApp, state: ObdState.Failed, riding: Boolean, onFind: () -> Unit, onHelp: () -> Unit) {
+private fun AdapterFailed(app: YezdiApp, state: ObdState.Failed, codes: FaultCodes, riding: Boolean, onFind: () -> Unit, onHelp: () -> Unit) {
     val context = LocalContext.current
     val retry = withBluetooth(app.obd::retry)
     // While riding, the warning above already says that it isn't connected.
     Headline(if (riding) state.adapterName else stringResource(R.string.banner_obd_failed), YezdiColors.Warn, state.message)
     PrimaryButton(stringResource(R.string.obd_try_again), retry, Modifier.padding(top = 20.dp))
+    QuietButton(stringResource(R.string.obd_ride_without), app.obd::disconnect)
     QuietButton(stringResource(R.string.obd_find_adapter), onFind)
     QuietButton(stringResource(R.string.obd_send_details), onClick = { DiagReport.share(context, app) })
     QuietButton(stringResource(R.string.guide_link), onHelp)
+    LastCheck(codes)
 }
 
 /** Runs [action], after asking for the Bluetooth permission when it is missing. */

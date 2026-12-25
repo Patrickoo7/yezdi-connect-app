@@ -47,6 +47,7 @@
     <string name="obd_reconnect">Reconnect to %1$s</string>
     <string name="obd_disconnect">Disconnect</string>
     <string name="obd_try_again">Try again</string>
+    <string name="obd_ride_without">Ride without it</string>
     <string name="obd_protocol">Protocol</string>
     <string name="obd_vin">VIN</string>
     <string name="obd_values">Values available</string>
