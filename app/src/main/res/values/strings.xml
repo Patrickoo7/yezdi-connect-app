@@ -71,7 +71,7 @@
         <item quantity="one">1 fault code</item>
         <item quantity="other">%d fault codes</item>
     </plurals>
-    <string name="health_faults_body">Show these to your service centre. Checked %1$s.</string>
+    <string name="health_faults_body">Show this list to your service centre. Checked %1$s.</string>
     <plurals name="health_watching">
         <item quantity="one">1 fault being watched</item>
         <item quantity="other">%d faults being watched</item>
@@ -99,12 +99,9 @@
     <string name="health_pending">watching</string>
     <string name="health_read">Read fault codes</string>
     <string name="range_battery_off">Normal with the engine off</string>
-    <string name="range_battery_running">Normal with the engine running</string>
     <string name="range_battery_low">Low. Charge it, or have it tested.</string>
-    <string name="range_battery_not_charging">Low. It isn\'t being charged.</string>
     <string name="range_battery_high">High. Have the charging system checked.</string>
     <string name="range_engine_cold">Cold</string>
-    <string name="range_engine_warming">Warming up</string>
     <string name="range_engine_normal">Normal</string>
     <string name="range_engine_hot">Hot. Let it cool down.</string>
     <string name="range_engine_too_hot">Too hot. Let it cool before you ride on.</string>
@@ -211,7 +208,7 @@
     <string name="stat_max_speed">Top speed</string>
     <string name="setup_subtitle">Allow these once so everything works on the move</string>
     <string name="section_permissions">Permissions</string>
-    <string name="bike_waiting_protocol">Speed, gear, odometer, range and turn arrows on the dash come from the bike\'s own Bluetooth. That link is built once the bike data tasks are done (docs/YOUR-TASKS.txt).</string>
+    <string name="bike_waiting_protocol">Gear, odometer, range and turn arrows on the dash come from the bike\'s own Bluetooth. The app can\'t read that yet. The recorder saves what the bike sends, so that it can be added.</string>
 
     <string name="perm_location">Location</string>
     <string name="perm_location_why">Shows you on the map and records rides.</string>

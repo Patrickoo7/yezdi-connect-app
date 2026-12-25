@@ -523,6 +523,21 @@ class BikeScreenTest {
         assertEquals(notCharging, warnings())
     }
 
+    @Test fun `nothing is called fine before the first readings are there`() {
+        openBike()
+        val connecting = record(SimBike(), connectedMs = 0, lengthMs = 3_000) {}
+        val early = connecting.filter { it.state is ObdState.Connected && it.live == null }
+        assertTrue("the codes never came before the readings", early.any { it.codes is FaultCodes.Read })
+        early.forEach {
+            show(it)
+            compose.onNodeWithText("Checking the bike…").assertIsDisplayed()
+            compose.onNodeWithText("Looks fine").assertDoesNotExist()
+            assertEquals("nothing to tap yet", 0, mainButtons())
+        }
+        show(connecting.last())
+        compose.onNodeWithText("Looks fine").assertIsDisplayed()
+    }
+
     @Test fun `starting and stopping a healthy engine shows no warning`() {
         app.obd.showSample(adapter, engineOff, noCodes)
         openBike()
@@ -597,7 +612,7 @@ class BikeScreenTest {
         openBike()
         shows("1 fault code", "P0133", "Oxygen (O2) sensor slow response", "P0301", "Misfire detected (cylinder 1)")
         compose.onAllNodesWithText("watching").assertCountEquals(1)
-        compose.onNodeWithText("Show these to your service centre. Checked", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Show this list to your service centre. Checked", substring = true).assertIsDisplayed()
         shot("3f-parked-faults")
     }
 
@@ -606,6 +621,7 @@ class BikeScreenTest {
         shows("Not connected", "Find adapter", "How it works")
         compose.onNodeWithText("No adapter yet?", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Last check", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("The app can't read that yet. The recorder saves what the bike sends", substring = true).assertExists()
         shot("3g-not-connected")
     }
 
@@ -812,6 +828,9 @@ class BikeScreenTest {
         assertEquals("codes not read", 1, mainButtons())
         app.obd.showSample(adapter, engineOff, FaultCodes.Failed("No answer."))
         assertEquals("codes failed", 1, mainButtons())
+        app.obd.showSample(adapter, engineOff.copy(batteryVolts = 11.6), FaultCodes.Failed("No answer."))
+        assertEquals("codes failed, behind a weak battery", 1, mainButtons())
+        shows("Battery is low")
         // Nothing needs doing, so nothing asks to be tapped.
         app.obd.showSample(adapter, engineOff, noCodes)
         assertEquals("fine", 0, mainButtons())

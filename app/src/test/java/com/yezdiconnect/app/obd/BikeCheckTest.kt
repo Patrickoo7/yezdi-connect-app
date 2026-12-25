@@ -94,12 +94,17 @@ class BikeCheckTest {
     }
 
     @Test fun `fine only when the codes were really read and there are none`() {
-        listOf(live(rpm = 1_400.0, celsius = 86.0, volts = 13.8), null).forEach { healthy ->
-            assertEquals(Verdict.Checking, BikeCheck.verdict(healthy, FaultCodes.Reading))
-            assertEquals(Verdict.CheckFailed("No answer."), BikeCheck.verdict(healthy, FaultCodes.Failed("No answer.")))
-            assertEquals(Verdict.NotChecked, BikeCheck.verdict(healthy, FaultCodes.NotRead))
-            assertEquals(Verdict.Fine, BikeCheck.verdict(healthy, read()))
-        }
+        val healthy = live(rpm = 1_400.0, celsius = 86.0, volts = 13.8)
+        assertEquals(Verdict.Checking, BikeCheck.verdict(healthy, FaultCodes.Reading))
+        assertEquals(Verdict.CheckFailed("No answer."), BikeCheck.verdict(healthy, FaultCodes.Failed("No answer.")))
+        assertEquals(Verdict.NotChecked, BikeCheck.verdict(healthy, FaultCodes.NotRead))
+        assertEquals(Verdict.Fine, BikeCheck.verdict(healthy, read()))
+    }
+
+    @Test fun `no readings at all is only fine for the last saved check`() {
+        assertEquals(Verdict.Fine, BikeCheck.verdict(live = null, read()))
+        assertEquals(Verdict.Faults(1), BikeCheck.verdict(live = null, read(stored)))
+        assertEquals(Verdict.Watching(1), BikeCheck.verdict(live = null, read(pending)))
     }
 
     @Test fun `old engine temperatures are not judged`() {

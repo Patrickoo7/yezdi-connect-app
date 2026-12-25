@@ -61,7 +61,10 @@ object BikeCheck {
         return live?.volts?.let { battery(it, running) }?.takeIf { it != Level.Normal }?.let { Verdict.Battery(it, running) }
     }
 
-    /** The most urgent thing to say. [Verdict.Fine] needs codes that were really read and are empty. */
+    /**
+     * The most urgent thing to say. [Verdict.Fine] needs codes that were really read and are empty.
+     * No [live] at all is only for a saved check: then the codes alone decide.
+     */
     fun verdict(live: ObdLive?, codes: FaultCodes): Verdict = verdict(live, codes, batteryProblem(live))
 
     private fun verdict(live: ObdLive?, codes: FaultCodes, battery: Verdict.Battery?): Verdict {

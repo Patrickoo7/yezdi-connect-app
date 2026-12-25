@@ -42,7 +42,9 @@ import com.yezdiconnect.app.obd.Verdict
 
 /** "Is my bike OK?": the verdict, any fault codes, and battery and engine against their normal range. */
 @Composable
-fun CheckUp(live: ObdLive?, codes: FaultCodes, showRanges: Boolean, onRead: () -> Unit) {
+fun CheckUp(live: ObdLive?, faultCodes: FaultCodes, showRanges: Boolean, onRead: () -> Unit) {
+    // The codes are there before the first readings, and without those the check isn't finished.
+    val codes = if (live == null) FaultCodes.Reading else faultCodes
     val verdict = BikeCheck.verdict(live, codes)
     val lamp = when (verdict) {
         Verdict.Fine -> YezdiColors.Ok
@@ -55,13 +57,12 @@ fun CheckUp(live: ObdLive?, codes: FaultCodes, showRanges: Boolean, onRead: () -
 
     val read = stringResource(R.string.health_read)
     val gap = Modifier.padding(top = 20.dp)
-    if (verdict == Verdict.NotChecked || verdict is Verdict.CheckFailed) PrimaryButton(read, onRead, gap)
+    if (codes == FaultCodes.NotRead || codes is FaultCodes.Failed) PrimaryButton(read, onRead, gap)
     else SecondaryButton(read, onRead, gap, enabled = codes != FaultCodes.Reading)
 
     if (showRanges) {
-        val running = BikeCheck.isRunning(live)
-        live?.volts?.let { BatteryRange(it, running) }
-        live?.values?.get(ObdPid.COOLANT_TEMP)?.let { EngineRange(it, running, old = live.stale) }
+        live?.volts?.let { BatteryRange(it) }
+        live?.values?.get(ObdPid.COOLANT_TEMP)?.let { EngineRange(it, old = live.stale) }
     }
 }
 
@@ -162,21 +163,22 @@ private fun CodeList(codes: List<Dtc>) {
     }
 }
 
+/** Only seen while parked, so the engine is off. */
 @Composable
-private fun BatteryRange(volts: Double, running: Boolean) {
-    val (words, color) = when (BikeCheck.battery(volts, running)) {
-        Level.Low -> (if (running) R.string.range_battery_not_charging else R.string.range_battery_low) to YezdiColors.Warn
-        Level.Normal -> (if (running) R.string.range_battery_running else R.string.range_battery_off) to null
+private fun BatteryRange(volts: Double) {
+    val (words, color) = when (BikeCheck.battery(volts, running = false)) {
+        Level.Low -> R.string.range_battery_low to YezdiColors.Warn
+        Level.Normal -> R.string.range_battery_off to null
         else -> R.string.range_battery_high to YezdiColors.Warn
     }
-    RangeRow(Reading(stringResource(R.string.stat_battery), number(volts, 1), "V"), volts, BikeCheck.batteryScale(running), stringResource(words), color)
+    RangeRow(Reading(stringResource(R.string.stat_battery), number(volts, 1), "V"), volts, BikeCheck.batteryScale(running = false), stringResource(words), color)
 }
 
 /** An [old] value is shown, but not judged. */
 @Composable
-private fun EngineRange(celsius: Double, running: Boolean, old: Boolean) {
+private fun EngineRange(celsius: Double, old: Boolean) {
     val (words, color) = if (old) R.string.range_old to null else when (BikeCheck.engine(celsius)) {
-        Level.Low -> (if (running) R.string.range_engine_warming else R.string.range_engine_cold) to null
+        Level.Low -> R.string.range_engine_cold to null
         Level.Normal -> R.string.range_engine_normal to null
         Level.High -> R.string.range_engine_hot to YezdiColors.Warn
         Level.TooHigh -> R.string.range_engine_too_hot to YezdiColors.Stop
