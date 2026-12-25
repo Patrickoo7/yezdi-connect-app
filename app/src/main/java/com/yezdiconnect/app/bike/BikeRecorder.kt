@@ -155,6 +155,8 @@ class BikeRecorder(private val context: Context, private val scope: CoroutineSco
             _state.value = RecorderState.Recording(name, System.currentTimeMillis(), f)
             note("Recording")
             while (currentCoroutineContext().isActive && gen == generation) {
+                // The link may have dropped before the state said Recording, when the callback had nothing to end.
+                if (cb.lost) onLinkLost(gen, cb.lostStatus)
                 if (dirty) {
                     dirty = false
                     publishStats()
@@ -258,16 +260,18 @@ class BikeRecorder(private val context: Context, private val scope: CoroutineSco
     }
 
     private fun onLinkLost(gen: Long, status: Int) {
-        if (gen != generation) return
-        val st = _state.value
-        if (st is RecorderState.Recording) {
-            val reason = "The bike disconnected (${GattText.status(status)})"
+        // Called by both the callback thread and the recording loop: only one may end the recording.
+        val st = synchronized(lock) {
+            val s = _state.value
+            if (gen != generation || s !is RecorderState.Recording) return
             generation++
-            closeGatt()
-            val count = finishFile(reason)
-            _state.value = RecorderState.Finished(st.bikeName, st.file, count, reason)
-            diag.log("BIKE", "$reason after $count notifications")
+            s
         }
+        val reason = "The bike disconnected (${GattText.status(status)})"
+        closeGatt()
+        val count = finishFile(reason)
+        _state.value = RecorderState.Finished(st.bikeName, st.file, count, reason)
+        diag.log("BIKE", "$reason after $count notifications")
     }
 
     private fun fail(gen: Long, name: String, message: String, f: File) {
@@ -351,6 +355,7 @@ class BikeRecorder(private val context: Context, private val scope: CoroutineSco
         @Volatile private var pending: CompletableDeferred<Pair<Int, ByteArray?>>? = null
         @Volatile private var pendingUuid: UUID? = null
         @Volatile var lost = false
+        @Volatile var lostStatus = 0
 
         /** Runs one GATT operation and waits for its callback. Status -1 = couldn't start, -2 = no reply. */
         suspend fun op(uuid: UUID, start: () -> Boolean): Pair<Int, ByteArray?> {
@@ -376,6 +381,7 @@ class BikeRecorder(private val context: Context, private val scope: CoroutineSco
                 connected.complete(true)
             } else {
                 diag.log("BIKE", "Bike link down: ${GattText.status(status)}")
+                lostStatus = status
                 lost = true
                 pending?.complete(-3 to null)
                 connected.complete(false)

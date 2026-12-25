@@ -22,7 +22,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -50,6 +49,12 @@ fun YezdiAppUi(app: YezdiApp) {
     YezdiTheme {
         val nav = rememberNavController()
         val backStack by nav.currentBackStackEntryAsState()
+        // Inner screens are not nested under their tab's route, so name their tab here.
+        val currentTab = when (val route = backStack?.destination?.route) {
+            "ride/{id}" -> Tab.Rides
+            RECORDER_ROUTE -> Tab.Bike
+            else -> Tab.entries.find { it.route == route }
+        }
         Scaffold(
             containerColor = YezdiColors.Background,
             contentWindowInsets = WindowInsets(0.dp),
@@ -79,11 +84,13 @@ fun YezdiAppUi(app: YezdiApp) {
                     HorizontalDivider(color = YezdiColors.OutlineVariant)
                     NavigationBar(containerColor = YezdiColors.Surface) {
                         Tab.entries.forEach { tab ->
-                            val selected = backStack?.destination?.hierarchy?.any { it.route == tab.route } == true
+                            val selected = tab == currentTab
                             NavigationBarItem(
                                 selected = selected,
                                 onClick = {
-                                    nav.navigate(tab.route) {
+                                    // Tapping the tab you are in goes to its first screen.
+                                    if (selected) nav.popBackStack(tab.route, inclusive = false)
+                                    else nav.navigate(tab.route) {
                                         popUpTo(nav.graph.findStartDestination().id) { saveState = true }
                                         launchSingleTop = true
                                         restoreState = true
