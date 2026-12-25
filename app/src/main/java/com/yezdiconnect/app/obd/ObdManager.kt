@@ -196,10 +196,13 @@ class ObdManager(
         }
     }
 
-    fun readFaultCodes() {
+    fun readFaultCodes() = readFaultCodes(shown = null)
+
+    /** With [shown], a read nobody asked for: if it fails, the faults shown so far come back, but never an old "none". */
+    private fun readFaultCodes(shown: FaultCodes?) {
         val s = session ?: return
+        if (!publish(s, FaultCodes.Reading)) return
         scope.launch {
-            if (!publish(s, FaultCodes.Reading)) return@launch
             s.verbose = true
             try {
                 val codes = s.readFaultCodes()
@@ -209,7 +212,8 @@ class ObdManager(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                publish(s, FaultCodes.Failed(e.message ?: "Couldn't read fault codes.")) {
+                val faults = (shown as? FaultCodes.Read)?.takeIf { it.codes.isNotEmpty() }
+                publish(s, faults ?: FaultCodes.Failed(e.message ?: "Couldn't read fault codes.")) {
                     val saved = savedFaultCodes()
                     if (e is UnreadableFaultException && saved is FaultCodes.Read && saved.codes.isEmpty()) {
                         prefs.edit().remove("codes").remove("codesAt").apply()
@@ -256,6 +260,7 @@ class ObdManager(
         var tripLitres = 0.0
         var cycle = 0
         var wasStale = false
+        var readAgain = false
         var last = SystemClock.elapsedRealtime()
 
         while (currentCoroutineContext().isActive && gen == generation) {
@@ -287,9 +292,16 @@ class ObdManager(
                 tripKm += speed * seconds / 3600
                 if (rate != null) tripLitres += rate.litresPerHour * seconds / 3600
             }
+            val live = ObdLive(values.toMap(), battery, rate, tripKm, tripLitres, stale)
+            val running = BikeCheck.isRunning(live)
             synchronized(this) {
-                if (gen == generation) _live.value = ObdLive(values.toMap(), battery, rate, tripKm, tripLitres, stale)
+                if (gen == generation) {
+                    // The check-engine light may have come on. Asked first, so that the old result never shows with the engine off.
+                    if (readAgain && !running && !stale) readFaultCodes(shown = _faultCodes.value)
+                    _live.value = live
+                }
             }
+            readAgain = running || stale
             cycle++
             delay(if (stale) STALE_PAUSE_MS else POLL_PAUSE_MS)
         }
