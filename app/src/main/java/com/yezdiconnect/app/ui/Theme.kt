@@ -8,10 +8,13 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.yezdiconnect.app.R
 
 /** Palette from docs/design-notes.md. The app is dark-only. */
 object YezdiColors {
@@ -28,7 +31,12 @@ object YezdiColors {
     val WarnBg = Color(0xFF3A3420)
     val Error = Color(0xFFFF7A6B)
     val ErrorBg = Color(0xFF3A1F1F)
+    /** Red as on a warning lamp: stop. [Error] is for text about things that went wrong. */
+    val Stop = Color(0xFFF03A31)
 }
+
+/** B612, made for cockpit screens: only for instrument numbers on the Bike tab, never for words. */
+val InstrumentFont = FontFamily(Font(R.font.b612_bold, FontWeight.Bold))
 
 private val colors = darkColorScheme(
     primary = YezdiColors.Accent,

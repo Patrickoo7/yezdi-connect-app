@@ -32,6 +32,12 @@
     <string name="delete">Delete</string>
 
     <string name="bike_subtitle">Live data from your bike</string>
+    <string name="unit_kmh">km/h</string>
+    <string name="speed_spoken">%1$s kilometres per hour</string>
+    <string name="speed_from_gps">from GPS</string>
+    <string name="speed_waiting_gps">Waiting for GPS</string>
+    <string name="revs_unit">×1000 rpm</string>
+    <string name="revs_spoken">%1$s rpm</string>
     <string name="section_obd">OBD-2 adapter</string>
     <string name="section_health">Health</string>
     <string name="section_fuel">Fuel economy</string>
