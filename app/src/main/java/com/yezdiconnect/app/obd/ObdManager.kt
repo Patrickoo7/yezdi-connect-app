@@ -36,12 +36,12 @@ data class ObdLive(
     /** True when the bike has stopped answering (e.g. ignition off); [values] are then the last known ones. */
     val stale: Boolean = false,
 ) {
-    /** Estimated km/l since connecting; null until enough fuel has been used to be meaningful. */
     /** Battery voltage: the bike's own reading first, then the adapter's meter, which can be well off on cheap ones. */
     val volts: Double?
         get() = values[ObdPid.MODULE_VOLTAGE]?.takeIf { !stale && it >= MIN_VOLTS }
             ?: batteryVolts?.takeIf { it >= MIN_VOLTS } // some cheap adapters report 0.0
 
+    /** Estimated km/l since connecting; null until enough fuel has been used to be meaningful. */
     val tripKmPerLitre: Double? get() = if (tripLitres >= 0.02 && tripKm >= 0.5) tripKm / tripLitres else null
 }
 
@@ -261,7 +261,8 @@ class ObdManager(
                 }
             }
             if (slowTurn) battery = tolerant(s, health) { s.batteryVoltage() } ?: battery
-            health.onCycle(answers, expectAnswers = asked.isNotEmpty())
+            // A turn with nothing to ask says nothing about the bike.
+            if (asked.isNotEmpty()) health.onCycle(answers, expectAnswers = true)
 
             val stale = health.stale
             if (stale != wasStale) {
