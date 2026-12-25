@@ -12,6 +12,7 @@ local.properties
 # Signing keys
 *.jks
 *.keystore
+signing-info.txt
 
 # Logs (bike logs you share for analysis should not end up in git by accident)
 *.log
