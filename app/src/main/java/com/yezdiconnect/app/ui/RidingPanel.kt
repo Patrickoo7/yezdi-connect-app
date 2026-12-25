@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -38,6 +39,7 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -54,11 +56,14 @@ data class Reading(val label: String, val value: String, val unit: String)
 /** [stop] is red: pull over. Otherwise amber: keep an eye on it. */
 data class RidingWarning(val text: String, val stop: Boolean)
 
+/** A number for [InstrumentFont], which only has the digits 0 to 9, whatever language the phone is in. */
+fun number(value: Double, decimals: Int = 0): String = String.format(Locale.ROOT, "%.${decimals}f", value)
+
 private val MARGIN = 16.dp
 private val STRIP_HEIGHT = 80.dp
 private val MIN_DIGITS = 72.dp
 
-/** Every number in the panel ends on the same line; the units start right after it, in a column this wide. */
+/** Every number on the Bike tab ends on the same line; its unit starts right after it, in a column this wide. */
 private val UNIT_WIDTH = 68.dp
 private val UNIT_GAP = 8.dp
 
@@ -81,38 +86,42 @@ fun RidingPanel(
     sideways: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    // Colour runs to the edges of the screen; numbers and words stay clear of the camera and the phone's own buttons.
+    val sides = sideInsets().asPaddingValues()
+    val left = MARGIN + sides.calculateLeftPadding(LayoutDirection.Ltr)
+    val right = MARGIN + sides.calculateRightPadding(LayoutDirection.Ltr)
     BoxWithConstraints(modifier) {
-        val visible = minHeight - if (rpm == null) 0.dp else STRIP_HEIGHT
-        val width = if (sideways) maxWidth / 2 else maxWidth
-        val byWidth = (width - MARGIN * 2 - UNIT_WIDTH) / SPEED_WIDTH
+        val width = maxWidth
+        val visible = (minHeight - if (rpm == null) 0.dp else STRIP_HEIGHT).coerceAtLeast(0.dp)
         Column {
-            if (rpm != null) RevStrip(rpm)
+            if (rpm != null) RevStrip(rpm, left, right)
             if (sideways) {
+                val byWidth = (width / 2 - left - MARGIN - UNIT_WIDTH) / SPEED_WIDTH
                 // Room for a warning is always kept, so that the speed doesn't shrink when one comes.
                 val byHeight = ((visible - 80.dp) / DIGIT_HEIGHT).coerceAtLeast(MIN_DIGITS)
                 Row(Modifier.heightIn(min = visible), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Speed(speedKmh, fromGps, min(byWidth, byHeight))
-                        warning?.let { Warning(it, 22.dp, Modifier.padding(top = 12.dp)) }
+                        Speed(speedKmh, fromGps, min(byWidth, byHeight), Modifier.padding(start = left, end = MARGIN))
+                        warning?.let { Warning(it, 22.dp, left, Modifier.padding(top = 12.dp)) }
                     }
-                    Readings(readings, 30.sp, Modifier.weight(1f))
+                    Readings(readings, 30.sp, Modifier.weight(1f).padding(start = MARGIN, end = right))
                 }
             } else {
                 Column(Modifier.heightIn(min = visible)) {
                     Spacer(Modifier.weight(1f))
-                    Speed(speedKmh, fromGps, byWidth)
+                    Speed(speedKmh, fromGps, (width - left - right - UNIT_WIDTH) / SPEED_WIDTH, Modifier.padding(start = left, end = right))
                     Spacer(Modifier.weight(1f))
-                    warning?.let { Warning(it, 28.dp) }
-                    Readings(readings, 34.sp)
+                    warning?.let { Warning(it, 28.dp, left) }
+                    Readings(readings, 34.sp, Modifier.padding(start = left, end = right))
                 }
             }
         }
     }
 }
 
-/** The tachometer: its bar runs off both edges of the screen, with the red zone hatched. */
+/** The tachometer: its bar runs off both edges of the screen, while the scale starts and ends [left] and [right] of them. */
 @Composable
-private fun RevStrip(rpm: Double) {
+private fun RevStrip(rpm: Double, left: Dp, right: Dp) {
     val at by animateFloatAsState((rpm / BikeCheck.MAX_RPM).coerceIn(0.0, 1.0).toFloat(), tween(250), label = "revs")
     val spoken = stringResource(R.string.revs_spoken, String.format(Locale.ROOT, "%,d", (rpm / 100).roundToInt() * 100))
     val unit = stringResource(R.string.revs_unit)
@@ -120,9 +129,10 @@ private fun RevStrip(rpm: Double) {
     val numeral = fixedStyle(20.dp).copy(fontFamily = InstrumentFont)
     val small = fixedStyle(12.dp)
     Canvas(Modifier.fillMaxWidth().height(STRIP_HEIGHT).semantics { contentDescription = spoken }) {
-        val half = 20.dp.toPx() * DIGIT_WIDTH / 2
-        val start = MARGIN.toPx() + half
-        fun x(share: Float) = start + share * (size.width - 2 * start)
+        val halfDigit = 20.dp.toPx() * DIGIT_WIDTH / 2
+        val zero = left.toPx() + halfDigit
+        val nine = size.width - right.toPx() - halfDigit
+        fun x(share: Float) = zero + share * (nine - zero)
         val redShare = (BikeCheck.RED_ZONE_RPM / BikeCheck.MAX_RPM).toFloat()
         val red = YezdiColors.Stop
         val top = 40.dp.toPx()
@@ -141,17 +151,17 @@ private fun RevStrip(rpm: Double) {
         if (at > redShare) drawRect(red, Offset(x(redShare), top), Size(x(at) - x(redShare), bar))
 
         for (revs in 0..BikeCheck.MAX_RPM.toInt() step 500) {
-            val at500 = x(revs / BikeCheck.MAX_RPM.toFloat())
+            val tick = x(revs / BikeCheck.MAX_RPM.toFloat())
             val color = if (revs >= BikeCheck.RED_ZONE_RPM) red else YezdiColors.Text
             val thousand = revs % 1_000 == 0
-            drawLine(color, Offset(at500, top - (if (thousand) 10.dp else 6.dp).toPx()), Offset(at500, top), strokeWidth = 2.dp.toPx())
+            drawLine(color, Offset(tick, top - (if (thousand) 10.dp else 6.dp).toPx()), Offset(tick, top), strokeWidth = 2.dp.toPx())
             if (thousand) {
                 val n = texts.measure("${revs / 1_000}", numeral)
-                drawText(n, color, Offset(at500 - n.size.width / 2f, 25.dp.toPx() - n.firstBaseline))
+                drawText(n, color, Offset(tick - n.size.width / 2f, 25.dp.toPx() - n.firstBaseline))
             }
         }
         val u = texts.measure(unit, small)
-        drawText(u, YezdiColors.Muted, Offset(MARGIN.toPx(), size.height - u.lastBaseline))
+        drawText(u, YezdiColors.Muted, Offset(left.toPx(), size.height - u.lastBaseline))
 
         // The dark edge keeps the needle visible in front of the red fill.
         for ((color, w) in listOf(YezdiColors.Background to 9.dp.toPx(), YezdiColors.Accent to 5.dp.toPx())) {
@@ -161,19 +171,19 @@ private fun RevStrip(rpm: Double) {
 }
 
 @Composable
-private fun Speed(kmh: Double?, fromGps: Boolean, digits: Dp) {
-    val number = kmh?.let { String.format(Locale.ROOT, "%.0f", it) }
-    val spoken = number?.let { stringResource(R.string.speed_spoken, it) }
-    Row(Modifier.fillMaxWidth().padding(horizontal = MARGIN), Arrangement.End) {
+private fun Speed(kmh: Double?, fromGps: Boolean, digits: Dp, modifier: Modifier) {
+    val shown = kmh?.let { number(it) }
+    val spoken = shown?.let { stringResource(R.string.speed_spoken, it) }
+    Row(modifier.fillMaxWidth(), Arrangement.End) {
         Text(
-            number ?: "–",
+            shown ?: "–",
             Modifier
                 .width(digits * SPEED_WIDTH)
                 .requiredWidth(digits * (3 * DIGIT_WIDTH))
                 .alignByBaseline()
                 .semantics { if (spoken != null) contentDescription = spoken },
-            color = if (number == null) YezdiColors.Muted else Color.White,
-            textAlign = TextAlign.End,
+            color = if (shown == null) YezdiColors.Muted else Color.White,
+            textAlign = TextAlign.Right,
             softWrap = false,
             maxLines = 1,
             // A hair smaller than the field, so rounding can't push a digit over its edge.
@@ -185,24 +195,19 @@ private fun Speed(kmh: Double?, fromGps: Boolean, digits: Dp) {
         )
         Column(Modifier.width(UNIT_WIDTH).padding(start = UNIT_GAP).alignByBaseline()) {
             Text(stringResource(R.string.unit_kmh), softWrap = false, fontWeight = FontWeight.SemiBold, style = fixedStyle(22.dp))
-            if (fromGps) {
-                Text(
-                    stringResource(if (kmh == null) R.string.speed_waiting_gps else R.string.speed_from_gps),
-                    color = if (kmh == null) YezdiColors.Text else YezdiColors.Muted, style = fixedStyle(14.dp),
-                )
-            }
+            if (fromGps) Text(stringResource(if (kmh == null) R.string.speed_waiting_gps else R.string.speed_from_gps), style = fixedStyle(14.dp))
         }
     }
 }
 
 @Composable
-private fun Warning(warning: RidingWarning, size: Dp, modifier: Modifier = Modifier) {
+private fun Warning(warning: RidingWarning, size: Dp, left: Dp, modifier: Modifier = Modifier) {
     Text(
         warning.text,
         modifier
             .fillMaxWidth()
             .background(if (warning.stop) YezdiColors.Stop else YezdiColors.Warn)
-            .padding(horizontal = MARGIN, vertical = 10.dp),
+            .padding(start = left, end = MARGIN, top = 10.dp, bottom = 10.dp),
         color = if (warning.stop) Color.White else YezdiColors.Background,
         fontWeight = FontWeight.Bold,
         style = fixedStyle(size).copy(lineBreak = LineBreak.Heading),
@@ -210,19 +215,25 @@ private fun Warning(warning: RidingWarning, size: Dp, modifier: Modifier = Modif
 }
 
 @Composable
-private fun Readings(readings: List<Reading>, size: TextUnit, modifier: Modifier = Modifier) {
-    Column(modifier.padding(horizontal = MARGIN)) {
-        readings.forEachIndexed { i, r ->
-            if (i > 0) HorizontalDivider(color = YezdiColors.Outline)
-            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).semantics(mergeDescendants = true) {}) {
-                Text(r.label, Modifier.weight(1f).alignByBaseline(), fontSize = size * 0.65f, lineHeight = 1.2.em)
-                Text(r.value, Modifier.alignByBaseline(), fontFamily = InstrumentFont, fontSize = size, lineHeight = 1.2.em)
-                Text(
-                    r.unit, Modifier.widthIn(min = UNIT_WIDTH).padding(start = UNIT_GAP).alignByBaseline(),
-                    color = YezdiColors.Muted, fontSize = size * 0.6f, lineHeight = 1.2.em,
-                )
-            }
+private fun Readings(readings: List<Reading>, size: TextUnit, modifier: Modifier) {
+    Column(modifier) {
+        for (r in readings) {
+            HorizontalDivider(color = YezdiColors.Outline)
+            ReadingRow(r, Modifier.padding(vertical = 8.dp), size, labelSize = size * 0.65f)
         }
+    }
+}
+
+/** Label on the left, number and unit on the right, all in the light text colour: grey disappears in the sun. */
+@Composable
+fun ReadingRow(r: Reading, modifier: Modifier = Modifier, size: TextUnit = 28.sp, labelSize: TextUnit = 18.sp) {
+    Row(modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+        Text(r.label, Modifier.weight(1f).alignByBaseline(), fontSize = labelSize, fontWeight = FontWeight.Medium, lineHeight = 1.2.em)
+        Text(r.value, Modifier.alignByBaseline(), fontFamily = InstrumentFont, fontSize = size, lineHeight = 1.2.em)
+        Text(
+            r.unit, Modifier.widthIn(min = UNIT_WIDTH).padding(start = UNIT_GAP).alignByBaseline(),
+            fontSize = labelSize * 0.92f, lineHeight = 1.2.em,
+        )
     }
 }
 

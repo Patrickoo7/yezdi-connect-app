@@ -2,11 +2,13 @@ package com.yezdiconnect.app.ui
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -50,7 +52,8 @@ fun YezdiAppUi(app: YezdiApp) {
         val nav = rememberNavController()
         val backStack by nav.currentBackStackEntryAsState()
         // Inner screens are not nested under their tab's route, so name their tab here.
-        val currentTab = when (val route = backStack?.destination?.route) {
+        val route = backStack?.destination?.route
+        val currentTab = when (route) {
             "ride/{id}" -> Tab.Rides
             RECORDER_ROUTE -> Tab.Bike
             else -> Tab.entries.find { it.route == route }
@@ -60,22 +63,10 @@ fun YezdiAppUi(app: YezdiApp) {
             contentWindowInsets = WindowInsets(0.dp),
             topBar = {
                 Column(Modifier.fillMaxWidth().statusBarsPadding()) {
-                    Wordmark(Modifier.padding(horizontal = 16.dp, vertical = 14.dp))
-                    // The bike's own Bluetooth link isn't built yet; the OBD adapter is the only live link so far.
-                    val obd by app.obd.state.collectAsStateWithLifecycle()
-                    val recorder by app.bikeRecorder.state.collectAsStateWithLifecycle()
-                    val rec = recorder
-                    val o = obd
-                    when {
-                        rec is RecorderState.Recording ->
-                            StatusBanner(stringResource(R.string.banner_recording, rec.bikeName), BannerKind.Ok)
-                        rec is RecorderState.Connecting ->
-                            StatusBanner(stringResource(R.string.banner_recorder_connecting), BannerKind.Warn)
-                        o is ObdState.Connected ->
-                            StatusBanner(stringResource(R.string.banner_obd_connected, o.adapterName), BannerKind.Ok)
-                        o is ObdState.Connecting ->
-                            StatusBanner(stringResource(R.string.banner_obd_connecting), BannerKind.Warn)
-                        else -> StatusBanner(stringResource(R.string.banner_bike_not_connected), BannerKind.Warn)
+                    // Sideways, the content needs all of the height.
+                    if (!isSideways()) {
+                        Wordmark(Modifier.padding(horizontal = 16.dp, vertical = 14.dp))
+                        StatusStrip(app, onBikeScreen = route == Tab.Bike.route)
                     }
                 }
             },
@@ -112,16 +103,38 @@ fun YezdiAppUi(app: YezdiApp) {
             },
         ) { padding ->
             NavHost(nav, startDestination = Tab.Map.route, modifier = Modifier.padding(padding)) {
-                composable(Tab.Map.route) { MapScreen(app) }
-                composable(Tab.Rides.route) { RidesScreen(app, onOpen = { id -> nav.navigate("ride/$id") }) }
+                composable(Tab.Map.route) { ClearOfSides { MapScreen(app) } }
+                composable(Tab.Rides.route) { ClearOfSides { RidesScreen(app, onOpen = { id -> nav.navigate("ride/$id") }) } }
                 composable(
                     "ride/{id}",
                     arguments = listOf(navArgument("id") { type = NavType.LongType }),
-                ) { entry -> RideDetailScreen(app, entry.arguments!!.getLong("id"), onDeleted = { nav.popBackStack() }) }
+                ) { entry -> ClearOfSides { RideDetailScreen(app, entry.arguments!!.getLong("id"), onDeleted = { nav.popBackStack() }) } }
+                // Keeps itself clear of the sides, because its rev strip runs to the edges of the screen.
                 composable(Tab.Bike.route) { BikeScreen(app, onOpenRecorder = { nav.navigate(RECORDER_ROUTE) }) }
-                composable(RECORDER_ROUTE) { RecorderScreen(app) }
-                composable(Tab.Setup.route) { SetupScreen(app) }
+                composable(RECORDER_ROUTE) { ClearOfSides { RecorderScreen(app) } }
+                composable(Tab.Setup.route) { ClearOfSides { SetupScreen(app) } }
             }
         }
+    }
+}
+
+@Composable
+private fun ClearOfSides(content: @Composable () -> Unit) = Box(Modifier.windowInsetsPadding(sideInsets())) { content() }
+
+/** What the app is connected to right now. Shows nothing when there is nothing to say. */
+@Composable
+private fun StatusStrip(app: YezdiApp, onBikeScreen: Boolean) {
+    // The bike's own Bluetooth link isn't built yet; the OBD adapter is the only live link so far.
+    val obd by app.obd.state.collectAsStateWithLifecycle()
+    val recorder by app.bikeRecorder.state.collectAsStateWithLifecycle()
+    val rec = recorder
+    val o = obd
+    when {
+        rec is RecorderState.Recording -> StatusBanner(stringResource(R.string.banner_recording, rec.bikeName), BannerKind.Ok)
+        rec is RecorderState.Connecting -> StatusBanner(stringResource(R.string.banner_recorder_connecting), BannerKind.Warn)
+        o is ObdState.Connected -> StatusBanner(stringResource(R.string.banner_obd_connected, o.adapterName), BannerKind.Ok)
+        o is ObdState.Connecting -> StatusBanner(stringResource(R.string.banner_obd_connecting), BannerKind.Warn)
+        // The Bike screen says so itself, in larger words.
+        o is ObdState.Failed && !onBikeScreen -> StatusBanner(stringResource(R.string.banner_obd_failed), BannerKind.Warn)
     }
 }

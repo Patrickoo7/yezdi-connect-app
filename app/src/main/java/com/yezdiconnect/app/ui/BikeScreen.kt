@@ -2,96 +2,111 @@ package com.yezdiconnect.app.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yezdiconnect.app.R
 import com.yezdiconnect.app.YezdiApp
-import com.yezdiconnect.app.bike.RecorderState
-import com.yezdiconnect.app.diag.DiagReport
 import com.yezdiconnect.app.ble.DeviceScanner
-import com.yezdiconnect.app.obd.ObdAdapters
+import com.yezdiconnect.app.diag.DiagReport
+import com.yezdiconnect.app.obd.BikeCheck
 import com.yezdiconnect.app.obd.FaultCodes
 import com.yezdiconnect.app.obd.FillUpEntry
 import com.yezdiconnect.app.obd.FuelEconomy
+import com.yezdiconnect.app.obd.ObdAdapters
 import com.yezdiconnect.app.obd.ObdLive
 import com.yezdiconnect.app.obd.ObdPid
 import com.yezdiconnect.app.obd.ObdState
+import com.yezdiconnect.app.obd.Verdict
 import com.yezdiconnect.app.rides.FillUp
+import com.yezdiconnect.app.rides.LiveRide
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.util.Locale
 
+/** While riding, the riding panel fills the screen and the check-up is below it. Otherwise the check-up comes first. */
 @Composable
 fun BikeScreen(app: YezdiApp, onOpenRecorder: () -> Unit = {}) {
-    val obdState by app.obd.state.collectAsStateWithLifecycle()
+    val state by app.obd.state.collectAsStateWithLifecycle()
     val live by app.obd.live.collectAsStateWithLifecycle()
     val codes by app.obd.faultCodes.collectAsStateWithLifecycle()
+    val ride by app.rideRecorder.live.collectAsStateWithLifecycle()
     var showPicker by remember { mutableStateOf(false) }
     var showGuide by remember { mutableStateOf(false) }
+    val riding = BikeCheck.isRiding(live, recording = ride != null)
 
-    // A phone mounted on the handlebar shouldn't go dark while it shows live engine data.
-    KeepScreenOn(obdState is ObdState.Connected)
+    // A phone mounted on the handlebar shouldn't go dark.
+    KeepScreenOn(riding || state is ObdState.Connected)
 
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        ScreenHeader(stringResource(R.string.tab_bike), stringResource(R.string.bike_subtitle))
-
-        SectionLabel(stringResource(R.string.section_obd))
-        ObdAdapterCard(app, obdState, onFind = { showPicker = true }, onHelp = { showGuide = true })
-
-        live?.let { LiveEngine(it) }
-
-        SectionLabel(stringResource(R.string.section_health))
-        HealthCard(codes, connected = obdState is ObdState.Connected, onRead = app.obd::readFaultCodes, onHelp = { showGuide = true })
-
-        SectionLabel(stringResource(R.string.section_fuel))
-        FuelSection(app)
-
-        SectionLabel(stringResource(R.string.section_bike_bluetooth))
-        RecorderCard(app, onOpenRecorder)
-        NoticeBox(stringResource(R.string.bike_waiting_protocol))
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val visible = maxHeight
+        // Back at the top whenever the view switches, so the riding view is there without a tap.
+        val scroll = rememberSaveable(riding, saver = ScrollState.Saver) { ScrollState(0) }
+        Column(Modifier.fillMaxSize().verticalScroll(scroll), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (riding) RidingView(state, live, ride, Modifier.fillMaxWidth().heightIn(min = visible))
+            Column(Modifier.windowInsetsPadding(sideInsets()).widthIn(max = 600.dp).padding(horizontal = 16.dp, vertical = 24.dp)) {
+                when (val s = state) {
+                    ObdState.Idle -> NotConnected(app, codes, riding, onFind = { showPicker = true }, onHelp = { showGuide = true })
+                    is ObdState.Connecting -> Connecting(s, onCancel = app.obd::disconnect)
+                    is ObdState.Connected -> CheckUp(live, codes, showRanges = !riding, onRead = app.obd::readFaultCodes)
+                    is ObdState.Failed -> AdapterFailed(app, s, riding, onFind = { showPicker = true }, onHelp = { showGuide = true })
+                }
+                Fuel(app)
+                LastRide(app)
+                (state as? ObdState.Connected)?.let { Adapter(it, live, onDisconnect = app.obd::disconnect) }
+                Section(stringResource(R.string.section_bike_bluetooth)) {
+                    Text(stringResource(R.string.bike_waiting_protocol), style = MaterialTheme.typography.bodyMedium, color = YezdiColors.Muted)
+                    SecondaryButton(stringResource(R.string.rec_open), onOpenRecorder, Modifier.padding(top = 16.dp))
+                }
+            }
+        }
     }
 
     if (showPicker) AdapterPicker(app, onDismiss = { showPicker = false })
@@ -99,237 +114,98 @@ fun BikeScreen(app: YezdiApp, onOpenRecorder: () -> Unit = {}) {
 }
 
 @Composable
-private fun ObdAdapterCard(app: YezdiApp, state: ObdState, onFind: () -> Unit, onHelp: () -> Unit) {
-    val context = LocalContext.current
-    val saved = app.obd.savedAdapter
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        if (Permissions.hasBluetooth(context)) app.obd.reconnect()
+private fun RidingView(state: ObdState, live: ObdLive?, ride: LiveRide?, modifier: Modifier) {
+    // The clock goes on while GPS is silent.
+    val now by produceState(System.currentTimeMillis()) {
+        while (true) {
+            value = System.currentTimeMillis()
+            delay(1_000)
+        }
     }
-    SurfaceCard {
-        when (state) {
-            ObdState.Idle -> {
-                Text(stringResource(R.string.obd_intro), style = MaterialTheme.typography.bodyMedium, color = YezdiColors.Muted)
-                Spacer(Modifier.height(14.dp))
-                PrimaryButton(stringResource(R.string.obd_find_adapter), onFind)
-                if (saved != null) {
-                    SecondaryButton(stringResource(R.string.obd_reconnect, saved.name), Modifier.padding(top = 8.dp)) {
-                        if (Permissions.hasBluetooth(context)) app.obd.reconnect() else permission.launch(Permissions.bluetooth)
-                    }
-                }
-                HowItWorksLink(onHelp, Modifier.padding(top = 4.dp))
-            }
-            is ObdState.Connecting -> Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(22.dp), color = YezdiColors.Accent, strokeWidth = 2.dp)
-                Spacer(Modifier.size(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(state.adapterName, style = MaterialTheme.typography.titleMedium)
-                    Text(state.step, style = MaterialTheme.typography.bodySmall, color = YezdiColors.Muted)
-                }
-                TextButton(onClick = app.obd::disconnect) { Text(stringResource(R.string.cancel), color = YezdiColors.Muted) }
-            }
-            is ObdState.Connected -> {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.obd_connected), style = MaterialTheme.typography.titleMedium, color = YezdiColors.Ok)
-                        Text(state.adapterName, style = MaterialTheme.typography.bodySmall, color = YezdiColors.Muted)
-                    }
-                    SecondaryButton(stringResource(R.string.obd_disconnect), onClick = app.obd::disconnect)
-                }
-                Spacer(Modifier.height(10.dp))
-                InfoLine(stringResource(R.string.obd_protocol), state.info.protocol)
-                state.vin?.let { InfoLine(stringResource(R.string.obd_vin), it) }
-                InfoLine(stringResource(R.string.obd_values), state.info.supportedPids.size.toString())
-            }
-            is ObdState.Failed -> {
-                Text(state.adapterName, style = MaterialTheme.typography.titleMedium)
-                Text(state.message, style = MaterialTheme.typography.bodyMedium, color = YezdiColors.Error, modifier = Modifier.padding(top = 4.dp))
-                Spacer(Modifier.height(14.dp))
-                PrimaryButton(stringResource(R.string.obd_try_again), onClick = {
-                    if (Permissions.hasBluetooth(context)) app.obd.retry() else permission.launch(Permissions.bluetooth)
-                })
-                SecondaryButton(stringResource(R.string.obd_find_adapter), Modifier.padding(top = 8.dp), onFind)
-                SecondaryButton(stringResource(R.string.obd_send_details), Modifier.padding(top = 8.dp)) {
-                    DiagReport.share(context, app)
-                }
-                HowItWorksLink(onHelp, Modifier.padding(top = 4.dp))
+    val verdict = BikeCheck.ridingWarning(live)
+    val warning = when {
+        verdict == Verdict.EngineTooHot -> RidingWarning(stringResource(R.string.health_too_hot_riding), stop = true)
+        verdict != null -> RidingWarning(headlineFor(verdict), stop = false)
+        ride != null && state is ObdState.Failed -> RidingWarning(stringResource(R.string.banner_obd_failed), stop = false)
+        else -> null
+    }
+    val readings = buildList {
+        BikeCheck.fresh(live, ObdPid.COOLANT_TEMP)?.let { add(Reading(stringResource(R.string.stat_engine), number(it), "°C")) }
+        live?.volts?.let { add(Reading(stringResource(R.string.stat_battery), number(it, 1), "V")) }
+        live?.tripKmPerLitre?.let { add(Reading(stringResource(R.string.stat_trip_economy), number(it), "km/l")) }
+        ride?.let {
+            add(distance(it.distanceMeters))
+            if (live == null) {
+                add(duration(now - it.startedAt))
+                add(Reading(stringResource(R.string.stat_max_speed), number(it.maxSpeedKmh), "km/h"))
             }
         }
     }
-}
-
-@Composable
-private fun InfoLine(label: String, value: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = YezdiColors.Muted, modifier = Modifier.weight(1f))
-        Text(value, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
-    }
-}
-
-@Composable
-private fun SecondaryButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    OutlinedButton(
-        onClick = onClick,
+    RidingPanel(
+        speedKmh = BikeCheck.speed(live, ride?.speedKmh),
+        rpm = BikeCheck.fresh(live, ObdPid.RPM),
+        fromGps = ride != null && BikeCheck.fresh(live, ObdPid.SPEED) == null,
+        warning = warning,
+        readings = readings,
+        sideways = isSideways(),
         modifier = modifier,
-        shape = MaterialTheme.shapes.small,
-        border = BorderStroke(1.dp, YezdiColors.Outline),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = YezdiColors.Text),
-    ) { Text(text, style = MaterialTheme.typography.labelLarge) }
-}
-
-private fun fmt(v: Double, decimals: Int = 0) = String.format(Locale.getDefault(), "%.${decimals}f", v)
-
-/** Live tiles for whatever the bike's engine computer supports. */
-@Composable
-private fun LiveEngine(live: ObdLive) {
-    if (live.stale) NoticeBox(stringResource(R.string.obd_stale))
-    val v = live.values
-    val tiles = buildList {
-        v[ObdPid.SPEED]?.let { add(fmt(it) + " km/h" to R.string.stat_speed) }
-        v[ObdPid.RPM]?.let { add(fmt(it) to R.string.stat_rpm) }
-        v[ObdPid.COOLANT_TEMP]?.let { add(fmt(it) + " °C" to R.string.stat_engine_temp) }
-        v[ObdPid.OIL_TEMP]?.let { add(fmt(it) + " °C" to R.string.stat_oil_temp) }
-        v[ObdPid.THROTTLE]?.let { add(fmt(it) + " %" to R.string.stat_throttle) }
-        v[ObdPid.ENGINE_LOAD]?.let { add(fmt(it) + " %" to R.string.stat_engine_load) }
-        (live.batteryVolts ?: v[ObdPid.MODULE_VOLTAGE])?.let { add(fmt(it, 1) + " V" to R.string.stat_battery) }
-        v[ObdPid.INTAKE_AIR_TEMP]?.let { add(fmt(it) + " °C" to R.string.stat_intake_temp) }
-        v[ObdPid.FUEL_LEVEL]?.let { add(fmt(it) + " %" to R.string.stat_fuel_level) }
-    }
-    SectionLabel(stringResource(R.string.section_live))
-    tiles.chunked(2).forEach { row ->
-        TileRow {
-            row.forEach { (value, label) -> StatTile(value, stringResource(label), Modifier.weight(1f)) }
-            if (row.size == 1) Spacer(Modifier.weight(1f))
-        }
-    }
-    TileRow {
-        StatTile(
-            live.tripKmPerLitre?.let { fmt(it, 1) + " km/l" } ?: "–",
-            stringResource(R.string.stat_trip_economy_est),
-            Modifier.weight(1f),
-            valueColor = YezdiColors.Accent,
-        )
-        StatTile(
-            live.fuelRate?.let { r -> r.kmPerLitre?.let { fmt(it, 0) + " km/l" } ?: (fmt(r.litresPerHour, 2) + " L/h") } ?: "–",
-            stringResource(R.string.stat_now_economy_est),
-            Modifier.weight(1f),
-        )
-    }
-}
-
-@Composable
-private fun HealthCard(codes: FaultCodes, connected: Boolean, onRead: () -> Unit, onHelp: () -> Unit) {
-    SurfaceCard {
-        when (codes) {
-            FaultCodes.NotRead -> Text(
-                stringResource(if (connected) R.string.health_not_read else R.string.health_connect_first),
-                style = MaterialTheme.typography.bodyMedium, color = YezdiColors.Muted,
-            )
-            FaultCodes.Reading -> Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(20.dp), color = YezdiColors.Accent, strokeWidth = 2.dp)
-                Text(stringResource(R.string.health_reading), modifier = Modifier.padding(start = 12.dp))
-            }
-            is FaultCodes.Failed -> Text(codes.message, color = YezdiColors.Error, style = MaterialTheme.typography.bodyMedium)
-            is FaultCodes.Read -> if (codes.codes.isEmpty()) {
-                Text(stringResource(R.string.health_ok), style = MaterialTheme.typography.titleMedium, color = YezdiColors.Ok)
-                Text(formatDateTime(codes.at), style = MaterialTheme.typography.bodySmall, color = YezdiColors.Muted)
-            } else {
-                codes.codes.forEachIndexed { i, dtc ->
-                    if (i > 0) Spacer(Modifier.height(10.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(dtc.code, style = MaterialTheme.typography.titleMedium, color = YezdiColors.Error, fontFamily = FontFamily.Monospace)
-                        if (dtc.pending) {
-                            Text(stringResource(R.string.health_pending), style = MaterialTheme.typography.bodySmall, color = YezdiColors.Warn, modifier = Modifier.padding(start = 8.dp))
-                        }
-                    }
-                    Text(dtc.description, style = MaterialTheme.typography.bodySmall, color = YezdiColors.Muted)
-                }
-                Text(stringResource(R.string.health_note), style = MaterialTheme.typography.bodySmall, color = YezdiColors.Muted, modifier = Modifier.padding(top = 12.dp))
-            }
-        }
-        if (connected && codes !is FaultCodes.Reading) {
-            PrimaryButton(stringResource(R.string.health_read), onRead, Modifier.padding(top = 14.dp))
-        }
-        if (!connected) HowItWorksLink(onHelp, Modifier.padding(top = 4.dp))
-    }
-}
-
-@Composable
-private fun FuelSection(app: YezdiApp) {
-    val dao = app.database.rides()
-    val fills by remember { dao.fillUps() }.collectAsStateWithLifecycle(initialValue = emptyList())
-    var adding by remember { mutableStateOf(false) }
-    val economy = remember(fills) { FuelEconomy.fromFillUps(fills.map { FillUpEntry(it.odometerKm, it.litres, it.fullTank) }) }
-
-    TileRow {
-        StatTile(economy?.let { fmt(it.average, 1) + " km/l" } ?: "–", stringResource(R.string.fuel_average), Modifier.weight(1f), valueColor = YezdiColors.Accent)
-        StatTile(economy?.let { fmt(it.last, 1) + " km/l" } ?: "–", stringResource(R.string.fuel_last_tank), Modifier.weight(1f))
-    }
-    SurfaceCard {
-        if (economy == null) {
-            Text(stringResource(R.string.fuel_how), style = MaterialTheme.typography.bodySmall, color = YezdiColors.Muted)
-            Spacer(Modifier.height(12.dp))
-        }
-        fills.take(5).forEach { f ->
-            Text(
-                "${formatDateTime(f.time)} · ${fmt(f.odometerKm)} km · ${fmt(f.litres, 2)} L" +
-                    if (f.fullTank) "" else " · " + stringResource(R.string.fuel_partial),
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(bottom = 6.dp),
-            )
-        }
-        PrimaryButton(stringResource(R.string.fuel_add), onClick = { adding = true })
-    }
-    if (adding) FillUpDialog(lastOdometer = fills.firstOrNull()?.odometerKm, onDismiss = { adding = false }) { fill ->
-        adding = false
-        app.appScope.launch { dao.insertFillUp(fill) }
-    }
-}
-
-@Composable
-private fun FillUpDialog(lastOdometer: Double?, onDismiss: () -> Unit, onSave: (FillUp) -> Unit) {
-    var odometer by remember { mutableStateOf("") }
-    var litres by remember { mutableStateOf("") }
-    var full by remember { mutableStateOf(true) }
-    val odo = odometer.replace(',', '.').toDoubleOrNull()
-    val lit = litres.replace(',', '.').toDoubleOrNull()
-    val valid = odo != null && lit != null && lit > 0 && lit < 50 && (lastOdometer == null || odo > lastOdometer)
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = YezdiColors.Accent, unfocusedBorderColor = YezdiColors.Outline, cursorColor = YezdiColors.Accent,
-        focusedLabelColor = YezdiColors.Accent,
     )
+}
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = YezdiColors.Surface,
-        title = { Text(stringResource(R.string.fuel_add)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    odometer, { odometer = it },
-                    label = { Text(stringResource(R.string.fuel_odometer)) },
-                    singleLine = true, colors = fieldColors,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    supportingText = lastOdometer?.let { { Text(stringResource(R.string.fuel_odometer_last, fmt(it))) } },
-                )
-                OutlinedTextField(
-                    litres, { litres = it },
-                    label = { Text(stringResource(R.string.fuel_litres)) },
-                    singleLine = true, colors = fieldColors,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                )
-                Row(Modifier.clickable { full = !full }, verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(full, { full = it }, colors = CheckboxDefaults.colors(checkedColor = YezdiColors.Accent))
-                    Text(stringResource(R.string.fuel_full_tank))
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(enabled = valid, onClick = {
-                onSave(FillUp(time = System.currentTimeMillis(), odometerKm = odo!!, litres = lit!!, fullTank = full))
-            }) { Text(stringResource(R.string.save), color = if (valid) YezdiColors.Accent else YezdiColors.Muted) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel), color = YezdiColors.Muted) } },
-    )
+@Composable
+private fun distance(meters: Double) = Reading(stringResource(R.string.stat_distance), number(meters / 1000, 1), "km")
+
+@Composable
+private fun duration(millis: Long): Reading {
+    val minutes = millis / 60_000
+    val label = stringResource(R.string.stat_time)
+    return if (minutes < 60) Reading(label, "$minutes", "min") else Reading(label, "${minutes / 60}:${"${minutes % 60}".padStart(2, '0')}", "h")
+}
+
+// --- the adapter, when there is nothing to check yet ---
+
+@Composable
+private fun NotConnected(app: YezdiApp, codes: FaultCodes, riding: Boolean, onFind: () -> Unit, onHelp: () -> Unit) {
+    val saved = app.obd.savedAdapter
+    val reconnect = withBluetooth(app.obd::reconnect)
+    Headline(stringResource(R.string.obd_not_connected), lamp = null, stringResource(R.string.obd_not_connected_body))
+    val find = stringResource(R.string.obd_find_adapter)
+    val first = Modifier.padding(top = 20.dp)
+    if (saved == null) PrimaryButton(find, onFind, first) else PrimaryButton(stringResource(R.string.obd_reconnect, saved.name), reconnect, first)
+    if (saved != null) QuietButton(find, onFind)
+    QuietButton(stringResource(R.string.guide_link), onHelp)
+    if (saved == null && !riding) {
+        Text(stringResource(R.string.obd_gps_hint), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyLarge, color = YezdiColors.Muted)
+    }
+    LastCheck(codes)
+}
+
+@Composable
+private fun Connecting(state: ObdState.Connecting, onCancel: () -> Unit) {
+    Headline(state.adapterName, lamp = null, state.step, busy = true)
+    SecondaryButton(stringResource(R.string.cancel), onCancel, Modifier.padding(top = 20.dp))
+}
+
+@Composable
+private fun AdapterFailed(app: YezdiApp, state: ObdState.Failed, riding: Boolean, onFind: () -> Unit, onHelp: () -> Unit) {
+    val context = LocalContext.current
+    val retry = withBluetooth(app.obd::retry)
+    // While riding, the warning above already says that it isn't connected.
+    Headline(if (riding) state.adapterName else stringResource(R.string.banner_obd_failed), YezdiColors.Warn, state.message)
+    PrimaryButton(stringResource(R.string.obd_try_again), retry, Modifier.padding(top = 20.dp))
+    QuietButton(stringResource(R.string.obd_find_adapter), onFind)
+    QuietButton(stringResource(R.string.obd_send_details), onClick = { DiagReport.share(context, app) })
+    QuietButton(stringResource(R.string.guide_link), onHelp)
+}
+
+/** Runs [action], after asking for the Bluetooth permission when it is missing. */
+@Composable
+private fun withBluetooth(action: () -> Unit): () -> Unit {
+    val context = LocalContext.current
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (Permissions.hasBluetooth(context)) action()
+    }
+    return { if (Permissions.hasBluetooth(context)) action() else permission.launch(Permissions.bluetooth) }
 }
 
 /** Lists nearby/paired Bluetooth devices; tapping one connects to it as an OBD adapter. */
@@ -347,18 +223,175 @@ private fun AdapterPicker(app: YezdiApp, onDismiss: () -> Unit) {
     )
 }
 
-/** Entry point to the bike recorder (task 1). */
+// --- below the check-up ---
+
 @Composable
-private fun RecorderCard(app: YezdiApp, onOpen: () -> Unit) {
-    val state by app.bikeRecorder.state.collectAsStateWithLifecycle()
-    val recording = state is RecorderState.Recording
-    SurfaceCard {
-        Text(stringResource(R.string.rec_card_title), style = MaterialTheme.typography.titleMedium)
-        Text(
-            stringResource(if (recording) R.string.rec_card_recording else R.string.rec_card_body),
-            style = MaterialTheme.typography.bodySmall,
-            color = if (recording) YezdiColors.Accent else YezdiColors.Muted,
+private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.padding(top = 40.dp)) {
+        Text(title, Modifier.padding(bottom = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+        content()
+    }
+}
+
+@Composable
+private fun Fuel(app: YezdiApp) {
+    val dao = app.database.rides()
+    val loaded by remember { dao.fillUps() }.collectAsStateWithLifecycle(initialValue = null)
+    val fills = loaded.orEmpty()
+    val economy = remember(fills) { FuelEconomy.fromFillUps(fills.map { FillUpEntry(it.odometerKm, it.litres, it.fullTank) }) }
+    var adding by rememberSaveable { mutableStateOf(false) }
+    var showAll by rememberSaveable { mutableStateOf(false) }
+    var deleting by rememberSaveable { mutableStateOf<Long?>(null) }
+
+    Section(stringResource(R.string.section_fuel)) {
+        if (economy != null) {
+            ReadingRow(Reading(stringResource(R.string.fuel_average), number(economy.average, 1), "km/l"), size = 44.sp)
+            ReadingRow(Reading(stringResource(R.string.fuel_last_tank), number(economy.last, 1), "km/l"), Modifier.padding(top = 4.dp))
+        } else {
+            // Until the fill-ups are loaded, only its space is there: the page mustn't jump, or advise someone who has entries.
+            val hidden = if (loaded == null) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier
+            Text(stringResource(R.string.fuel_how), hidden, style = MaterialTheme.typography.bodyMedium, color = YezdiColors.Muted)
+        }
+        SecondaryButton(stringResource(R.string.fuel_add), onClick = { adding = true }, Modifier.padding(top = 16.dp, bottom = if (fills.isEmpty()) 0.dp else 12.dp))
+        val shown = if (showAll) fills else fills.take(3)
+        shown.forEachIndexed { i, fill ->
+            if (i > 0) HorizontalDivider(color = YezdiColors.Outline)
+            FillUpRow(fill, onDelete = { deleting = fill.id })
+        }
+        if (shown.size < fills.size) QuietButton(stringResource(R.string.fuel_show_all), onClick = { showAll = true })
+    }
+
+    if (adding) {
+        FillUpDialog(lastOdometer = fills.firstOrNull()?.odometerKm, onDismiss = { adding = false }) { fill ->
+            adding = false
+            app.appScope.launch { dao.insertFillUp(fill) }
+        }
+    }
+    fills.find { it.id == deleting }?.let { fill ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            containerColor = YezdiColors.Surface,
+            title = { Text(stringResource(R.string.fuel_delete_title)) },
+            text = { Text(stringResource(R.string.fuel_delete_body, number(fill.litres, 2), number(fill.odometerKm), formatDateTime(fill.time))) },
+            confirmButton = {
+                TextButton(onClick = {
+                    deleting = null
+                    app.appScope.launch { dao.deleteFillUp(fill.id) }
+                }) { Text(stringResource(R.string.delete), color = YezdiColors.Error) }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel), color = YezdiColors.Muted) } },
         )
-        PrimaryButton(stringResource(R.string.rec_open), onClick = onOpen, modifier = Modifier.padding(top = 14.dp))
+    }
+}
+
+/** One fuel stop. Its litres end on the same line as the readings above, with the bin at the right edge. */
+@Composable
+private fun FillUpRow(fill: FillUp, onDelete: () -> Unit) {
+    Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("${number(fill.odometerKm)} km", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                formatDateTime(fill.time) + if (fill.fullTank) "" else ", " + stringResource(R.string.fuel_partial),
+                style = MaterialTheme.typography.bodySmall, color = YezdiColors.Muted,
+            )
+        }
+        Text(number(fill.litres, 2), fontFamily = InstrumentFont, fontSize = 20.sp)
+        Text("L", Modifier.widthIn(min = 20.dp).padding(start = 8.dp), style = MaterialTheme.typography.bodyLarge)
+        IconButton(onDelete, Modifier.offset(x = 12.dp)) {
+            Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.fuel_delete), tint = YezdiColors.Muted)
+        }
+    }
+}
+
+@Composable
+private fun FillUpDialog(lastOdometer: Double?, onDismiss: () -> Unit, onSave: (FillUp) -> Unit) {
+    var odometer by rememberSaveable { mutableStateOf("") }
+    var litres by rememberSaveable { mutableStateOf("") }
+    var full by rememberSaveable { mutableStateOf(true) }
+    val odo = odometer.replace(',', '.').toDoubleOrNull()
+    val lit = litres.replace(',', '.').toDoubleOrNull()
+    val valid = odo != null && lit != null && lit > 0 && lit < 50 && (lastOdometer == null || odo > lastOdometer)
+    // No orange here either: on this tab it is only for the needle and the main button.
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = YezdiColors.Text, unfocusedBorderColor = YezdiColors.Muted, cursorColor = YezdiColors.Text,
+        focusedLabelColor = YezdiColors.Text,
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        // Its own width instead of the narrow default, so that the odometer hint has room.
+        modifier = Modifier.padding(horizontal = 24.dp),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        containerColor = YezdiColors.Surface,
+        title = { Text(stringResource(R.string.fuel_add)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    odometer, { odometer = it }, Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.fuel_odometer)) },
+                    singleLine = true, colors = fieldColors,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    supportingText = lastOdometer?.let { { Text(stringResource(R.string.fuel_odometer_last, number(it))) } },
+                )
+                OutlinedTextField(
+                    litres, { litres = it }, Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.fuel_litres)) },
+                    singleLine = true, colors = fieldColors,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                )
+                Row(Modifier.clickable { full = !full }, verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(full, { full = it }, colors = CheckboxDefaults.colors(checkedColor = YezdiColors.Text))
+                    Text(stringResource(R.string.fuel_full_tank))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = valid, onClick = {
+                onSave(FillUp(time = System.currentTimeMillis(), odometerKm = odo!!, litres = lit!!, fullTank = full))
+            }) { Text(stringResource(R.string.save), color = if (valid) YezdiColors.Accent else YezdiColors.Muted) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel), color = YezdiColors.Muted) } },
+    )
+}
+
+@Composable
+private fun LastRide(app: YezdiApp) {
+    val rides by remember { app.database.rides().finishedRides() }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val last = rides.firstOrNull() ?: return
+    Section(stringResource(R.string.ride_last)) {
+        Text(formatDateTime(last.startedAt), style = MaterialTheme.typography.bodyMedium, color = YezdiColors.Muted)
+        ReadingRow(distance(last.distanceMeters), Modifier.padding(top = 8.dp))
+        last.durationMillis?.let { ReadingRow(duration(it), Modifier.padding(top = 4.dp)) }
+    }
+}
+
+@Composable
+private fun Adapter(state: ObdState.Connected, live: ObdLive?, onDisconnect: () -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    Section(stringResource(R.string.section_obd)) {
+        Text(state.adapterName, style = MaterialTheme.typography.bodyLarge)
+        QuietButton(stringResource(if (open) R.string.all_readings_hide else R.string.all_readings), onClick = { open = !open })
+        if (open) {
+            val shown = listOf(
+                ObdPid.RPM to R.string.stat_rpm, ObdPid.THROTTLE to R.string.stat_throttle, ObdPid.ENGINE_LOAD to R.string.stat_engine_load,
+                ObdPid.INTAKE_AIR_TEMP to R.string.stat_intake_temp, ObdPid.OIL_TEMP to R.string.stat_oil_temp, ObdPid.FUEL_LEVEL to R.string.stat_fuel_level,
+            )
+            for ((pid, label) in shown) {
+                val value = live?.values?.get(pid) ?: continue
+                InfoLine(stringResource(label), if (pid == ObdPid.RPM) number(value) else "${number(value)} ${pid.unit}", InstrumentFont)
+            }
+            InfoLine(stringResource(R.string.obd_protocol), state.info.protocol)
+            state.vin?.let { InfoLine(stringResource(R.string.obd_vin), it) }
+            InfoLine(stringResource(R.string.obd_values), state.info.supportedPids.size.toString())
+        }
+        QuietButton(stringResource(R.string.obd_disconnect), onDisconnect)
+    }
+}
+
+@Composable
+private fun InfoLine(label: String, value: String, font: FontFamily? = null) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = YezdiColors.Muted)
+        Text(value, Modifier.weight(1f).padding(start = 16.dp), style = MaterialTheme.typography.bodyMedium, fontFamily = font, textAlign = TextAlign.End)
     }
 }

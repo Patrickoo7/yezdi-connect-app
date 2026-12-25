@@ -1,8 +1,14 @@
 package com.yezdiconnect.app.ui
 
+import android.bluetooth.BluetoothManager
 import android.graphics.Bitmap
+import android.view.View
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.arch.core.executor.ArchTaskExecutor
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -14,42 +20,78 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTouchHeightIsEqualTo
+import androidx.compose.ui.test.assertTouchWidthIsEqualTo
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.core.app.ActivityOptionsCompat
+import androidx.core.graphics.ColorUtils
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.github.takahirom.roborazzi.captureRoboImage
 import com.yezdiconnect.app.YezdiApp
+import com.yezdiconnect.app.obd.Dtc
+import com.yezdiconnect.app.obd.FaultCodes
+import com.yezdiconnect.app.obd.FuelRate
+import com.yezdiconnect.app.obd.ObdInfo
+import com.yezdiconnect.app.obd.ObdLive
+import com.yezdiconnect.app.obd.ObdPid
+import com.yezdiconnect.app.obd.ObdState
+import com.yezdiconnect.app.rides.FillUp
+import com.yezdiconnect.app.rides.Ride
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 private const val SIDEWAYS = "w891dp-h411dp-land-420dpi"
+
+/** Tall enough to show everything on the tab at once. */
+private const val WHOLE_PAGE = "w411dp-h2400dp-port-420dpi"
 
 /** The Bike tab at Galaxy M31 size: what it says, and pictures of every state with -Pscreenshots. */
 @RunWith(AndroidJUnit4::class)
@@ -198,22 +240,556 @@ class BikeScreenTest {
         assertTrue("$height is more than $visible", height <= visible + 1.dp)
     }
 
-    @Test fun `largest font can't break the speed upright`() = assertSpeedWhole(sideways = false)
+    // --- the whole Bike tab ---
+
+    private val adapter = ObdState.Connected(
+        "OBDLink CX", ObdInfo("ELM327 v1.4b", "CAN 11-bit 500 kbit/s", setOf(0x04, 0x05, 0x0B, 0x0C, 0x0D, 0x0F, 0x11)), "MD2ABCDEFG1234567",
+    )
+    private val checkedAt = 1_794_000_000_000L
+    private val noCodes = FaultCodes.Read(emptyList(), checkedAt)
+
+    private fun live(rpm: Double, speed: Double, celsius: Double, volts: Double, stale: Boolean = false) = ObdLive(
+        values = mapOf(
+            ObdPid.RPM to rpm, ObdPid.SPEED to speed, ObdPid.COOLANT_TEMP to celsius,
+            ObdPid.THROTTLE to 22.0, ObdPid.ENGINE_LOAD to 38.0, ObdPid.INTAKE_AIR_TEMP to 31.0,
+        ),
+        batteryVolts = volts, fuelRate = FuelRate(litresPerHour = 1.9, kmPerLitre = 32.6), tripKm = 18.4, tripLitres = 0.55, stale = stale,
+    )
+
+    private val cruising = live(rpm = 4_180.0, speed = 62.0, celsius = 86.0, volts = 13.8)
+    private val engineOff = live(rpm = 0.0, speed = 0.0, celsius = 72.0, volts = 12.6)
+
+    /** Records a real ride: 12.4 km in 42 minutes, 86 km/h at most, now at [kmh]. */
+    private fun recordRide(kmh: Double?) = runBlocking {
+        val start = System.currentTimeMillis() - 42 * 60_000L
+        app.rideRecorder.start(start)
+        app.rideRecorder.onLocation(start, 18.52, 73.85, 86.0, 5f)
+        app.rideRecorder.onLocation(start + 42 * 60_000L, 18.52 + 0.11152, 73.85, kmh, 5f)
+    }
+
+    private fun fillUps(vararg odometerKm: Double) = runBlocking {
+        odometerKm.forEachIndexed { i, km ->
+            app.database.rides().insertFillUp(FillUp(time = checkedAt + i * 500_000_000L, odometerKm = km, litres = 9.1 + i * 0.2, fullTank = true))
+        }
+    }
+
+    private fun tab(name: String) = compose.onNode(hasText(name) and isSelectable())
+
+    private fun openBike(fontScale: Float = 1f) {
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) { YezdiAppUi(app) }
+        }
+        tapBikeTab()
+    }
+
+    /** Also waits for the database: once the fuel section has its content, the page stands still. */
+    private fun tapBikeTab() {
+        tab("Bike").performClick()
+        compose.waitUntil(10_000) { isThere("Average") || isThere("For exact economy") }
+    }
+
+    private fun isThere(text: String) = compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+
+    private fun waitFor(text: String) = compose.waitUntil(10_000) { isThere(text) }
+
+    private fun shows(vararg texts: String) = texts.forEach { compose.onAllNodesWithText(it).onFirst().assertExists("\"$it\" is missing") }
+
+    private fun shot(name: String) = compose.onRoot().captureRoboImage("build/screenshots/$name.png")
+
+    @Test fun `riding upright`() {
+        recordRide(kmh = 61.0)
+        app.obd.showSample(adapter, cruising, noCodes)
+        openBike()
+        speed("62 kilometres per hour").assertIsDisplayed()
+        compose.onNodeWithContentDescription("4,200 rpm").assertIsDisplayed()
+        shows("Engine", "86", "Battery", "13.8", "This trip (est.)", "33")
+        compose.onNodeWithText("12.4").assertIsDisplayed()
+        compose.onNodeWithText("GPS", substring = true).assertDoesNotExist()
+        val rows = listOf("Engine", "Battery", "This trip (est.)", "Distance").map { compose.onNodeWithText(it).getBoundsInRoot().top }
+        assertEquals("order", rows.sorted(), rows)
+        shot("3a-riding")
+    }
 
     @Test
     @Config(qualifiers = SIDEWAYS)
-    fun `largest font can't break the speed sideways`() = assertSpeedWhole(sideways = true)
+    fun `riding sideways`() {
+        recordRide(kmh = 61.0)
+        app.obd.showSample(adapter, cruising, noCodes)
+        openBike()
+        speed("62 kilometres per hour").assertIsDisplayed()
+        listOf("Engine", "Battery", "This trip (est.)", "Distance").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+        shot("3b-riding-sideways")
+    }
 
-    private fun assertSpeedWhole(sideways: Boolean) {
+    @Test fun `riding with only the phone's GPS`() {
+        recordRide(kmh = 58.0)
+        openBike()
+        speed("58 kilometres per hour").assertIsDisplayed()
+        compose.onNodeWithText("from GPS").assertIsDisplayed()
+        listOf("Distance", "12.4", "Time", "42", "Top speed", "86").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+        compose.onAllNodes(hasContentDescription("rpm", substring = true)).assertCountEquals(0)
+        shot("3c-riding-gps")
+    }
+
+    @Test fun `the screen stays on while riding, also without an adapter`() {
+        lateinit var view: View
         compose.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
-                Box(Modifier.testTag("screen")) { Panel(speed = 118.0, fromGps = true, warning = longestWarning, sideways = sideways) }
+            view = LocalView.current
+            YezdiAppUi(app)
+        }
+        tapBikeTab()
+        assertFalse("parked", view.keepScreenOn)
+        app.obd.showSample(adapter, engineOff, noCodes)
+        compose.waitForIdle()
+        assertTrue("connected", view.keepScreenOn)
+        app.obd.disconnect()
+        recordRide(kmh = 58.0)
+        compose.waitForIdle()
+        assertTrue("riding", view.keepScreenOn)
+    }
+
+    @Test fun `too hot while riding`() = tooHot("3d-riding-too-hot")
+
+    @Test
+    @Config(qualifiers = SIDEWAYS)
+    fun `too hot while riding sideways`() = tooHot("3d2-riding-too-hot-sideways")
+
+    private fun tooHot(shot: String) {
+        recordRide(kmh = 47.0)
+        app.obd.showSample(adapter, live(rpm = 5_200.0, speed = 48.0, celsius = 121.0, volts = 13.9), noCodes)
+        openBike()
+        compose.onNodeWithText("Engine too hot. Stop and let it cool.").assertIsDisplayed()
+        speed("48 kilometres per hour").assertIsDisplayed()
+        compose.onNodeWithText("Distance").assertIsDisplayed()
+        shot(shot)
+    }
+
+    @Test fun `adapter drops during a recorded ride`() {
+        recordRide(kmh = 58.0)
+        app.obd.showSample(ObdState.Failed("OBDLink CX", "The adapter stopped answering."), null, FaultCodes.NotRead)
+        openBike()
+        speed("58 kilometres per hour").assertIsDisplayed()
+        compose.onNodeWithText("from GPS").assertIsDisplayed()
+        compose.onAllNodesWithText("Adapter not connected").assertCountEquals(1)
+        compose.onNodeWithText("Adapter not connected").assertIsDisplayed()
+    }
+
+    @Test fun `old readings are not shown as current while riding`() {
+        recordRide(kmh = 58.0)
+        app.obd.showSample(adapter, cruising.copy(stale = true, batteryVolts = 12.6), noCodes)
+        openBike()
+        speed("58 kilometres per hour").assertIsDisplayed()
+        compose.onNodeWithText("12.6").assertIsDisplayed()
+        compose.onNodeWithText("86").assertDoesNotExist()
+        compose.onAllNodes(hasContentDescription("rpm", substring = true)).assertCountEquals(0)
+        compose.onAllNodesWithText("No answer from the bike").onFirst().assertIsDisplayed()
+    }
+
+    @Test fun `starting to ride brings the riding view into sight`() {
+        app.obd.showSample(adapter, engineOff, noCodes)
+        openBike()
+        compose.onNodeWithText("Open recorder").performScrollTo()
+        app.obd.showSample(adapter, cruising, noCodes)
+        compose.waitForIdle()
+        speed("62 kilometres per hour").assertIsDisplayed()
+        val strip = compose.onNodeWithContentDescription("4,200 rpm").getUnclippedBoundsInRoot()
+        assertTrue("strip scrolled out of sight: $strip", strip.top > 0.dp)
+        // The check-up is further down, without a second battery and engine reading.
+        compose.onNodeWithText("Looks fine").performScrollTo().assertIsDisplayed()
+        compose.onAllNodesWithText("Battery").assertCountEquals(1)
+        compose.onAllNodesWithText("Engine").assertCountEquals(1)
+    }
+
+    @Test fun `largest font can't break the speed upright`() = assertSpeedWhole("3i-largest-font")
+
+    @Test
+    @Config(qualifiers = SIDEWAYS)
+    fun `largest font can't break the speed sideways`() = assertSpeedWhole("3i2-largest-font-sideways")
+
+    private fun assertSpeedWhole(shot: String) {
+        recordRide(kmh = 117.0)
+        app.obd.showSample(adapter, live(rpm = 7_300.0, speed = 118.0, celsius = 121.0, volts = 13.9), noCodes)
+        openBike(fontScale = 2f)
+        val node = speed("118 kilometres per hour").assertIsDisplayed()
+        assertFalse("118 is cut off", node.textLayout().hasVisualOverflow)
+        val screen = compose.onRoot().fetchSemanticsNode().size
+        val digits = node.fetchSemanticsNode().let { it.positionInRoot to it.size }
+        val (at, size) = digits
+        assertTrue("$digits leaves the screen $screen", at.x >= 0 && at.y >= 0 && at.x + size.width <= screen.width && at.y + size.height <= screen.height)
+        shot(shot)
+    }
+
+    @Test fun `parked and fine`() {
+        app.obd.showSample(adapter, engineOff, noCodes)
+        fillUps(4_210.0, 4_512.0, 4_830.0)
+        openBike()
+        shows("Average", "Looks fine", "Read fault codes", "Battery", "12.6", "Normal with the engine off", "Engine", "72", "Normal")
+        compose.onNodeWithText("No fault codes. Checked", substring = true).assertIsDisplayed()
+        shot("3e-parked-fine")
+    }
+
+    @Test fun `a green lamp only when the bike is fine`() {
+        openBike()
+        fun lamp(headline: String, live: ObdLive?, codes: FaultCodes): Color {
+            app.obd.showSample(adapter, live, codes)
+            compose.waitForIdle()
+            val words = compose.onNodeWithText(headline).fetchSemanticsNode().boundsInRoot
+            val screen = compose.onRoot().captureToImage().asAndroidBitmap()
+            return Color(screen.getPixel((words.left - 19 * screen.width / 411f).toInt(), words.center.y.toInt()))
+        }
+        val unlit = YezdiColors.Background
+        assertEquals(YezdiColors.Ok, lamp("Looks fine", engineOff, noCodes))
+        assertEquals(YezdiColors.Warn, lamp("1 fault code", engineOff, FaultCodes.Read(listOf(Dtc("P0133")), checkedAt)))
+        assertEquals(YezdiColors.Warn, lamp("1 fault being watched", engineOff, FaultCodes.Read(listOf(Dtc("P0301", pending = true)), checkedAt)))
+        assertEquals(YezdiColors.Warn, lamp("No answer from the bike", engineOff.copy(stale = true), noCodes))
+        assertEquals(YezdiColors.Warn, lamp("Battery is low", engineOff.copy(batteryVolts = 11.6), noCodes))
+        assertEquals(YezdiColors.Warn, lamp("Couldn't check for faults", engineOff, FaultCodes.Failed("No answer.")))
+        assertEquals(YezdiColors.Stop, lamp("Engine too hot", live(rpm = 0.0, speed = 0.0, celsius = 121.0, volts = 12.6), noCodes))
+        assertEquals(unlit, lamp("Not checked yet", engineOff, FaultCodes.NotRead))
+        assertEquals(unlit, lamp("Checking the bike…", engineOff, FaultCodes.Reading))
+    }
+
+    @Test fun `parked with fault codes`() {
+        app.obd.showSample(adapter, engineOff, FaultCodes.Read(listOf(Dtc("P0133"), Dtc("P0301", pending = true)), checkedAt))
+        openBike()
+        shows("1 fault code", "P0133", "Oxygen (O2) sensor slow response", "P0301", "Misfire detected (cylinder 1)")
+        compose.onAllNodesWithText("watching").assertCountEquals(1)
+        compose.onNodeWithText("Show these to your service centre. Checked", substring = true).assertIsDisplayed()
+        shot("3f-parked-faults")
+    }
+
+    @Test fun `not connected`() {
+        openBike()
+        shows("Not connected", "Find adapter", "How it works")
+        compose.onNodeWithText("No adapter yet?", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Last check", substring = true).assertDoesNotExist()
+        shot("3g-not-connected")
+    }
+
+    @Test fun `not connected with an adapter that worked before`() {
+        app.getSharedPreferences("obd", 0).edit().putString("address", "00:11:22:33:44:55").putString("name", "OBDLink CX").apply()
+        app.obd.showSample(ObdState.Idle, null, FaultCodes.Read(listOf(Dtc("P0133")), checkedAt))
+        openBike()
+        shows("Not connected", "Reconnect to OBDLink CX", "Find adapter", "How it works", "P0133")
+        compose.onNodeWithText("Last check", substring = true).assert(hasText("1 fault code.", substring = true))
+        compose.onNodeWithText("No adapter yet?", substring = true).assertDoesNotExist()
+        app.obd.showSample(ObdState.Idle, null, noCodes)
+        compose.waitForIdle()
+        compose.onNodeWithText("Last check", substring = true).assert(hasText("no fault codes.", substring = true))
+    }
+
+    @Test fun `buttons do what they say`() {
+        app.obd.showSample(ObdState.Connecting("OBDLink CX", "Connecting to the adapter…"), null, FaultCodes.NotRead)
+        openBike()
+        shows("OBDLink CX", "Connecting to the adapter…")
+        compose.onNodeWithText("Cancel").performClick()
+        assertEquals(ObdState.Idle, app.obd.state.value)
+
+        app.obd.showSample(adapter, engineOff, noCodes)
+        compose.onNodeWithText("Disconnect").performScrollTo().performClick()
+        assertEquals(ObdState.Idle, app.obd.state.value)
+
+        compose.onNodeWithText("Find adapter").performScrollTo().performClick()
+        shows("Choose your OBD adapter")
+        compose.onNodeWithText("Close").performClick()
+        compose.onNodeWithText("How it works").performClick()
+        shows("The app checks for fault codes by itself. Tap Read fault codes to check again.")
+    }
+
+    @Test fun `try again works after allowing Bluetooth, also when the adapter never connected before`() {
+        val device = app.getSystemService(BluetoothManager::class.java).adapter.getRemoteDevice("00:11:22:33:44:55")
+        app.obd.connect(device, ble = true)
+        app.obd.disconnect()
+        app.obd.showSample(ObdState.Failed("OBDLink CX", "Allow Bluetooth access."), null, FaultCodes.NotRead)
+        val rider = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
+                    shadowOf(app).grantPermissions(*Permissions.bluetooth)
+                    @Suppress("UNCHECKED_CAST")
+                    dispatchResult(requestCode, Permissions.bluetooth.associateWith { true } as O)
+                }
             }
         }
-        val node = speed("118 kilometres per hour")
-        assertFalse("118 is cut off", node.textLayout().hasVisualOverflow)
-        val screen = compose.onNodeWithTag("screen").fetchSemanticsNode().boundsInRoot
-        val digits = node.fetchSemanticsNode().let { Rect(it.positionInRoot, Size(it.size.width.toFloat(), it.size.height.toFloat())) }
-        assertTrue("$digits outside $screen", digits.left >= screen.left && digits.right <= screen.right && digits.top >= screen.top && digits.bottom <= screen.bottom)
+        compose.setContent { CompositionLocalProvider(LocalActivityResultRegistryOwner provides rider) { YezdiAppUi(app) } }
+        tapBikeTab()
+        compose.onNodeWithText("Try again").performClick()
+        compose.waitUntil(5_000) { app.obd.state.value is ObdState.Connecting }
+        app.obd.disconnect()
+    }
+
+    @Test fun `bike stops answering`() {
+        app.obd.showSample(adapter, engineOff.copy(stale = true), noCodes)
+        openBike()
+        shows("No answer from the bike", "Battery", "12.6", "Engine", "72")
+        compose.onNodeWithText("Is the ignition on", substring = true).assertIsDisplayed()
+        shot("3h-no-answer")
+    }
+
+    @Test fun `low battery and hot engine say what to do`() {
+        app.obd.showSample(adapter, live(rpm = 0.0, speed = 0.0, celsius = 112.0, volts = 11.6), noCodes)
+        openBike()
+        shows("Engine running hot", "Low. Charge it, or have it tested.")
+        app.obd.showSample(adapter, live(rpm = 0.0, speed = 0.0, celsius = 42.0, volts = 11.6), noCodes)
+        compose.waitForIdle()
+        shows("Battery is low", "11.6 V with the engine off. Charge it, or have it tested.", "Cold")
+    }
+
+    @Test fun `all readings open on request`() {
+        app.obd.showSample(adapter, engineOff, noCodes)
+        openBike()
+        compose.onNodeWithText("Protocol").assertDoesNotExist()
+        compose.onNodeWithText("All readings").performScrollTo().performClick()
+        shows("RPM", "Throttle", "22 %", "Protocol", "CAN 11-bit 500 kbit/s", "VIN", "MD2ABCDEFG1234567", "Values available", "7")
+    }
+
+    @Test fun `last ride is shown when there is one`() {
+        openBike()
+        compose.onNodeWithText("Last ride").assertDoesNotExist()
+        runBlocking {
+            app.database.rides().insert(Ride(startedAt = checkedAt - 86_400_000L, endedAt = checkedAt - 86_000_000L, distanceMeters = 5_000.0))
+            app.database.rides().insert(Ride(startedAt = checkedAt, endedAt = checkedAt + 65 * 60_000, distanceMeters = 38_400.0))
+        }
+        waitFor("Last ride")
+        shows("38.4", "1:05", formatDateTime(checkedAt))
+    }
+
+    // --- fuel ---
+
+    @Test fun `fuel shows the newest three entries until asked for all`() {
+        app.obd.showSample(adapter, engineOff, noCodes)
+        fillUps(4_210.0, 4_512.0, 4_830.0, 5_140.0)
+        openBike()
+        waitFor("5140 km")
+        shows("Average", "Last tank", "4830 km", "4512 km")
+        compose.onNodeWithText("4210 km").assertDoesNotExist()
+        compose.onNodeWithText("Add fill-up").performScrollTo()
+        compose.onAllNodesWithContentDescription("Delete fill-up").assertCountEquals(3)
+        compose.onAllNodesWithContentDescription("Delete fill-up").onFirst().assertTouchWidthIsEqualTo(48.dp).assertTouchHeightIsEqualTo(48.dp)
+        compose.onNodeWithText("Last ride", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Show all").performScrollTo()
+        shot("3j-parked-fuel")
+        compose.onNodeWithText("Show all").performClick()
+        shows("4210 km")
+        compose.onNodeWithText("Show all").assertDoesNotExist()
+    }
+
+    @Test fun `nothing jumps or misleads while the fill-ups are still loading`() {
+        repeat(8) { ArchTaskExecutor.getIOThreadExecutor().execute { Thread.sleep(400) } } // a slow database
+        compose.setContent { YezdiAppUi(app) }
+        tab("Bike").performClick()
+        val button = compose.onNodeWithText("Add fill-up")
+        val before = button.getUnclippedBoundsInRoot()
+        assertFalse("advice given before it is known to be needed", isThere("For exact economy"))
+        assertTrue("advice shown before it is known to be needed", isBlankAbove(button))
+        waitFor("For exact economy")
+        assertFalse(isBlankAbove(button))
+        assertEquals("the page jumped", before, button.getUnclippedBoundsInRoot())
+    }
+
+    /** Whether the three lines above [button] are empty. */
+    private fun isBlankAbove(button: SemanticsNodeInteraction): Boolean {
+        val screen = compose.onRoot().captureToImage().asAndroidBitmap()
+        val top = button.fetchSemanticsNode().boundsInRoot.top.toInt()
+        val density = screen.width / 411f
+        val lines = (top - 80 * density).toInt() until (top - 18 * density).toInt()
+        return lines.all { y -> (0 until screen.width).all { x -> screen.getPixel(x, y) == YezdiColors.Background.toArgb() } }
+    }
+
+    @Test fun `a wrong fill-up can be deleted, and then a lower odometer saved`() {
+        fillUps(4_210.0, 48_300.0) // one digit too many
+        openBike()
+        waitFor("48300 km")
+
+        addFillUp("4830")
+        compose.onNodeWithText("Last entry: 48300 km. If that's wrong, delete it first.").assertExists()
+        compose.onNodeWithText("Save").assertIsNotEnabled()
+        compose.onNodeWithText("Cancel").performClick()
+
+        val bin = compose.onAllNodesWithContentDescription("Delete fill-up").onFirst()
+        bin.performScrollTo().performClick()
+        shows("Delete this fill-up?")
+        compose.onNodeWithText("Cancel").performClick()
+        compose.waitForIdle()
+        assertEquals(2, savedFillUps().size)
+
+        bin.performScrollTo().performClick()
+        compose.onNodeWithText("Delete").performClick()
+        compose.waitUntil(10_000) { savedFillUps() == listOf(4_210.0) }
+
+        addFillUp("4830")
+        compose.onNodeWithText("Save").performClick()
+        compose.waitUntil(10_000) { savedFillUps() == listOf(4_830.0, 4_210.0) }
+    }
+
+    private fun savedFillUps() = runBlocking { app.database.rides().fillUps().first().map { it.odometerKm } }
+
+    private fun addFillUp(odometer: String) {
+        compose.onNodeWithText("Add fill-up").performScrollTo().performClick()
+        compose.onNodeWithText("Odometer (km)").performTextInput(odometer)
+        compose.onNodeWithText("Litres added").performTextInput("9.4")
+    }
+
+    @Test fun `what was typed survives turning the phone`() {
+        val restorer = StateRestorationTester(compose)
+        restorer.setContent { YezdiAppUi(app) }
+        tapBikeTab()
+        addFillUp("4830")
+        restorer.emulateSavedInstanceStateRestore()
+        compose.onNodeWithText("4830").assertIsDisplayed()
+        compose.onNodeWithText("9.4").assertIsDisplayed()
+    }
+
+    // As low as the space above the keyboard when the phone lies sideways.
+    @Test
+    @Config(qualifiers = "w891dp-h260dp-land-420dpi")
+    fun `the whole fill-up dialog can be reached above the keyboard`() {
+        openBike()
+        compose.onNodeWithText("Add fill-up").performScrollTo().performClick()
+        listOf("Odometer (km)", "Litres added", "Filled to full tank").forEach { compose.onNodeWithText(it).performScrollTo().assertIsDisplayed() }
+        compose.onNodeWithText("Save").assertIsDisplayed()
+    }
+
+    @Test fun `a long value doesn't break its label at the largest font`() {
+        app.obd.showSample(adapter, engineOff, noCodes)
+        openBike(fontScale = 2f)
+        compose.onNodeWithText("All readings").performScrollTo().performClick()
+        assertEquals(1, compose.onNodeWithText("Protocol").textLayout().lineCount)
+    }
+
+    // --- one main button, no needless strip ---
+
+    @Test
+    @Config(qualifiers = WHOLE_PAGE)
+    fun `one main button at most`() {
+        openBike()
+        assertEquals("not connected", 1, mainButtons())
+        app.obd.showSample(ObdState.Failed("OBDLink CX", "Couldn't reach the adapter."), null, FaultCodes.NotRead)
+        assertEquals("adapter failed", 1, mainButtons())
+        app.obd.showSample(adapter, engineOff, FaultCodes.NotRead)
+        assertEquals("codes not read", 1, mainButtons())
+        app.obd.showSample(adapter, engineOff, FaultCodes.Failed("No answer."))
+        assertEquals("codes failed", 1, mainButtons())
+        // Nothing needs doing, so nothing asks to be tapped.
+        app.obd.showSample(adapter, engineOff, noCodes)
+        assertEquals("fine", 0, mainButtons())
+    }
+
+    /** Counts orange areas at least a quarter of the screen wide. The needle, icon and wordmark are far narrower. */
+    private fun mainButtons(): Int {
+        compose.waitForIdle()
+        val screen = compose.onRoot().captureToImage().asAndroidBitmap()
+        val orange = YezdiColors.Accent.toArgb()
+        val row = IntArray(screen.width)
+        val wide = (0 until screen.height).map { y ->
+            screen.getPixels(row, 0, screen.width, 0, y, screen.width, 1)
+            row.count { it == orange } > screen.width / 4
+        }
+        return wide.zipWithNext().count { (above, here) -> here && !above }
+    }
+
+    // --- the shell around it ---
+
+    @Test fun `a status strip only when there is something to say`() {
+        openBike()
+        assertFalse("not connected", hasStrip())
+        app.obd.showSample(ObdState.Connecting("OBDLink CX", "Connecting to the adapter…"), null, FaultCodes.NotRead)
+        assertTrue("connecting", hasStrip())
+        app.obd.showSample(adapter, engineOff, noCodes)
+        assertTrue("connected", hasStrip())
+
+        // The Bike screen says itself that the adapter is gone; every other screen needs the strip for that.
+        app.obd.showSample(ObdState.Failed("OBDLink CX", "Couldn't reach the adapter."), null, FaultCodes.NotRead)
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Adapter not connected").assertCountEquals(1)
+        assertFalse("failed, on the Bike screen", hasStrip())
+        compose.onNodeWithText("Open recorder").performScrollTo().performClick()
+        assertTrue("failed, in the recorder", hasStrip())
+        tab("Rides").performClick()
+        assertTrue("failed, on another tab", hasStrip())
+        compose.onNodeWithText("Adapter not connected").assertIsDisplayed()
+    }
+
+    /** Whether a coloured band touches the left edge right under the app's name. */
+    private fun hasStrip(): Boolean {
+        compose.waitForIdle()
+        val screen = compose.onRoot().captureToImage().asAndroidBitmap()
+        return (0 until screen.width / 4).any { y -> screen.getPixel(0, y) != YezdiColors.Background.toArgb() }
+    }
+
+    @Test
+    @Config(qualifiers = SIDEWAYS)
+    fun `sideways stays clear of the camera, the phone's buttons and the status bar`() {
+        recordRide(kmh = 58.0)
+        app.obd.showSample(adapter, live(rpm = 0.0, speed = 48.0, celsius = 121.0, volts = 13.9), noCodes)
+        lateinit var view: View
+        compose.setContent {
+            view = LocalView.current
+            YezdiAppUi(app)
+        }
+        val camera = 80
+        val statusBar = 63
+        val buttons = 126
+        val insets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.of(camera, 0, 0, 0))
+            .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, statusBar, 0, 0))
+            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, buttons, 0))
+            .build()
+        compose.runOnUiThread { ViewCompat.dispatchApplyWindowInsets(view, insets) }
+        tapBikeTab()
+        shot("3b2-riding-sideways-phone")
+
+        val width = compose.onRoot().fetchSemanticsNode().size.width
+        val texts = compose.onAllNodes(hasText("", substring = true) and !isSelectable(), useUnmergedTree = true).fetchSemanticsNodes()
+        assertTrue(texts.size > 10)
+        texts.forEach {
+            val text = it.config[SemanticsProperties.Text]
+            // The speed's field may hang over by the empty space beside a digit.
+            val slack = if (text.toString() == "[48]") 40 else 0
+            assertTrue("$text under the camera", it.positionInRoot.x >= camera - slack)
+            assertTrue("$text under the buttons", it.positionInRoot.x + it.size.width <= width - buttons)
+            assertTrue("$text under the status bar", it.positionInRoot.y >= statusBar)
+        }
+        // The rev bar itself still runs off both edges, but its scale starts beside the camera.
+        val strip = compose.onNodeWithContentDescription("0 rpm")
+        assertEquals(width, strip.fetchSemanticsNode().size.width)
+        assertTrue(needleCentre() > camera)
+
+        // Other tabs stay clear as well.
+        tab("Setup").performClick()
+        compose.waitForIdle()
+        assertTrue(compose.onNodeWithText("Permissions", ignoreCase = true).fetchSemanticsNode().positionInRoot.x >= camera)
+    }
+
+    @Test
+    @Config(qualifiers = SIDEWAYS)
+    fun `sideways the app's name and the strip make room`() {
+        app.obd.showSample(adapter, engineOff, noCodes)
+        openBike()
+        compose.onNodeWithText("YEZDICONNECT").assertDoesNotExist()
+        compose.onNodeWithText("OBD connected", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Looks fine").assertIsDisplayed()
+        shot("3e2-parked-sideways")
+    }
+
+    @Test fun `text on orange buttons is readable`() {
+        openBike()
+        assertReadable("Find adapter")
+        tab("Map").performClick()
+        assertReadable("Go")
+        assertReadable("Start ride")
+        tab("Setup").performClick()
+        assertReadable("Allow")
+    }
+
+    /** At least 4.5 to 1 between the button's colour (its most common one) and the text on it. */
+    private fun assertReadable(button: String) {
+        compose.waitForIdle()
+        val image = compose.onAllNodesWithText(button).onFirst().captureToImage().asAndroidBitmap()
+        val pixels = IntArray(image.width * image.height).also { image.getPixels(it, 0, image.width, 0, 0, image.width, image.height) }
+        val background = pixels.toList().groupingBy { it }.eachCount().maxBy { it.value }.key
+        // Away from the rounded corners, only the text differs from the background.
+        val middle = (image.width / 4 until image.width * 3 / 4).flatMap { x -> (image.height / 4 until image.height * 3 / 4).map { y -> image.getPixel(x, y) } }
+        val best = middle.maxOf { ColorUtils.calculateContrast(it, background) }
+        assertTrue("$button: only $best to 1", best >= 4.5)
     }
 }

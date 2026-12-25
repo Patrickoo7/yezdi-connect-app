@@ -16,7 +16,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -26,14 +25,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.yezdiconnect.app.R
-
-/** "How it works" link shown next to OBD features. */
-@Composable
-fun HowItWorksLink(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    TextButton(onClick = onClick, modifier = modifier) {
-        Text(stringResource(R.string.guide_link), color = YezdiColors.Accent, style = MaterialTheme.typography.labelLarge)
-    }
-}
 
 /** Bottom sheet explaining OBD-2 and bike health in plain language. */
 @OptIn(ExperimentalMaterial3Api::class)

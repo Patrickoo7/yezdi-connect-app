@@ -50,6 +50,6 @@ class TabNavigationTest {
         compose.waitUntil(5_000) { compose.onAllNodes(hasText("Average speed", ignoreCase = true)).fetchSemanticsNodes().isNotEmpty() }
         tab("Rides").assertIsSelected()
         tab("Rides").performClick()
-        compose.onNodeWithText("avg ", substring = true).assertExists()
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("avg ", substring = true)).fetchSemanticsNodes().isNotEmpty() }
     }
 }
