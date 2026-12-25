@@ -5,10 +5,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,12 +23,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -38,6 +40,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
@@ -97,25 +100,31 @@ fun RidingPanel(
             if (rpm != null) RevStrip(rpm, left, right)
             if (sideways) {
                 val byWidth = (width / 2 - left - MARGIN - UNIT_WIDTH) / SPEED_WIDTH
-                // Room for a warning is always kept, so that the speed doesn't shrink when one comes.
-                val byHeight = ((visible - 80.dp) / DIGIT_HEIGHT).coerceAtLeast(MIN_DIGITS)
-                Row(Modifier.heightIn(min = visible), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
+                val byHeight = ((visible - 85.dp) / DIGIT_HEIGHT).coerceAtLeast(MIN_DIGITS) // a warning of two lines fits below
+                Row {
+                    Column(Modifier.weight(1f).heightIn(min = visible), SpeedInTheMiddle) {
                         Speed(speedKmh, fromGps, min(byWidth, byHeight), Modifier.padding(start = left, end = MARGIN))
-                        warning?.let { Warning(it, 22.dp, left, Modifier.padding(top = 12.dp)) }
+                        WarningRoom(warning, 22.dp, left)
                     }
-                    Readings(readings, 30.sp, Modifier.weight(1f).padding(start = MARGIN, end = right))
+                    Readings(readings, 30.dp, Modifier.weight(1f).align(Alignment.CenterVertically).padding(start = MARGIN, end = right))
                 }
             } else {
-                Column(Modifier.heightIn(min = visible)) {
-                    Spacer(Modifier.weight(1f))
+                Column(Modifier.heightIn(min = visible), SpeedInTheMiddle) {
                     Speed(speedKmh, fromGps, (width - left - right - UNIT_WIDTH) / SPEED_WIDTH, Modifier.padding(start = left, end = right))
-                    Spacer(Modifier.weight(1f))
-                    warning?.let { Warning(it, 28.dp, left) }
-                    Readings(readings, 34.sp, Modifier.padding(start = left, end = right))
+                    WarningRoom(warning, 28.dp, left)
+                    Readings(readings, 34.dp, Modifier.padding(start = left, end = right))
                 }
             }
         }
+    }
+}
+
+/** The first child, the speed, in the middle of the free room, or higher when the warning needs more of it. The rest at the bottom. */
+private object SpeedInTheMiddle : Arrangement.Vertical {
+    override fun Density.arrange(totalSize: Int, sizes: IntArray, outPositions: IntArray) {
+        val free = totalSize - sizes.sum()
+        outPositions[0] = ((free + sizes[1]) / 2).coerceAtMost(free)
+        for (i in 1..sizes.lastIndex) outPositions[i] = free + sizes.take(i).sum()
     }
 }
 
@@ -174,7 +183,8 @@ private fun RevStrip(rpm: Double, left: Dp, right: Dp) {
 private fun Speed(kmh: Double?, fromGps: Boolean, digits: Dp, modifier: Modifier) {
     val shown = kmh?.let { number(it) }
     val spoken = shown?.let { stringResource(R.string.speed_spoken, it) }
-    Row(modifier.fillMaxWidth(), Arrangement.End) {
+    // The gap keeps the digits clear of the strip's words when there is no other room.
+    Row(modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.End) {
         Text(
             shown ?: "–",
             Modifier
@@ -200,6 +210,16 @@ private fun Speed(kmh: Double?, fromGps: Boolean, digits: Dp, modifier: Modifier
     }
 }
 
+/** Always as high as the longest warning, so that nothing else moves when one comes or goes. */
+@Composable
+private fun WarningRoom(warning: RidingWarning?, size: Dp, left: Dp) {
+    Box(Modifier.padding(top = 12.dp), contentAlignment = Alignment.BottomStart) {
+        val longest = RidingWarning(stringResource(R.string.health_too_hot_riding), stop = true)
+        Warning(longest, size, left, Modifier.alpha(0f).clearAndSetSemantics {})
+        warning?.let { Warning(it, size, left) }
+    }
+}
+
 @Composable
 private fun Warning(warning: RidingWarning, size: Dp, left: Dp, modifier: Modifier = Modifier) {
     Text(
@@ -208,18 +228,18 @@ private fun Warning(warning: RidingWarning, size: Dp, left: Dp, modifier: Modifi
             .fillMaxWidth()
             .background(if (warning.stop) YezdiColors.Stop else YezdiColors.Warn)
             .padding(start = left, end = MARGIN, top = 10.dp, bottom = 10.dp),
-        color = if (warning.stop) Color.White else YezdiColors.Background,
+        color = YezdiColors.Background,
         fontWeight = FontWeight.Bold,
         style = fixedStyle(size).copy(lineBreak = LineBreak.Heading),
     )
 }
 
 @Composable
-private fun Readings(readings: List<Reading>, size: TextUnit, modifier: Modifier) {
+private fun Readings(readings: List<Reading>, size: Dp, modifier: Modifier) {
     Column(modifier) {
         for (r in readings) {
             HorizontalDivider(color = YezdiColors.Outline)
-            ReadingRow(r, Modifier.padding(vertical = 8.dp), size, labelSize = size * 0.65f)
+            ReadingRow(r, Modifier.padding(vertical = 8.dp), size.fixed(), labelSize = (size * 0.65f).fixed())
         }
     }
 }
@@ -237,6 +257,9 @@ fun ReadingRow(r: Reading, modifier: Modifier = Modifier, size: TextUnit = 28.sp
     }
 }
 
-/** Text that ignores the phone's font setting, because it is drawn to fit the screen. */
+/** A text size that ignores the phone's font setting, for what is drawn to fit the screen. */
 @Composable
-private fun fixedStyle(size: Dp) = TextStyle(fontSize = with(LocalDensity.current) { size.toSp() }, lineHeight = 1.2.em)
+private fun Dp.fixed(): TextUnit = with(LocalDensity.current) { toSp() }
+
+@Composable
+private fun fixedStyle(size: Dp) = TextStyle(fontSize = size.fixed(), lineHeight = 1.2.em)

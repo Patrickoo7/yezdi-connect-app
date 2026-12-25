@@ -236,6 +236,52 @@ class BikeScreenTest {
     fun `speed is still shown in a very low window`() {
         compose.setContent { Panel(speed = 118.0, sideways = true, visible = 90.dp) }
         assertFalse(speed("118 kilometres per hour").assertIsDisplayed().textLayout().hasVisualOverflow)
+        assertClearOfStrip("4,200 rpm")
+    }
+
+    @Test fun `speed stays clear of the strip in a low window`() {
+        compose.setContent { Panel(speed = 118.0, visible = 300.dp) }
+        assertClearOfStrip("4,200 rpm")
+    }
+
+    /** The words at the bottom of the strip hang a little over its edge. */
+    private fun assertClearOfStrip(revs: String) {
+        val gap = speed("118 kilometres per hour").getBoundsInRoot().top - compose.onNodeWithContentDescription(revs).getBoundsInRoot().bottom
+        assertTrue("only $gap between the strip and the speed", gap >= 8.dp)
+    }
+
+    @Test
+    @Config(qualifiers = SIDEWAYS)
+    fun `a warning stays in sight when the readings don't fit`() {
+        compose.setContent { Panel(speed = 118.0, warning = longestWarning, sideways = true, visible = 250.dp) }
+        val warning = compose.onNodeWithText(longestWarning.text).getBoundsInRoot()
+        assertTrue("ends at ${warning.bottom}", warning.bottom <= 250.dp)
+    }
+
+    @Test fun `the speed stays in place when a warning comes or goes, upright`() = assertSpeedStays(sideways = false)
+
+    @Test
+    @Config(qualifiers = SIDEWAYS)
+    fun `the speed stays in place when a warning comes or goes, sideways`() = assertSpeedStays(sideways = true)
+
+    private fun assertSpeedStays(sideways: Boolean) {
+        var warning by mutableStateOf<RidingWarning?>(null)
+        compose.setContent { Panel(speed = 118.0, warning = warning, sideways = sideways) }
+        val places = listOf(null, RidingWarning("Battery is low", stop = false), longestWarning).map {
+            warning = it
+            compose.waitForIdle()
+            speed("118 kilometres per hour").getBoundsInRoot()
+        }
+        assertEquals("a short warning", places[0], places[1])
+        assertEquals("the longest warning", places[0], places[2])
+    }
+
+    @Test fun `text on both warning colours is readable`() {
+        var warning by mutableStateOf(longestWarning)
+        compose.setContent { Panel(speed = 48.0, warning = warning) }
+        assertReadable(longestWarning.text)
+        warning = longestWarning.copy(stop = false)
+        assertReadable(longestWarning.text)
     }
 
     private fun assertFits(sideways: Boolean, visible: Dp) {
@@ -285,10 +331,19 @@ class BikeScreenTest {
 
     private fun tab(name: String) = compose.onNode(hasText(name) and isSelectable())
 
-    private fun openBike(fontScale: Float = 1f) {
+    /** On a phone whose status bar, buttons and camera take the given room, in pixels. */
+    private fun openBike(fontScale: Float = 1f, statusBar: Insets = Insets.NONE, buttons: Insets = Insets.NONE, camera: Insets = Insets.NONE) {
+        lateinit var view: View
         compose.setContent {
+            view = LocalView.current
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) { YezdiAppUi(app) }
         }
+        val insets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.statusBars(), statusBar)
+            .setInsets(WindowInsetsCompat.Type.navigationBars(), buttons)
+            .setInsets(WindowInsetsCompat.Type.displayCutout(), camera)
+            .build()
+        compose.runOnUiThread { ViewCompat.dispatchApplyWindowInsets(view, insets) }
         tapBikeTab()
     }
 
@@ -410,23 +465,33 @@ class BikeScreenTest {
         compose.onAllNodesWithText("Engine").assertCountEquals(1)
     }
 
-    @Test fun `largest font can't break the speed upright`() = assertSpeedWhole("3i-largest-font")
+    @Test fun `largest font leaves everything whole and on screen, upright`() =
+        assertAllWhole("3i-largest-font", Insets.of(0, 87, 0, 0), Insets.of(0, 0, 0, 126))
 
     @Test
     @Config(qualifiers = SIDEWAYS)
-    fun `largest font can't break the speed sideways`() = assertSpeedWhole("3i2-largest-font-sideways")
+    fun `largest font leaves everything whole and on screen, sideways`() =
+        assertAllWhole("3i2-largest-font-sideways", Insets.of(0, 63, 0, 0), Insets.of(0, 0, 126, 0), camera = Insets.of(80, 0, 0, 0))
 
-    private fun assertSpeedWhole(shot: String) {
+    /** With the most to show: three digits, the longest warning and four readings. */
+    private fun assertAllWhole(shot: String, statusBar: Insets, buttons: Insets, camera: Insets = Insets.NONE) {
         recordRide(kmh = 117.0)
         app.obd.showSample(adapter, live(rpm = 7_300.0, speed = 118.0, celsius = 121.0, volts = 13.9), noCodes)
-        openBike(fontScale = 2f)
-        val node = speed("118 kilometres per hour").assertIsDisplayed()
-        assertFalse("118 is cut off", node.textLayout().hasVisualOverflow)
-        val screen = compose.onRoot().fetchSemanticsNode().size
-        val digits = node.fetchSemanticsNode().let { it.positionInRoot to it.size }
-        val (at, size) = digits
-        assertTrue("$digits leaves the screen $screen", at.x >= 0 && at.y >= 0 && at.x + size.width <= screen.width && at.y + size.height <= screen.height)
+        openBike(fontScale = 2f, statusBar, buttons, camera)
         shot(shot)
+        fun place(node: SemanticsNodeInteraction) = node.assertIsDisplayed().getUnclippedBoundsInRoot()
+        val digits = speed("118 kilometres per hour")
+        val warning = compose.onNodeWithText(longestWarning.text)
+        assertFalse("118 is cut off", digits.textLayout().hasVisualOverflow)
+        assertFalse("the warning is cut off", warning.textLayout().hasVisualOverflow)
+        assertClearOfStrip("7,300 rpm")
+        assertTrue("the warning touches the speed", place(warning).top >= place(digits).bottom)
+        val bottomBar = place(tab("Bike")).top
+        assertTrue("the warning leaves the screen", place(warning).bottom <= bottomBar)
+        for (reading in fourReadings) {
+            val row = place(compose.onNodeWithText(reading.label))
+            assertTrue("${reading.label} ends at ${row.bottom}, behind the bar at $bottomBar", row.bottom <= bottomBar)
+        }
     }
 
     // --- second by second: what a real manager reports about a simulated bike, replayed on the screen ---
@@ -903,21 +968,10 @@ class BikeScreenTest {
     fun `sideways stays clear of the camera, the phone's buttons and the status bar`() {
         recordRide(kmh = 58.0)
         app.obd.showSample(adapter, live(rpm = 0.0, speed = 48.0, celsius = 121.0, volts = 13.9), noCodes)
-        lateinit var view: View
-        compose.setContent {
-            view = LocalView.current
-            YezdiAppUi(app)
-        }
         val camera = 80
         val statusBar = 63
         val buttons = 126
-        val insets = WindowInsetsCompat.Builder()
-            .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.of(camera, 0, 0, 0))
-            .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, statusBar, 0, 0))
-            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, buttons, 0))
-            .build()
-        compose.runOnUiThread { ViewCompat.dispatchApplyWindowInsets(view, insets) }
-        tapBikeTab()
+        openBike(statusBar = Insets.of(0, statusBar, 0, 0), buttons = Insets.of(0, 0, buttons, 0), camera = Insets.of(camera, 0, 0, 0))
         shot("3b2-riding-sideways-phone")
 
         val width = compose.onRoot().fetchSemanticsNode().size.width
