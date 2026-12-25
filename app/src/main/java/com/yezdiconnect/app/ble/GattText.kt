@@ -32,12 +32,13 @@ object GattText {
         34 -> "link timeout"
         62 -> "connection failed to establish"
         133 -> "GATT error (133)"
+        137 -> "authentication failed (pairing needed)"
         257 -> "GATT failure"
         else -> "status $code"
     }
 
     /** True for statuses that mean the bike wants to be paired (bonded) first. */
-    fun needsPairing(code: Int): Boolean = code == 5 || code == 15
+    fun needsPairing(code: Int): Boolean = code == 5 || code == 15 || code == 137
 
     fun hex(bytes: ByteArray): String = bytes.joinToString(" ") { "%02X".format(it.toInt() and 0xFF) }
 

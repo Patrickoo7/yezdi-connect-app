@@ -6,12 +6,14 @@ import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCallback
 import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor
+import android.bluetooth.BluetoothGattService
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothSocket
 import android.bluetooth.BluetoothStatusCodes
 import android.content.Context
 import android.os.Build
 import com.yezdiconnect.app.ble.GattText
+import com.yezdiconnect.app.protocol.BikeUuids
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -60,7 +62,7 @@ class BleElmTransport private constructor(
         val connected = CompletableDeferred<Boolean>()
         val discovered = CompletableDeferred<Boolean>()
         val mtuChanged = CompletableDeferred<Unit>()
-        @Volatile private var descriptorWritten = CompletableDeferred<Boolean>()
+        @Volatile private var descriptorWritten = CompletableDeferred<Int>()
         @Volatile private var written = CompletableDeferred<Boolean>()
         private val buffer = StringBuilder()
         private val promptSignal = Channel<Unit>(Channel.CONFLATED)
@@ -89,7 +91,7 @@ class BleElmTransport private constructor(
 
         override fun onDescriptorWrite(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
             if (status != BluetoothGatt.GATT_SUCCESS) log("Enabling notifications failed: ${GattText.status(status)}")
-            descriptorWritten.complete(status == BluetoothGatt.GATT_SUCCESS)
+            descriptorWritten.complete(status)
         }
 
         override fun onCharacteristicWrite(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
@@ -145,8 +147,10 @@ class BleElmTransport private constructor(
                 gatt.writeCharacteristic(ch)
             }
             if (!started) throw ObdException("Couldn't send to the adapter.")
-            withTimeoutOrNull(2_000) { written.await() }
+            val accepted = withTimeoutOrNull(2_000) { written.await() }
                 ?: throw ObdTimeoutException("The adapter didn't confirm a write in time.")
+            // No answer can come, so fail like a slow reply: tolerated and resynced.
+            if (!accepted) throw ObdTimeoutException("The adapter refused a command.")
         }
 
         @Suppress("DEPRECATION")
@@ -166,8 +170,12 @@ class BleElmTransport private constructor(
                 gatt.writeDescriptor(cccd)
             }
             if (!started) throw ObdException("Couldn't turn on the adapter's replies.")
-            withTimeoutOrNull(3_000) { descriptorWritten.await() }
+            val status = withTimeoutOrNull(3_000) { descriptorWritten.await() }
                 ?: throw ObdException("The adapter didn't confirm turning on its replies.")
+            // Other errors are tolerated: some cheap adapters report one and still work.
+            if (GattText.needsPairing(status)) {
+                throw ObdException("The adapter wants to be paired first. Accept the pairing request on your phone, then try again.")
+            }
         }
     }
 
@@ -175,6 +183,11 @@ class BleElmTransport private constructor(
         private val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
         /** Generic Access, Generic Attribute, Device Information, Battery: never the data channel. */
         private val standardServices = setOf("1800", "1801", "180a", "180f")
+
+        /** True when any service or characteristic belongs to the bike's own family (see BikeUuids). */
+        internal fun isBike(services: List<BluetoothGattService>): Boolean = services.any { s ->
+            BikeUuids.isBikeUuid(s.uuid) || s.characteristics.any { BikeUuids.isBikeUuid(it.uuid) }
+        }
 
         suspend fun connect(context: Context, device: BluetoothDevice, log: (String) -> Unit = {}): BleElmTransport {
             log("Connecting over Bluetooth LE to ${runCatching { device.name }.getOrNull() ?: "?"} (${device.address})")
@@ -193,6 +206,10 @@ class BleElmTransport private constructor(
                 gatt.services.forEach { s ->
                     log("Service ${s.uuid}")
                     s.characteristics.forEach { c -> log("  ${c.uuid} [${GattText.properties(c.properties)}]") }
+                }
+                // The adapter list can show the bike; adapter commands must never reach its electronics.
+                if (isBike(gatt.services)) {
+                    throw ObdException("That's the bike itself, not an OBD adapter, so nothing was sent to it. Choose the small adapter plugged into the bike.")
                 }
                 val (notify, write) = pickCharacteristics(gatt)
                     ?: throw ObdException("This Bluetooth device doesn't look like an OBD adapter.")
