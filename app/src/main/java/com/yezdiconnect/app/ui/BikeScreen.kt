@@ -81,7 +81,15 @@ fun BikeScreen(app: YezdiApp, onOpenRecorder: () -> Unit = {}) {
     val ride by app.rideRecorder.live.collectAsStateWithLifecycle()
     var showPicker by remember { mutableStateOf(false) }
     var showGuide by remember { mutableStateOf(false) }
-    val riding = BikeCheck.isRiding(live, recording = ride != null)
+    // The engine runs or the bike moves. One late reply must not end the riding view, so silence only does so after 5 s.
+    val active = BikeCheck.isRiding(live, recording = false)
+    val silent = live?.stale == true
+    var wasActive by remember { mutableStateOf(false) }
+    LaunchedEffect(active, silent) {
+        if (silent) delay(5_000)
+        wasActive = active
+    }
+    val riding = ride != null || active || silent && wasActive
 
     // A phone mounted on the handlebar shouldn't go dark.
     KeepScreenOn(riding || state is ObdState.Connected)

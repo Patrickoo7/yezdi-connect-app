@@ -101,7 +101,8 @@ private const val SIDEWAYS = "w891dp-h411dp-land-420dpi"
 /** Tall enough to show everything on the tab at once. */
 private const val WHOLE_PAGE = "w411dp-h2400dp-port-420dpi"
 
-private const val STEP_MS = 100L
+/** Six frames: the test clock rounds up to whole ones. */
+private const val STEP_MS = 96L
 
 /** The Bike tab at Galaxy M31 size: what it says, and pictures of every state with -Pscreenshots. */
 @RunWith(AndroidJUnit4::class)
@@ -606,7 +607,7 @@ class BikeScreenTest {
         compose.onNodeWithText("Looks fine").assertIsDisplayed()
     }
 
-    @Test fun `starting and stopping a healthy engine shows no warning`() {
+    @Test fun `starting and stopping a healthy engine shows no battery warning`() {
         app.obd.showSample(adapter, engineOff, noCodes)
         openBike()
         // The voltage is only read every 2.3 s, so start at different moments of that turn.
@@ -620,9 +621,77 @@ class BikeScreenTest {
             assertTrue("the voltage never looked wrong", ride.any { BikeCheck.isRunning(it.live) && it.live!!.volts!! < 13 })
             ride.forEach {
                 show(it)
-                assertEquals("engine started after $connectedMs ms", nothing, warnings())
+                val expected = if (it.live!!.stale) listOf("No answer from the bike") else nothing
+                assertEquals("engine started after $connectedMs ms", expected, warnings())
             }
         }
+    }
+
+    /** The unit of the speed: only the riding view has it. */
+    private fun ridingViewIsThere() = isThere("km/h")
+
+    /** Without a recorded ride, only the adapter knows that the bike is moving. */
+    private fun replayRide(lengthMs: Long, script: suspend SimBike.() -> Unit): List<Pair<Moment, Boolean>> {
+        app.obd.showSample(adapter, cruising, noCodes)
+        openBike()
+        return record(SimBike().apply { ride() }, connectedMs = 5_000, lengthMs, script).map {
+            show(it)
+            it to ridingViewIsThere()
+        }
+    }
+
+    private suspend fun SimBike.missOneReply() {
+        silent = true
+        delay(1_000)
+        silent = false
+    }
+
+    @Test fun `one late reply doesn't end the riding view`() {
+        val ride = replayRide(lengthMs = 6_000) { missOneReply() }
+        assertTrue("no reply was late", ride.any { (moment, _) -> moment.live!!.stale })
+        assertTrue("the riding view left the screen", ride.all { (_, there) -> there })
+    }
+
+    @Test fun `turning the key off ends the riding view after 5 s`() {
+        val ride = replayRide(lengthMs = 12_000) { ignition = false }
+        val silentFrom = ride.indexOfFirst { (moment, _) -> moment.live!!.stale }
+        val end = ride.indexOfFirst { (_, there) -> !there }
+        assertEquals(5_000.0, (end - silentFrom) * STEP_MS.toDouble(), 1.5 * STEP_MS)
+        assertTrue("it came back", ride.drop(end).none { (_, there) -> there })
+        compose.onNodeWithText("No answer from the bike").assertIsDisplayed()
+    }
+
+    @Test fun `stopping the engine ends the riding view at once, also when the key follows`() {
+        val ride = replayRide(lengthMs = 8_000) {
+            stop()
+            delay(1_000)
+            ignition = false
+        }
+        val engineOff = ride.indexOfFirst { (moment, _) -> BikeCheck.fresh(moment.live, ObdPid.RPM) == 0.0 }
+        assertTrue(ride.take(engineOff).all { (_, there) -> there })
+        assertTrue("the bike never fell silent", ride.last().first.live!!.stale)
+        assertTrue("still there, or back again", ride.drop(engineOff).none { (_, there) -> there })
+    }
+
+    @Test fun `a lost adapter ends the riding view at once`() {
+        app.obd.showSample(adapter, cruising, noCodes)
+        openBike()
+        show(Moment(adapter, cruising.copy(stale = true), noCodes))
+        assertTrue(ridingViewIsThere())
+        app.obd.showSample(adapterFailed, null, noCodes)
+        while (!isThere(adapterFailed.message)) compose.mainClock.advanceTimeByFrame()
+        assertFalse("not even for one more frame", ridingViewIsThere())
+    }
+
+    @Test fun `ending a recorded ride during a long silence ends the riding view at once`() {
+        recordRide(kmh = 41.0)
+        app.obd.showSample(adapter, cruising, noCodes)
+        openBike()
+        show(Moment(adapter, cruising.copy(stale = true), noCodes), forMs = 6_000)
+        assertTrue(ridingViewIsThere())
+        runBlocking { app.rideRecorder.stop(System.currentTimeMillis()) }
+        compose.mainClock.advanceTimeBy(STEP_MS)
+        assertFalse(ridingViewIsThere())
     }
 
     @Test fun `adapter goes silent in the middle of a recorded ride`() {
