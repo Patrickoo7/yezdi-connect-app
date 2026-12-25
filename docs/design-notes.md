@@ -65,10 +65,10 @@ back to the top when the view changes.
 
 - Rev strip at the top, only when the bike gives RPM: 0 to 9 thousand, edge to edge, with an orange
   needle. From 8,000 it is hatched and numbered in red, and the bar fills red. If the bike stops
-  answering for a moment, the strip stays without its needle, so the speed doesn't jump. The
-  riding view then stays for 5 seconds.
+  answering for a moment, the strip stays without its needle, so the speed doesn't jump, and an
+  old reading keeps its row, with a dash. The riding view then stays for 5 seconds.
 - Speed, very large. Its field is always three digits wide, so its size does not change between
-  9, 90 and 100. "from GPS" shows under km/h when the phone supplies it.
+  9, 90 and 100. "from GPS" shows above km/h when the phone supplies it.
 - A warning strip, only when there is something to say. Fault codes wait for the parked view.
 - A few readings: Engine, Battery, This trip (est.), Distance. With no adapter: Distance, Time,
   Top speed.
