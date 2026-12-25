@@ -13,7 +13,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.ui.graphics.Color
 import com.google.android.gms.maps.model.MapStyleOptions
 import com.yezdiconnect.app.nav.Maneuver
 import androidx.compose.foundation.layout.Arrangement
@@ -214,7 +213,7 @@ private fun NavigateBar() {
             onClick = go,
             modifier = Modifier.padding(start = 8.dp).height(52.dp),
             shape = MaterialTheme.shapes.small,
-            colors = ButtonDefaults.buttonColors(containerColor = YezdiColors.Accent, contentColor = Color.White),
+            colors = ButtonDefaults.buttonColors(containerColor = YezdiColors.Accent, contentColor = YezdiColors.OnAccent),
         ) { Text(stringResource(R.string.navigate), style = MaterialTheme.typography.labelLarge) }
     }
 }

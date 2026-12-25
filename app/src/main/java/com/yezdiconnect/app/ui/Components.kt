@@ -115,7 +115,7 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
         shape = MaterialTheme.shapes.small,
         colors = ButtonDefaults.buttonColors(
             containerColor = YezdiColors.Accent,
-            contentColor = Color.White,
+            contentColor = YezdiColors.OnAccent,
             disabledContainerColor = YezdiColors.Accent.copy(alpha = 0.45f),
             disabledContentColor = Color.White.copy(alpha = 0.6f),
         ),

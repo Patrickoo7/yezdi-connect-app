@@ -28,7 +28,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -159,7 +158,7 @@ private fun PermissionItem(title: String, why: String, granted: Boolean, onGrant
                     onClick = onGrant,
                     modifier = Modifier.padding(start = 12.dp),
                     shape = MaterialTheme.shapes.small,
-                    colors = ButtonDefaults.buttonColors(containerColor = YezdiColors.Accent, contentColor = Color.White),
+                    colors = ButtonDefaults.buttonColors(containerColor = YezdiColors.Accent, contentColor = YezdiColors.OnAccent),
                 ) { Text(stringResource(R.string.grant), style = MaterialTheme.typography.labelLarge) }
             }
         }

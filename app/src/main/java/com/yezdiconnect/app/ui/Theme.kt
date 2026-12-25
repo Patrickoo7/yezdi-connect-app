@@ -26,6 +26,8 @@ object YezdiColors {
     val Text = Color(0xFFE8EAF0)
     val Muted = Color(0xFF8A90A2)
     val Accent = Color(0xFFFF5A1F)
+    /** Text on [Accent]: dark, because white on this orange is hard to read in the sun (3.1 to 1). */
+    val OnAccent = Color(0xFF0F1115)
     val Ok = Color(0xFF2FB673)
     val Warn = Color(0xFFE8C547)
     val WarnBg = Color(0xFF3A3420)
@@ -40,7 +42,7 @@ val InstrumentFont = FontFamily(Font(R.font.b612_bold, FontWeight.Bold))
 
 private val colors = darkColorScheme(
     primary = YezdiColors.Accent,
-    onPrimary = Color.White,
+    onPrimary = YezdiColors.OnAccent,
     primaryContainer = YezdiColors.Accent.copy(alpha = 0.18f),
     onPrimaryContainer = YezdiColors.Accent,
     secondary = YezdiColors.Ok,
