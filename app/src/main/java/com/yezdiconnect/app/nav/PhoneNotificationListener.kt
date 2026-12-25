@@ -26,6 +26,12 @@ class PhoneNotificationListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         app.diag.log("NAV", "Notification access connected")
+        // Navigation may have ended (or moved on) while we were disconnected.
+        clearNavigation()
+        // Can be null or throw right after connecting.
+        runCatching { activeNotifications }.getOrNull()
+            ?.filter { it.packageName == GOOGLE_MAPS }
+            ?.forEach(::onNotificationPosted)
     }
 
     override fun onListenerDisconnected() {
@@ -46,12 +52,14 @@ class PhoneNotificationListener : NotificationListenerService() {
         val wasNavigation = sbn.key == navKey
         app.diag.log("NAV", "Google Maps notification removed (${if (wasNavigation) "navigation ended" else "not navigation"})")
         lastMapsLog = null
-        if (wasNavigation) {
-            navKey = null
-            lastSentManeuver = null
-            NavigationState.update(null, null)
-            dash.clearNavigation()
-        }
+        if (wasNavigation) clearNavigation()
+    }
+
+    private fun clearNavigation() {
+        navKey = null
+        lastSentManeuver = null
+        NavigationState.update(null)
+        dash.clearNavigation()
     }
 
     /**
@@ -68,7 +76,7 @@ class PhoneNotificationListener : NotificationListenerService() {
         // (e.g. a "Rerouting…" update without a turn).
         if (maneuver == null && sbn.key != navKey) return
         navKey = sbn.key
-        NavigationState.update(maneuver, lines.filterNotNull().joinToString(" | "))
+        NavigationState.update(maneuver)
         // Google Maps reposts the notification often; only send real changes to the dash.
         if (maneuver != null && maneuver != lastSentManeuver) {
             lastSentManeuver = maneuver
@@ -104,9 +112,7 @@ class PhoneNotificationListener : NotificationListenerService() {
         if (sbn.packageName == packageName) return
         val from = sbn.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: return
         app.diag.log("ALERT", "$kind via ${sbn.packageName} (name not logged)")
-        val alert = PhoneAlert(kind, from, sbn.packageName, sbn.postTime)
-        NavigationState.alert(alert)
-        dash.showAlert(alert)
+        dash.showAlert(PhoneAlert(kind, from, sbn.packageName, sbn.postTime))
     }
 
     companion object {

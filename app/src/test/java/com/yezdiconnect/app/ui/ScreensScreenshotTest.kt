@@ -47,7 +47,7 @@ class ScreensScreenshotTest {
     private fun shot(name: String) = compose.onRoot().captureRoboImage("build/screenshots/$name.png")
 
     @Test fun map() {
-        NavigationState.update(ManeuverParser.parse("350 m", "Turn left onto MG Road"), "350 m | Turn left onto MG Road")
+        NavigationState.update(ManeuverParser.parse("350 m", "Turn left onto MG Road"))
         compose.setContent { YezdiAppUi(app) }
         shot("1-map")
     }

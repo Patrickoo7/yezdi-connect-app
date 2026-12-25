@@ -169,10 +169,6 @@
     <string name="setup_subtitle">Allow these once so everything works on the move</string>
     <string name="section_permissions">Permissions</string>
     <string name="bike_waiting_protocol">Speed, gear, odometer, range and turn arrows on the dash come from the bike\'s own Bluetooth. That link is built once the bike data tasks are done (docs/YOUR-TASKS.txt).</string>
-    <string name="dash_last_sent">Would send to dash</string>
-    <string name="maps_last_notification">Last Google Maps navigation text</string>
-    <string name="last_alert">Last call/message alert</string>
-    <string name="nothing_yet">Nothing yet</string>
 
     <string name="perm_location">Location</string>
     <string name="perm_location_why">Shows you on the map and records rides.</string>

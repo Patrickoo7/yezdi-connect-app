@@ -24,7 +24,7 @@ class YezdiApp : Application() {
     val database by lazy { RideDatabase.create(this) }
     val rideRecorder by lazy { RideRecorder(database.rides()) }
     /** Replaced by the real Bluetooth dash link once the protocol is known. */
-    val dash by lazy { LoggingDashLink() }
+    val dash by lazy { LoggingDashLink(diag) }
     val obd by lazy { ObdManager(this, appScope, diag) }
     val bikeRecorder by lazy { BikeRecorder(this, appScope, diag) }
 

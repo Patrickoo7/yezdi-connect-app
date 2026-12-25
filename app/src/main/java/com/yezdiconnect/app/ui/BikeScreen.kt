@@ -49,7 +49,6 @@ import com.yezdiconnect.app.R
 import com.yezdiconnect.app.YezdiApp
 import com.yezdiconnect.app.bike.RecorderState
 import com.yezdiconnect.app.diag.DiagReport
-import com.yezdiconnect.app.nav.NavigationState
 import com.yezdiconnect.app.ble.DeviceScanner
 import com.yezdiconnect.app.obd.ObdAdapters
 import com.yezdiconnect.app.obd.FaultCodes
@@ -93,7 +92,6 @@ fun BikeScreen(app: YezdiApp, onOpenRecorder: () -> Unit = {}) {
         SectionLabel(stringResource(R.string.section_bike_bluetooth))
         RecorderCard(app, onOpenRecorder)
         NoticeBox(stringResource(R.string.bike_waiting_protocol))
-        DashTestCards(app)
     }
 
     if (showPicker) AdapterPicker(app, onDismiss = { showPicker = false })
@@ -362,26 +360,5 @@ private fun RecorderCard(app: YezdiApp, onOpen: () -> Unit) {
             color = if (recording) YezdiColors.Accent else YezdiColors.Muted,
         )
         PrimaryButton(stringResource(R.string.rec_open), onClick = onOpen, modifier = Modifier.padding(top = 14.dp))
-    }
-}
-
-@Composable
-private fun DashTestCards(app: YezdiApp) {
-    val lastSent by app.dash.lastSent.collectAsStateWithLifecycle()
-    val raw by NavigationState.lastRaw.collectAsStateWithLifecycle()
-    val alert by NavigationState.lastAlert.collectAsStateWithLifecycle()
-    DebugCard(stringResource(R.string.dash_last_sent), lastSent ?: stringResource(R.string.nothing_yet))
-    DebugCard(stringResource(R.string.maps_last_notification), raw ?: stringResource(R.string.nothing_yet))
-    DebugCard(
-        stringResource(R.string.last_alert),
-        alert?.let { "${it.kind}: ${it.from} (${it.app})" } ?: stringResource(R.string.nothing_yet),
-    )
-}
-
-@Composable
-private fun DebugCard(title: String, body: String) {
-    SurfaceCard {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        Text(body, style = MaterialTheme.typography.bodySmall, color = YezdiColors.Muted, fontFamily = FontFamily.Monospace)
     }
 }

@@ -84,4 +84,33 @@ class ManeuverParserTest {
         assertEquals(ManeuverType.MERGE, ManeuverParser.parse("500 m", "Merge onto NH 48")!!.type)
         assertEquals(ManeuverType.DESTINATION, ManeuverParser.parse("Arriving at Lalbagh")!!.type)
     }
+
+    @Test fun `road names containing eta keep their distance`() {
+        val a = ManeuverParser.parse("In 200 m, turn left onto Suryapeta Road")!!
+        assertEquals(200.0, a.distance!!.meters, 0.001)
+        assertEquals("Suryapeta Road", a.road)
+        val b = ManeuverParser.parse("In 300 m, turn right onto Geeta Colony Road")!!
+        assertEquals(300.0, b.distance!!.meters, 0.001)
+        assertEquals("Geeta Colony Road", b.road)
+    }
+
+    @Test fun `distance and turn on one line`() {
+        for (sep in listOf(" · ", " - ", " – ")) {
+            val m = ManeuverParser.parse("200 m${sep}Turn left onto MG Road", null, null, "12 min · 4.5 km · 10:42 ETA")!!
+            assertEquals(sep, ManeuverType.TURN_LEFT, m.type)
+            assertEquals(sep, 200.0, m.distance!!.meters, 0.001)
+            assertEquals(sep, "MG Road", m.road)
+        }
+    }
+
+    @Test fun `road stops at the first comma`() {
+        assertEquals("MG Road", ManeuverParser.parse("Turn left onto MG Road, then turn right")!!.road)
+        assertEquals("100 Feet Rd", ManeuverParser.parse("Turn right onto 100 Feet Rd, Indiranagar")!!.road)
+    }
+
+    @Test fun `any trip summary is not a step distance`() {
+        for (summary in listOf("12 min · 4.5 km · 10:42 ETA", "1 hr 5 min · 62 km", "4.5 km · 10:42", "1 h 5 min (62 km)")) {
+            assertNull(summary, ManeuverParser.parse("Turn right", summary)!!.distance)
+        }
+    }
 }

@@ -17,7 +17,9 @@ object ManeuverParser {
         """(?<![\w.])(\d+(?:[.,]\d+)?)\s*(km|m|mi|ft|yd)\b""",
         RegexOption.IGNORE_CASE,
     )
-    private val roadRegex = Regex("""\b(?:onto|on to|toward|towards|on|into|via)\s+(.+)$""", RegexOption.IGNORE_CASE)
+    private val roadRegex = Regex("""\b(?:onto|on to|toward|towards|on|into|via)\s+([^,\n]+)""", RegexOption.IGNORE_CASE)
+    /** "ETA", a duration or a clock time. No "." clock: "1.25 km" is a distance. */
+    private val tripSummaryRegex = Regex("""\bETA\b|\b\d+\s*(?:mins?|h|hrs?|hours?)\b|\b\d{1,2}:\d{2}\b""", RegexOption.IGNORE_CASE)
     private val exitRegex = Regex("""\b(\d+)(?:st|nd|rd|th)\s+exit\b""", RegexOption.IGNORE_CASE)
     private val wordExits = listOf("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth")
 
@@ -47,10 +49,9 @@ object ManeuverParser {
         val texts = lines.filterNotNull().map { it.trim() }.filter { it.isNotEmpty() }
         if (texts.isEmpty()) return null
 
-        // The sub text ("12 min · 4.5 km · 10:42 ETA") also contains a distance, so prefer
-        // the first line whose distance is not part of a "·"-separated trip summary.
+        // The sub text ("12 min · 4.5 km · 10:42 ETA") also contains a distance, so skip trip summaries.
         val distance = texts.firstNotNullOfOrNull { line ->
-            if (line.contains('·') || line.contains("ETA", ignoreCase = true)) null else parseDistance(line)
+            if (tripSummaryRegex.containsMatchIn(line)) null else parseDistance(line)
         }
 
         val instruction = texts.firstOrNull { line -> typeRules.any { (r, _) -> r.containsMatchIn(line) } }
@@ -84,9 +85,7 @@ object ManeuverParser {
     }
 
     private fun parseRoad(instruction: String): String? {
-        // Drop a leading distance ("In 200 m, turn left onto X") before looking for the road.
-        val text = instruction.substringAfter(", ", instruction)
-        return roadRegex.find(text)?.groupValues?.get(1)?.trim()?.trimEnd('.')?.takeIf { it.isNotEmpty() }
+        return roadRegex.find(instruction)?.groupValues?.get(1)?.trim()?.trimEnd('.')?.takeIf { it.isNotEmpty() }
     }
 
     private fun parseExit(instruction: String): Int? {
