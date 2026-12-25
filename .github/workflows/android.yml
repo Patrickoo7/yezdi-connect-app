@@ -29,9 +29,6 @@ jobs:
         run: ./gradlew :app:lintDebug
 
       - name: Build debug APK
-        # Optional: add a repository secret named MAPS_API_KEY so the APK shows Google Maps.
-        env:
-          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
         run: ./gradlew :app:assembleDebug
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
