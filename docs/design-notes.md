@@ -21,6 +21,7 @@ No code, images, logos or text were copied.
 | warn | `#E8C547` on `#3A3420` | notice boxes |
 | error | `#FF7A6B` on `#3A1F1F` | error / disconnected banner |
 | stop | `#F03A31` | red zone of the rev strip, engine too hot |
+| stopBg | `#D32F2F` | background of the red warning, with white text |
 
 Text on orange is dark: white on this orange has a contrast of only 3.1 to 1, which is hard to read
 in the sun. Dark has 6.1 to 1.
@@ -63,7 +64,9 @@ back to the top when the view changes.
 **Riding view** (`ui/RidingPanel.kt`), sized to the screen. It ignores the phone's font setting.
 
 - Rev strip at the top, only when the bike gives RPM: 0 to 9 thousand, edge to edge, with an orange
-  needle. From 8,000 it is hatched and numbered in red, and the bar fills red.
+  needle. From 8,000 it is hatched and numbered in red, and the bar fills red. If the bike stops
+  answering for a moment, the strip stays without its needle, so the speed doesn't jump. The
+  riding view then stays for 5 seconds.
 - Speed, very large. Its field is always three digits wide, so its size does not change between
   9, 90 and 100. "from GPS" shows under km/h when the phone supplies it.
 - A warning strip, only when there is something to say. Fault codes wait for the parked view.
@@ -88,4 +91,5 @@ tab only, never for words.
 | amber | keep an eye on it (engine running hot, battery, faults, no answer) |
 | red | stop (engine too hot), and the rev red zone |
 
-Amber and red warning strips have dark text.
+The amber warning strip has dark text. The red one has white text on the deeper red, because
+dark text on red is the hardest to read in daylight.
