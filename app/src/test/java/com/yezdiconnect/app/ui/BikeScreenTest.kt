@@ -1,6 +1,7 @@
 package com.yezdiconnect.app.ui
 
 import android.bluetooth.BluetoothManager
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.view.View
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -125,10 +126,10 @@ class BikeScreenTest {
     @Composable
     private fun Panel(
         speed: Double?, rpm: Double? = 4_180.0, fromGps: Boolean = false, warning: RidingWarning? = null,
-        sideways: Boolean = false, visible: Dp = if (sideways) 300.dp else 640.dp,
+        sideways: Boolean = false, visible: Dp = if (sideways) 300.dp else 640.dp, hasRevs: Boolean = rpm != null,
     ) = YezdiTheme {
         Column(Modifier.background(YezdiColors.Background).verticalScroll(rememberScrollState())) {
-            RidingPanel(speed, rpm, fromGps, warning, fourReadings, sideways, Modifier.fillMaxWidth().heightIn(min = visible).testTag("panel"))
+            RidingPanel(speed, rpm, hasRevs, fromGps, warning, fourReadings, sideways, Modifier.fillMaxWidth().heightIn(min = visible).testTag("panel"))
         }
     }
 
@@ -178,6 +179,32 @@ class BikeScreenTest {
         rpm = 8_600.0
         compose.waitForIdle()
         assertEquals(YezdiColors.Stop, fillBehindNeedle())
+    }
+
+    @Test fun `the strip stays without needle and fill while the revs are unknown`() {
+        var rpm by mutableStateOf<Double?>(4_500.0)
+        compose.setContent { Panel(speed = 62.0, rpm = rpm, hasRevs = true) }
+        fun pixels(heightDp: Int): List<Color> {
+            val panel = compose.onNodeWithTag("panel").captureToImage().asAndroidBitmap()
+            return (0 until heightDp * panel.width / 411).flatMap { y -> (0 until panel.width).map { x -> Color(panel.getPixel(x, y)) } }
+        }
+        val needle = needleCentre()
+        val numerals = pixels(27)
+
+        rpm = null
+        compose.waitForIdle()
+        assertEquals("the numerals stay", numerals, pixels(27))
+        val strip = pixels(80)
+        assertFalse("needle", YezdiColors.Accent in strip)
+        val barLeftEnd = strip[50 * 1078 / 411 * 1078]
+        assertEquals("fill", YezdiColors.Outline, barLeftEnd)
+        compose.onAllNodes(hasContentDescription("rpm", substring = true)).assertCountEquals(0)
+
+        val back = compose.mainClock.currentTime
+        rpm = 4_500.0
+        compose.waitForIdle()
+        assertTrue("back at once, without sweeping up for 250 ms", compose.mainClock.currentTime - back < 200)
+        assertEquals("in its place", needle, needleCentre(), 0f)
     }
 
     private fun strip() = compose.onNode(hasContentDescription("rpm", substring = true)).captureToImage().asAndroidBitmap()
@@ -351,6 +378,13 @@ class BikeScreenTest {
         tapBikeTab()
     }
 
+    /** With the M31's status bar and three buttons, and sideways also its camera. */
+    private fun openBikeOnPhone(fontScale: Float = 1f) {
+        if (app.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
+            openBike(fontScale, Insets.of(0, 63, 0, 0), Insets.of(0, 0, 126, 0), camera = Insets.of(80, 0, 0, 0))
+        else openBike(fontScale, Insets.of(0, 87, 0, 0), Insets.of(0, 0, 0, 126))
+    }
+
     /** Also waits for the database: once the fuel section has its content, the page stands still. */
     private fun tapBikeTab() {
         tab("Bike").performClick()
@@ -443,15 +477,24 @@ class BikeScreenTest {
         compose.onNodeWithText("Adapter not connected").assertIsDisplayed()
     }
 
-    @Test fun `old readings are not shown as current while riding`() {
+    @Test fun `old readings are not shown as current while riding, but keep their rows`() {
         recordRide(kmh = 58.0)
         app.obd.showSample(adapter, cruising.copy(stale = true, batteryVolts = 12.6), noCodes)
         openBike()
         speed("58 kilometres per hour").assertIsDisplayed()
         compose.onNodeWithText("12.6").assertIsDisplayed()
         compose.onNodeWithText("86").assertDoesNotExist()
+        compose.onNodeWithText("Engine").assertIsDisplayed().assert(hasText("–"))
         compose.onAllNodes(hasContentDescription("rpm", substring = true)).assertCountEquals(0)
         compose.onAllNodesWithText("No answer from the bike").onFirst().assertIsDisplayed()
+        shot("3a2-riding-no-answer")
+
+        // An adapter without a meter of its own: the voltage comes from the bike, and gets old with it.
+        val fromBike = cruising.copy(values = cruising.values + (ObdPid.MODULE_VOLTAGE to 13.9), batteryVolts = 0.0)
+        app.obd.showSample(adapter, fromBike, noCodes)
+        compose.onNodeWithText("Battery").assert(hasText("13.9"))
+        app.obd.showSample(adapter, fromBike.copy(stale = true), noCodes)
+        compose.onNodeWithText("Battery").assert(hasText("–"))
     }
 
     @Test fun `starting to ride brings the riding view into sight`() {
@@ -469,19 +512,17 @@ class BikeScreenTest {
         compose.onAllNodesWithText("Engine").assertCountEquals(1)
     }
 
-    @Test fun `largest font leaves everything whole and on screen, upright`() =
-        assertAllWhole("3i-largest-font", Insets.of(0, 87, 0, 0), Insets.of(0, 0, 0, 126))
+    @Test fun `largest font leaves everything whole and on screen, upright`() = assertAllWhole("3i-largest-font")
 
     @Test
     @Config(qualifiers = SIDEWAYS)
-    fun `largest font leaves everything whole and on screen, sideways`() =
-        assertAllWhole("3i2-largest-font-sideways", Insets.of(0, 63, 0, 0), Insets.of(0, 0, 126, 0), camera = Insets.of(80, 0, 0, 0))
+    fun `largest font leaves everything whole and on screen, sideways`() = assertAllWhole("3i2-largest-font-sideways")
 
     /** With the most to show: three digits, the longest warning and four readings. */
-    private fun assertAllWhole(shot: String, statusBar: Insets, buttons: Insets, camera: Insets = Insets.NONE) {
+    private fun assertAllWhole(shot: String) {
         recordRide(kmh = 117.0)
         app.obd.showSample(adapter, live(rpm = 7_300.0, speed = 118.0, celsius = 121.0, volts = 13.9), noCodes)
-        openBike(fontScale = 2f, statusBar, buttons, camera)
+        openBikeOnPhone(fontScale = 2f)
         shot(shot)
         fun place(node: SemanticsNodeInteraction) = node.assertIsDisplayed().getUnclippedBoundsInRoot()
         val digits = speed("118 kilometres per hour")
@@ -692,6 +733,29 @@ class BikeScreenTest {
         runBlocking { app.rideRecorder.stop(System.currentTimeMillis()) }
         compose.mainClock.advanceTimeBy(STEP_MS)
         assertFalse(ridingViewIsThere())
+    }
+
+    @Test fun `one late reply moves nothing, upright`() = assertLateReplyMovesNothing()
+
+    @Test
+    @Config(qualifiers = SIDEWAYS)
+    fun `one late reply moves nothing, sideways`() = assertLateReplyMovesNothing()
+
+    /** With a recorded ride, so that GPS takes over the speed meanwhile. */
+    private fun assertLateReplyMovesNothing() {
+        recordRide(kmh = 41.0)
+        app.obd.showSample(adapter, cruising, noCodes)
+        openBikeOnPhone()
+        val places = record(SimBike().apply { ride() }, connectedMs = 5_000, lengthMs = 5_000) { missOneReply() }.map {
+            show(it)
+            val speed = compose.onNode(hasContentDescription("kilometres per hour", substring = true))
+            Triple(it.live!!.stale, speed.getBoundsInRoot(), speed.lastDigitEnd())
+        }
+        assertEquals("before, during and after", listOf(false, true, false), places.map { it.first }.fold(emptyList<Boolean>()) { seen, now -> if (seen.lastOrNull() == now) seen else seen + now })
+        places.forEach { (stale, place, digitEnd) ->
+            assertEquals("stale: $stale", places[0].second, place)
+            assertEquals("stale: $stale", places[0].third, digitEnd, 1f)
+        }
     }
 
     @Test fun `adapter goes silent in the middle of a recorded ride`() {

@@ -147,9 +147,11 @@ private fun RidingView(state: ObdState, live: ObdLive?, ride: LiveRide?, modifie
         ride != null && state is ObdState.Failed -> RidingWarning(stringResource(R.string.banner_obd_failed), stop = false)
         else -> null
     }
+    val given = live?.values.orEmpty()
     val readings = buildList {
-        BikeCheck.fresh(live, ObdPid.COOLANT_TEMP)?.let { add(Reading(stringResource(R.string.stat_engine), number(it), "°C")) }
-        live?.volts?.let { add(Reading(stringResource(R.string.stat_battery), number(it, 1), "V")) }
+        // An old reading keeps its row, with a dash, so that one late reply moves nothing.
+        if (ObdPid.COOLANT_TEMP in given) add(Reading(stringResource(R.string.stat_engine), number(BikeCheck.fresh(live, ObdPid.COOLANT_TEMP)), "°C"))
+        if (live?.volts != null || ObdPid.MODULE_VOLTAGE in given) add(Reading(stringResource(R.string.stat_battery), number(live?.volts, 1), "V"))
         live?.tripKmPerLitre?.let { add(Reading(stringResource(R.string.stat_trip_economy), number(it), "km/l")) }
         ride?.let {
             add(distance(it.distanceMeters))
@@ -162,6 +164,7 @@ private fun RidingView(state: ObdState, live: ObdLive?, ride: LiveRide?, modifie
     RidingPanel(
         speedKmh = BikeCheck.speed(live, ride?.speedKmh),
         rpm = BikeCheck.fresh(live, ObdPid.RPM),
+        hasRevs = ObdPid.RPM in given,
         fromGps = ride != null && BikeCheck.fresh(live, ObdPid.SPEED) == null,
         warning = warning,
         readings = readings,

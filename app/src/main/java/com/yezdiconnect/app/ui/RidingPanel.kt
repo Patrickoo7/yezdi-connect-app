@@ -28,6 +28,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -59,8 +60,8 @@ data class Reading(val label: String, val value: String, val unit: String)
 /** [stop] is red: pull over. Otherwise amber: keep an eye on it. */
 data class RidingWarning(val text: String, val stop: Boolean)
 
-/** A number for [InstrumentFont], which only has the digits 0 to 9, whatever language the phone is in. */
-fun number(value: Double, decimals: Int = 0): String = String.format(Locale.ROOT, "%.${decimals}f", value)
+/** A number for [InstrumentFont], which only has the digits 0 to 9, whatever language the phone is in; a dash when it is unknown. */
+fun number(value: Double?, decimals: Int = 0): String = if (value == null) "–" else String.format(Locale.ROOT, "%.${decimals}f", value)
 
 private val MARGIN = 16.dp
 private val STRIP_HEIGHT = 80.dp
@@ -78,11 +79,15 @@ private const val DIGIT_HEIGHT = 0.8f
 /** Three digits without the air at both ends, so that the figures themselves line up with the rest. */
 private const val SPEED_WIDTH = 3 * DIGIT_WIDTH - 2 * DIGIT_AIR
 
-/** What the rider sees at a glance. Its minimum height is the visible height, which it fills. */
+/**
+ * What the rider sees at a glance. Its minimum height is the visible height, which it fills.
+ * With an adapter that [hasRevs], the strip stays while [rpm] is unknown for a moment, so that nothing moves.
+ */
 @Composable
 fun RidingPanel(
     speedKmh: Double?,
     rpm: Double?,
+    hasRevs: Boolean,
     fromGps: Boolean,
     warning: RidingWarning?,
     readings: List<Reading>,
@@ -95,9 +100,9 @@ fun RidingPanel(
     val right = MARGIN + sides.calculateRightPadding(LayoutDirection.Ltr)
     BoxWithConstraints(modifier) {
         val width = maxWidth
-        val visible = (minHeight - if (rpm == null) 0.dp else STRIP_HEIGHT).coerceAtLeast(0.dp)
+        val visible = (minHeight - if (hasRevs) STRIP_HEIGHT else 0.dp).coerceAtLeast(0.dp)
         Column {
-            if (rpm != null) RevStrip(rpm, left, right)
+            if (hasRevs) RevStrip(rpm, left, right)
             if (sideways) {
                 val byWidth = (width / 2 - left - MARGIN - UNIT_WIDTH) / SPEED_WIDTH
                 val byHeight = ((visible - 85.dp) / DIGIT_HEIGHT).coerceAtLeast(MIN_DIGITS) // a warning of two lines fits below
@@ -128,16 +133,20 @@ private object SpeedInTheMiddle : Arrangement.Vertical {
     }
 }
 
-/** The tachometer: its bar runs off both edges of the screen, while the scale starts and ends [left] and [right] of them. */
+/**
+ * The tachometer: its bar runs off both edges of the screen, while the scale starts and ends [left] and [right] of them.
+ * While the revs are unknown, it has no needle and no fill; both come back in the right place, without sweeping up from 0.
+ */
 @Composable
-private fun RevStrip(rpm: Double, left: Dp, right: Dp) {
-    val at by animateFloatAsState((rpm / BikeCheck.MAX_RPM).coerceIn(0.0, 1.0).toFloat(), tween(250), label = "revs")
-    val spoken = stringResource(R.string.revs_spoken, String.format(Locale.ROOT, "%,d", (rpm / 100).roundToInt() * 100))
+private fun RevStrip(rpm: Double?, left: Dp, right: Dp) {
+    val needle = rpm?.let { animateFloatAsState((it / BikeCheck.MAX_RPM).coerceIn(0.0, 1.0).toFloat(), tween(250), label = "revs") }
+    val spoken = rpm?.let { stringResource(R.string.revs_spoken, String.format(Locale.ROOT, "%,d", (it / 100).roundToInt() * 100)) }
     val unit = stringResource(R.string.revs_unit)
     val texts = rememberTextMeasurer(cacheSize = 11)
     val numeral = fixedStyle(20.dp).copy(fontFamily = InstrumentFont)
     val small = fixedStyle(12.dp)
-    Canvas(Modifier.fillMaxWidth().height(STRIP_HEIGHT).semantics { contentDescription = spoken }) {
+    Canvas(Modifier.fillMaxWidth().height(STRIP_HEIGHT).semantics { if (spoken != null) contentDescription = spoken }) {
+        val at = needle?.value
         val halfDigit = 20.dp.toPx() * DIGIT_WIDTH / 2
         val zero = left.toPx() + halfDigit
         val nine = size.width - right.toPx() - halfDigit
@@ -156,8 +165,8 @@ private fun RevStrip(rpm: Double, left: Dp, right: Dp) {
                 line += gap
             }
         }
-        drawRect(YezdiColors.Text, Offset(0f, top), Size(x(at.coerceAtMost(redShare)), bar))
-        if (at > redShare) drawRect(red, Offset(x(redShare), top), Size(x(at) - x(redShare), bar))
+        if (at != null) drawRect(YezdiColors.Text, Offset(0f, top), Size(x(at.coerceAtMost(redShare)), bar))
+        if (at != null && at > redShare) drawRect(red, Offset(x(redShare), top), Size(x(at) - x(redShare), bar))
 
         for (revs in 0..BikeCheck.MAX_RPM.toInt() step 500) {
             val tick = x(revs / BikeCheck.MAX_RPM.toFloat())
@@ -173,7 +182,7 @@ private fun RevStrip(rpm: Double, left: Dp, right: Dp) {
         drawText(u, YezdiColors.Muted, Offset(left.toPx(), size.height - u.lastBaseline))
 
         // The dark edge keeps the needle visible in front of the red fill.
-        for ((color, w) in listOf(YezdiColors.Background to 9.dp.toPx(), YezdiColors.Accent to 5.dp.toPx())) {
+        if (at != null) for ((color, w) in listOf(YezdiColors.Background to 9.dp.toPx(), YezdiColors.Accent to 5.dp.toPx())) {
             drawRect(color, Offset(x(at) - w / 2, 28.dp.toPx()), Size(w, 38.dp.toPx()))
         }
     }
@@ -181,18 +190,17 @@ private fun RevStrip(rpm: Double, left: Dp, right: Dp) {
 
 @Composable
 private fun Speed(kmh: Double?, fromGps: Boolean, digits: Dp, modifier: Modifier) {
-    val shown = kmh?.let { number(it) }
-    val spoken = shown?.let { stringResource(R.string.speed_spoken, it) }
+    val spoken = kmh?.let { stringResource(R.string.speed_spoken, number(it)) }
     // The gap keeps the digits clear of the strip's words when there is no other room.
     Row(modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.End) {
         Text(
-            shown ?: "–",
+            number(kmh),
             Modifier
                 .width(digits * SPEED_WIDTH)
                 .requiredWidth(digits * (3 * DIGIT_WIDTH))
                 .alignByBaseline()
                 .semantics { if (spoken != null) contentDescription = spoken },
-            color = if (shown == null) YezdiColors.Muted else Color.White,
+            color = if (kmh == null) YezdiColors.Muted else Color.White,
             textAlign = TextAlign.Right,
             softWrap = false,
             maxLines = 1,
@@ -203,9 +211,10 @@ private fun Speed(kmh: Double?, fromGps: Boolean, digits: Dp, modifier: Modifier
                 lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both, LineHeightStyle.Mode.Tight),
             ),
         )
-        Column(Modifier.width(UNIT_WIDTH).padding(start = UNIT_GAP).alignByBaseline()) {
-            Text(stringResource(R.string.unit_kmh), softWrap = false, fontWeight = FontWeight.SemiBold, style = fixedStyle(22.dp))
+        // The note is above the unit, where it can't push the digits up when GPS takes over.
+        Column(Modifier.width(UNIT_WIDTH).padding(start = UNIT_GAP).alignBy(LastBaseline)) {
             if (fromGps) Text(stringResource(if (kmh == null) R.string.speed_waiting_gps else R.string.speed_from_gps), style = fixedStyle(14.dp))
+            Text(stringResource(R.string.unit_kmh), softWrap = false, fontWeight = FontWeight.SemiBold, style = fixedStyle(22.dp))
         }
     }
 }
