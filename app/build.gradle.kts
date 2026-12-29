@@ -6,15 +6,11 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
-// The Google Maps API key lives in local.properties (never committed):
-//   MAPS_API_KEY=your-key-here
+// The release signing key's details live in local.properties (never committed), see below.
 val localProps = Properties().apply {
     val f = rootProject.file("local.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
-val mapsApiKey: String = localProps.getProperty("MAPS_API_KEY")
-    ?: System.getenv("MAPS_API_KEY")
-    ?: ""
 
 android {
     namespace = "com.yezdiconnect.app"
@@ -24,10 +20,8 @@ android {
         applicationId = "com.yezdiconnect.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.5.1"
-        manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
-        buildConfigField("boolean", "MAPS_API_KEY_SET", mapsApiKey.isNotBlank().toString())
+        versionCode = 9
+        versionName = "0.5.2"
     }
 
     // Release signing key, also from local.properties (never committed):
@@ -87,8 +81,6 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.navigation.compose)
-    implementation(libs.maps.compose)
-    implementation(libs.play.services.location)
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
@@ -99,6 +91,7 @@ dependencies {
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)
     testImplementation(libs.androidx.test.junit)
+    testImplementation(libs.androidx.arch.core.runtime)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.test.manifest)

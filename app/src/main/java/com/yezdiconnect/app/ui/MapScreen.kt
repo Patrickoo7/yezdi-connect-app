@@ -1,6 +1,5 @@
 package com.yezdiconnect.app.ui
 
-import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.location.LocationManager
@@ -16,7 +15,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import com.google.android.gms.maps.model.MapStyleOptions
 import com.yezdiconnect.app.nav.Maneuver
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,8 +31,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,26 +46,14 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.core.location.LocationManagerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.google.android.gms.location.LocationServices
-import com.google.android.gms.maps.CameraUpdateFactory
-import com.google.android.gms.maps.model.CameraPosition
-import com.google.android.gms.maps.model.LatLng
-import com.google.maps.android.compose.GoogleMap
-import com.google.maps.android.compose.MapProperties
-import com.google.maps.android.compose.MapUiSettings
-import com.google.maps.android.compose.Polyline
-import com.google.maps.android.compose.rememberCameraPositionState
-import com.yezdiconnect.app.BuildConfig
 import com.yezdiconnect.app.R
 import com.yezdiconnect.app.YezdiApp
 import com.yezdiconnect.app.nav.NavigationState
 import com.yezdiconnect.app.nav.PhoneNotificationListener
 import com.yezdiconnect.app.rides.RideTrackingService
 
-private val INDIA_CENTER = LatLng(20.59, 78.96)
 private const val DOUBLE_TAP_MS = 1_000L
 
-@SuppressLint("MissingPermission") // guarded by hasLocation
 @Composable
 fun MapScreen(app: YezdiApp) {
     val context = LocalContext.current
@@ -89,55 +75,18 @@ fun MapScreen(app: YezdiApp) {
     }
     val live by app.rideRecorder.live.collectAsStateWithLifecycle()
     val maneuver by NavigationState.maneuver.collectAsStateWithLifecycle()
-    val camera = rememberCameraPositionState { position = CameraPosition.fromLatLngZoom(INDIA_CENTER, 4f) }
-    var mapLoaded by remember { mutableStateOf(false) }
 
-    // Center on the rider once when the screen opens.
-    LaunchedEffect(hasLocation, mapLoaded) {
-        if (!hasLocation || !mapLoaded) return@LaunchedEffect
-        LocationServices.getFusedLocationProviderClient(context).lastLocation.addOnSuccessListener { loc ->
-            if (loc != null && camera.position.zoom < 10f) {
-                camera.move(CameraUpdateFactory.newLatLngZoom(LatLng(loc.latitude, loc.longitude), 16f))
+    Column(Modifier.fillMaxSize().background(YezdiColors.Background)) {
+        Box(Modifier.weight(1f)) {
+            // The page asks for the position when it loads, so it has to load again once that is allowed.
+            key(hasLocation) { MapArea(app, live?.path.orEmpty(), live = true, Modifier.fillMaxSize()) }
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                NavigateBar()
+                maneuver?.let { m -> ManeuverCard(m) }
             }
         }
-    }
-    // Follow the rider while recording.
-    LaunchedEffect(live?.path?.size, mapLoaded) {
-        if (!mapLoaded) return@LaunchedEffect
-        val last = live?.path?.lastOrNull() ?: return@LaunchedEffect
-        camera.animate(CameraUpdateFactory.newLatLng(LatLng(last.first, last.second)))
-    }
 
-    Box(Modifier.fillMaxSize().background(YezdiColors.Background)) {
-        if (BuildConfig.MAPS_API_KEY_SET) {
-            val mapStyle = remember { MapStyleOptions.loadRawResourceStyle(context, R.raw.map_style_dark) }
-            GoogleMap(
-                modifier = Modifier.fillMaxSize(),
-                cameraPositionState = camera,
-                properties = MapProperties(isMyLocationEnabled = hasLocation, mapStyleOptions = mapStyle),
-                uiSettings = MapUiSettings(myLocationButtonEnabled = hasLocation, zoomControlsEnabled = false),
-                onMapLoaded = { mapLoaded = true },
-            ) {
-                live?.path?.takeIf { it.size >= 2 }?.let { path ->
-                    Polyline(points = path.map { LatLng(it.first, it.second) }, color = YezdiColors.Accent, width = 12f)
-                }
-            }
-        } else {
-            NoticeBox(
-                stringResource(R.string.maps_key_missing),
-                modifier = Modifier.align(Alignment.Center).padding(16.dp),
-            )
-        }
-
-        Column(
-            Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            NavigateBar()
-            maneuver?.let { m -> ManeuverCard(m) }
-        }
-
-        SurfaceCard(Modifier.align(Alignment.BottomCenter).padding(16.dp)) {
+        SurfaceCard(Modifier.padding(16.dp)) {
             val ride = live
             if (ride == null) {
                 SectionLabel(stringResource(R.string.not_recording), Modifier.padding(bottom = 12.dp))

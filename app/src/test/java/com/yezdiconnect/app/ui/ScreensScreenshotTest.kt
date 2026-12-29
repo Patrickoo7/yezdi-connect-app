@@ -44,6 +44,21 @@ class ScreensScreenshotTest {
         shot("1-map")
     }
 
+    @Test fun mapKeyGuide() {
+        compose.setContent {
+            YezdiTheme {
+                androidx.compose.material3.Surface(color = YezdiColors.Background, contentColor = YezdiColors.Text) {
+                    MapKeyGuide(app.mapKey, {}, androidx.compose.ui.Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()))
+                }
+            }
+        }
+        compose.waitForIdle()
+        shot("1b-map-key")
+        compose.onNodeWithText("Open Google's console").performScrollTo()
+        compose.waitForIdle()
+        shot("1c-map-key")
+    }
+
     @Test fun rides() {
         runBlocking {
             val dao = app.database.rides()

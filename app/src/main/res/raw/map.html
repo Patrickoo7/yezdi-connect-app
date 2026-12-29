@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>
+  html, body, #map { height: 100%; margin: 0; background: #0f1115; }
+  #center {
+    position: absolute; right: 12px; bottom: 32px; width: 48px; height: 48px; padding: 11px;
+    border: 1px solid #2a2f3a; border-radius: 12px; background: #171a21; color: #e8eaf0;
+  }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<button id="center" aria-label="Show my position" hidden>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+    <circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2" fill="currentColor"/>
+    <path d="M12 1v4M12 19v4M1 12h4M19 12h4"/>
+  </svg>
+</button>
+<script>
+  // WebMap.kt fills in the words between % signs, and calls add() and clear().
+  const LIVE = %LIVE%;
+  const button = document.getElementById('center');
+  const route = [];
+  let map, line, dot, here, follow = true;
+
+  /** Continues the route with [[lat, lng], ...]. */
+  function add(points) {
+    const more = points.map(([lat, lng]) => ({ lat, lng }));
+    for (const p of more) route.push(p);
+    if (map) draw(more);
+  }
+
+  function clear() {
+    route.length = 0;
+    if (line) line.setPath([]);
+  }
+
+  function draw(more) {
+    for (const p of more) line.getPath().push(new google.maps.LatLng(p));
+    if (!route.length) return;
+    if (LIVE) return moveTo(route[route.length - 1]);
+    const bounds = new google.maps.LatLngBounds();
+    for (const p of route) bounds.extend(p);
+    map.fitBounds(bounds, 32);
+  }
+
+  function moveTo(position) {
+    here = position;
+    dot.setPosition(here);
+    button.hidden = false;
+    if (follow) center();
+  }
+
+  function center() {
+    follow = true;
+    map.panTo(here);
+    if (map.getZoom() < 14) map.setZoom(16);
+  }
+
+  /** Google calls this once its script is there. */
+  function start() {
+    map = new google.maps.Map(document.getElementById('map'), {
+      center: { lat: 20.59, lng: 78.96 }, zoom: 4, // India, until there is a position
+      disableDefaultUI: true, clickableIcons: false, gestureHandling: 'greedy',
+      backgroundColor: '#0f1115', colorScheme: 'DARK',
+    });
+    line = new google.maps.Polyline({ map, strokeColor: '#ff5a1f', strokeWeight: 5, clickable: false });
+    // Google's newer kind of marker needs a map ID from its console.
+    dot = new google.maps.Marker({
+      map, clickable: false,
+      icon: { path: google.maps.SymbolPath.CIRCLE, scale: 8, fillColor: '#4285f4', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2 },
+    });
+    button.onclick = center;
+    draw(route);
+    if (!LIVE) return;
+    map.addListener('dragstart', () => { follow = false; });
+    // While a ride is recorded, its own GPS moves the dot.
+    navigator.geolocation.watchPosition(
+      p => { if (!route.length) moveTo({ lat: p.coords.latitude, lng: p.coords.longitude }); },
+      () => {}, { enableHighAccuracy: true },
+    );
+  }
+
+  /** Google calls this when it refuses the key. WebMap.kt reads the reason from Google's own line before it. */
+  function gm_authFailure() { console.error('Map: key refused'); }
+</script>
+<script async src="https://maps.googleapis.com/maps/api/js?key=%KEY%&v=quarterly&loading=async&callback=start"
+  onerror="console.error('Map: offline')"></script>
+</body>
+</html>

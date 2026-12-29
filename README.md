@@ -2,7 +2,8 @@
 
 A light, clean Android companion app for Yezdi motorcycles, built on **Google Maps**.
 
-- **Map**: Google Map with your live location.
+- **Map**: Google's map with your live location and your ride on it. It needs a free key of your own;
+  the app explains how to get one (Map tab → Set up the map).
 - **Navigate**: type a destination and Google Maps starts turn-by-turn in two-wheeler mode.
   The app reads the next turn from Google Maps' navigation notification so it can be shown on the
   bike's dash.
@@ -73,7 +74,7 @@ To update later, open the same link again. Requires Android 8 or newer.
 
 | Feature | State |
 |---|---|
-| Google Map + live location | ✅ |
+| Google map + live location | ✅ with your own free Google key |
 | Navigate via Google Maps (two-wheeler mode) | ✅ |
 | Read Google Maps turn instructions | ✅ (English) |
 | Read incoming call / message alerts | ✅ |
@@ -93,38 +94,26 @@ To update later, open the same link again. Requires Android 8 or newer.
 
 Requirements: JDK 17+ and the Android SDK (Android Studio installs both).
 
-1. Get a Google Maps API key:
-   - In [Google Cloud Console](https://console.cloud.google.com/), create a project and enable
-     **Maps SDK for Android**. Google requires a billing account on the project, but showing maps
-     in an Android app is free.
-   - Create an API key and **restrict it** to Android apps with package name
-     `com.yezdiconnect.app` and your signing certificate's SHA-1. Any key inside an APK can be
-     extracted, so the restriction is what keeps it from being misused.
-2. Put the key in `local.properties` in the project root (this file is git-ignored):
-   ```properties
-   MAPS_API_KEY=your-key-here
-   ```
-3. Build and install on a phone connected with USB debugging:
-   ```bash
-   ./gradlew :app:installDebug
-   ```
-   Or build only, then find the APK in `app/build/outputs/apk/debug/`:
-   ```bash
-   ./gradlew :app:assembleDebug
-   ```
+Build and install on a phone connected with USB debugging:
+```bash
+./gradlew :app:installDebug
+```
+Or build only, then find the APK in `app/build/outputs/apk/debug/`:
+```bash
+./gradlew :app:assembleDebug
+```
 
 Run the unit tests:
 ```bash
 ./gradlew :app:testDebugUnitTest
 ```
 
-Without a key the app still builds and runs; the map area shows a message instead of the map.
+No map key is needed for building: each rider adds their own in the app, and it stays on their phone.
 
 ### CI
 
 GitHub Actions ([.github/workflows/android.yml](.github/workflows/android.yml)) runs the unit tests
-and lint, and builds a debug APK, on every push. Download it from the run's **Artifacts**. The map
-only shows in the signed release, because the Maps key is restricted to the release signature.
+and lint, and builds a debug APK, on every push. Download it from the run's **Artifacts**.
 
 ## First run on the phone
 
@@ -149,6 +138,7 @@ care → Battery → Background usage limits → Never sleeping apps**.
 ```
 app/src/main/java/com/yezdiconnect/app/
   protocol/   Bike Bluetooth UUIDs (from analysis of the official app)
+  map/        The rider's own map key, and why Google may refuse it (the map's page is res/raw/map.html)
   nav/        Google Maps notification reader + turn instruction parser
   alerts/     Call / message alert model
   dash/       What gets shown on the bike dash (logging stand-in until the protocol is known)
@@ -161,7 +151,8 @@ app/src/main/java/com/yezdiconnect/app/
 docs/licenses/  Licences for bundled fonts
 ```
 
-Built with Kotlin, Jetpack Compose, Google Maps Compose, Play Services Location and Room.
+Built with Kotlin, Jetpack Compose and Room. The map is Google's Maps JavaScript API in a web view,
+because Google's Android library can't take a key that is added while the app runs.
 No DI framework or analytics, to keep the app small (release APK ≈ 2 MB).
 
 Numbers on the Bike tab use the B612 typeface (SIL Open Font License,

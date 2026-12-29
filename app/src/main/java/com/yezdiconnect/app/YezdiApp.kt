@@ -6,6 +6,7 @@ import com.yezdiconnect.app.bike.BikeRecorder
 import com.yezdiconnect.app.dash.LoggingDashLink
 import com.yezdiconnect.app.diag.CrashReporter
 import com.yezdiconnect.app.diag.DiagLog
+import com.yezdiconnect.app.map.MapKey
 import com.yezdiconnect.app.obd.ObdManager
 import com.yezdiconnect.app.rides.RideDatabase
 import com.yezdiconnect.app.rides.RideRecorder
@@ -27,6 +28,7 @@ class YezdiApp : Application() {
     val dash by lazy { LoggingDashLink(diag) }
     val obd by lazy { ObdManager(this, appScope, diag) }
     val bikeRecorder by lazy { BikeRecorder(this, appScope, diag) }
+    val mapKey by lazy { MapKey(this) }
 
     override fun onCreate() {
         super.onCreate()

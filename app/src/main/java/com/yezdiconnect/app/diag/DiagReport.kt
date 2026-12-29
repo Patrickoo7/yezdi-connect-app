@@ -29,7 +29,7 @@ object DiagReport {
         appendLine("App:            ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}, ${BuildConfig.BUILD_TYPE})")
         appendLine("Phone:          ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
         appendLine("Google Maps:    ${googleMapsVersion(app) ?: "not installed"}")
-        appendLine("Maps key built in: ${if (BuildConfig.MAPS_API_KEY_SET) "yes" else "no"}")
+        appendLine("Map key:        ${if (app.mapKey.value.value == null) "none" else "added"}")
         appendLine("Power saving:   ${yesNo(app.getSystemService(PowerManager::class.java).isPowerSaveMode)}")
         appendLine("GPS, last ride: ${app.rideRecorder.gpsPace}")
         appendLine()

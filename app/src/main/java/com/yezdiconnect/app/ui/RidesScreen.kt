@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -15,27 +14,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.google.android.gms.maps.CameraUpdateFactory
-import com.google.android.gms.maps.model.LatLng
-import com.google.android.gms.maps.model.LatLngBounds
-import com.google.android.gms.maps.model.MapStyleOptions
-import com.google.maps.android.compose.GoogleMap
-import com.google.maps.android.compose.MapProperties
-import com.google.maps.android.compose.MapUiSettings
-import com.google.maps.android.compose.Polyline
-import com.google.maps.android.compose.rememberCameraPositionState
-import com.yezdiconnect.app.BuildConfig
 import com.yezdiconnect.app.R
 import com.yezdiconnect.app.YezdiApp
 import com.yezdiconnect.app.rides.Ride
@@ -87,25 +74,10 @@ private fun rideSummary(ride: Ride): String = buildList {
 
 @Composable
 fun RideDetailScreen(app: YezdiApp, rideId: Long, onDeleted: () -> Unit) {
-    val context = LocalContext.current
     val dao = app.database.rides()
     val ride by remember(rideId) { dao.observeRide(rideId) }.collectAsStateWithLifecycle(initialValue = null)
     val points by remember(rideId) { dao.points(rideId) }.collectAsStateWithLifecycle(initialValue = emptyList())
-    val camera = rememberCameraPositionState()
-    val path = points.map { LatLng(it.lat, it.lng) }
-    var mapLoaded by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
-
-    // Fitting bounds needs the map's size, so wait until it has loaded.
-    LaunchedEffect(path.size, mapLoaded) {
-        if (!mapLoaded) return@LaunchedEffect
-        if (path.size >= 2) {
-            val bounds = LatLngBounds.builder().apply { path.forEach(::include) }.build()
-            camera.move(CameraUpdateFactory.newLatLngBounds(bounds, 80))
-        } else if (path.size == 1) {
-            camera.move(CameraUpdateFactory.newLatLngZoom(path.first(), 15f))
-        }
-    }
 
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ride?.let { r ->
@@ -122,18 +94,7 @@ fun RideDetailScreen(app: YezdiApp, rideId: Long, onDeleted: () -> Unit) {
                 Text(stringResource(R.string.ride_delete), color = YezdiColors.Error)
             }
         }
-        if (BuildConfig.MAPS_API_KEY_SET) {
-            val mapStyle = remember { MapStyleOptions.loadRawResourceStyle(context, R.raw.map_style_dark) }
-            GoogleMap(
-                modifier = Modifier.fillMaxWidth().height(0.dp).weight(1f).clip(MaterialTheme.shapes.medium),
-                cameraPositionState = camera,
-                properties = MapProperties(mapStyleOptions = mapStyle),
-                uiSettings = MapUiSettings(zoomControlsEnabled = false),
-                onMapLoaded = { mapLoaded = true },
-            ) {
-                if (path.size >= 2) Polyline(points = path, color = YezdiColors.Accent, width = 12f)
-            }
-        }
+        MapArea(app, points.map { it.lat to it.lng }, live = false, Modifier.fillMaxWidth().weight(1f).clip(MaterialTheme.shapes.medium))
     }
     if (confirmDelete) {
         AlertDialog(

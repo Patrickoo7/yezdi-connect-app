@@ -24,7 +24,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,10 +34,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yezdiconnect.app.R
 import com.yezdiconnect.app.YezdiApp
 import com.yezdiconnect.app.diag.CrashReporter
 import com.yezdiconnect.app.diag.DiagReport
+import com.yezdiconnect.app.map.MapKey
 
 @Composable
 fun SetupScreen(app: YezdiApp) {
@@ -113,6 +117,9 @@ fun SetupScreen(app: YezdiApp) {
             }
         }
 
+        SectionLabel(stringResource(R.string.map_guide_title))
+        MapKeyItem(app.mapKey)
+
         SectionLabel(stringResource(R.string.section_help))
         SurfaceCard {
             Text(stringResource(R.string.diag_intro), style = MaterialTheme.typography.bodySmall, color = YezdiColors.Muted)
@@ -123,6 +130,24 @@ fun SetupScreen(app: YezdiApp) {
             )
         }
     }
+}
+
+@Composable
+private fun MapKeyItem(mapKey: MapKey) {
+    val key by mapKey.value.collectAsStateWithLifecycle()
+    var showGuide by rememberSaveable { mutableStateOf(false) }
+    SurfaceCard {
+        Text(
+            stringResource(if (key == null) R.string.map_missing else R.string.map_key_added),
+            style = MaterialTheme.typography.bodySmall, color = YezdiColors.Muted,
+        )
+        SecondaryButton(
+            stringResource(if (key == null) R.string.map_set_up else R.string.map_key_change),
+            onClick = { showGuide = true },
+            Modifier.padding(top = 14.dp),
+        )
+    }
+    if (showGuide) MapKeySheet(mapKey, onDismiss = { showGuide = false })
 }
 
 /** Shown at the top of Setup after the app crashed, so the crash details can be sent. */
