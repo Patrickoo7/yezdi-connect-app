@@ -56,7 +56,7 @@ fun RouteCard(plan: Plan, planner: RoutePlanner, onStart: (String) -> Unit, modi
                         Way(plan, plan.saver, if (plan.saver.savesFuel) R.string.route_saver else R.string.route_shortest) { planner.prefer(saveFuel = true) }
                     }
                 }
-                if (plan.chosen.savesFuel && plan.chosen !== plan.fastest) Small(stringResource(R.string.route_saver_hint))
+                if (plan.chosen.savesFuel && plan.chosen !== plan.fastest) Detail(stringResource(R.string.route_saver_hint))
                 // The full address, so that Google Maps finds the same place.
                 PrimaryButton(
                     stringResource(R.string.route_start),
@@ -66,7 +66,7 @@ fun RouteCard(plan: Plan, planner: RoutePlanner, onStart: (String) -> Unit, modi
                     },
                     Modifier.padding(vertical = 8.dp),
                 )
-                for (warning in plan.chosen.warnings) Small(warning)
+                for (warning in plan.chosen.warnings) Detail(warning)
             }
         }
     }
@@ -78,7 +78,7 @@ private fun Header(title: String, detail: String?, onClose: () -> Unit, busy: Bo
         if (busy) CircularProgressIndicator(Modifier.padding(end = 14.dp).size(22.dp), color = YezdiColors.Accent, strokeWidth = 2.dp)
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2)
-            if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = YezdiColors.Muted)
+            if (detail != null) Detail(detail)
         }
         IconButton(onClose, Modifier.offset(x = 12.dp)) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.close), tint = YezdiColors.Muted) }
     }
@@ -93,7 +93,7 @@ private fun OtherPlaces(plan: Plan.Ready, onPick: (Place) -> Unit) {
             HorizontalDivider(color = YezdiColors.Outline)
             Column(Modifier.fillMaxWidth().selectable(selected = false, role = Role.Button) { onPick(place) }.padding(vertical = 10.dp)) {
                 Text(place.name, style = MaterialTheme.typography.bodyLarge)
-                Small(place.address)
+                Detail(place.address)
             }
         }
     } else {
@@ -120,14 +120,11 @@ private fun Way(plan: Plan.Ready, route: BikeRoute, name: Int, onPick: (() -> Un
                 route.trafficSeconds.takeIf { it >= 60 }?.let { stringResource(R.string.route_in_traffic, formatDuration(it * 1000L)) },
                 plan.litres(route)?.let { stringResource(R.string.route_litres, number(it, if (it < 1) 2 else 1)) },
             )
-            if (costs.isNotEmpty()) Small(costs.joinToString(", "))
+            if (costs.isNotEmpty()) Detail(costs.joinToString(", "))
         }
         Column(horizontalAlignment = Alignment.End) {
             Text(formatDuration(route.seconds * 1000L), style = MaterialTheme.typography.titleLarge)
-            Small(formatKm(route.meters.toDouble()))
+            Detail(formatKm(route.meters.toDouble()))
         }
     }
 }
-
-@Composable
-private fun Small(text: String) = Text(text, style = MaterialTheme.typography.bodySmall, color = YezdiColors.Muted)

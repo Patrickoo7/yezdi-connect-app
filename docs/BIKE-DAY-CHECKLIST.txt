@@ -1,7 +1,7 @@
 YEZDI CONNECT - BIKE-DAY CHECKLIST
 ==================================
 
-For app version 0.5.2. Tick each box as you go; "(optional)" items can be
+For app version 0.6.0. Tick each box as you go; "(optional)" items can be
 skipped. The detailed steps for tasks 1-3 are in docs/YOUR-TASKS.txt.
 
 
@@ -13,7 +13,7 @@ A. BEFORE YOU GO  (at home, on Wi-Fi)
        (0.0.1) -> Delete. Then the Tags tab -> 0.0.1 -> Delete tag.
 
 [ ] 2. GitHub: publish this version, so the install link in the README works.
-       Releases -> Draft a new release -> tag v0.5.2 -> attach the
+       Releases -> Draft a new release -> tag v0.6.0 -> attach the
        yezdi-connect.apk I sent (keep that exact file name) -> leave
        "pre-release" UNTICKED -> Publish.  (Details: docs/RELEASING.txt)
 
@@ -36,9 +36,10 @@ A. BEFORE YOU GO  (at home, on Wi-Fi)
            b) Install this app, and nothing else in between.
            c) Switch the scan on again straight away, even if it failed.
          Still "App not installed"? Stop and tell me.
-       - Updates install over the version you have, and your rides stay.
-         They may need the same steps. DON'T uninstall the old one: that
-         deletes its rides and fill-ups.
+       - From version 0.6.0 on, the app can update itself: Setup tab ->
+         "Look for a new version". It finds what is published on GitHub.
+         Updates may need the same steps. Your rides stay. DON'T uninstall
+         the old version: that deletes its rides and fill-ups.
 
 [ ] 6. Open the app -> Setup tab -> tap every "Allow": Location, Notification
        access, Run in background. Then do the two Samsung steps shown on the
@@ -55,9 +56,10 @@ A. BEFORE YOU GO  (at home, on Wi-Fi)
           fill the screen. Turn the phone sideways too. After 5+ minutes ->
           Map tab -> Stop ride. The Rides tab should list it with its
           distance.
-       b) Map tab -> type a nearby place -> Go. Google Maps starts
-          navigation. Follow it a little, then open Yezdi Connect -> Map
-          tab: it should show the next turn.
+       b) Map tab -> type a nearby place -> Go. With a map key, choose
+          "Fastest" or "Saves fuel", then "Start in Google Maps". Follow it
+          a little, then open Yezdi Connect -> Map tab: it should show the
+          next turn.
        c) Setup tab -> Share diagnostics -> send me the file.
 
 [ ] 10. Charge the phone. Bring a phone mount if you have one. Arrange a

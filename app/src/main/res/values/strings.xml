@@ -276,4 +276,21 @@
     <string name="open_app_settings">Open app settings</string>
     <string name="grant">Allow</string>
     <string name="granted">Allowed</string>
+
+    <string name="update_title">App version</string>
+    <string name="update_version">Version %1$s</string>
+    <string name="update_check">Look for a new version</string>
+    <string name="update_checking">Looking for a new version…</string>
+    <string name="update_newest">You have the newest version.</string>
+    <string name="update_check_failed">The app couldn\'t look for a new version. Check your internet connection.</string>
+    <string name="update_offer">Version %1$s is out.</string>
+    <string name="update_install">Update to %1$s</string>
+    <string name="update_note">The app closes while it updates. Just open it again. Your rides, fuel stops and map key stay.</string>
+    <string name="update_loading">Downloading version %1$s: %2$d%%</string>
+    <string name="update_installing">Installing. The app closes in a moment.</string>
+    <string name="update_problem_busy">Stop your ride or recording first, because an update closes the app.</string>
+    <string name="update_problem_offline">The download broke off. Check your internet connection.</string>
+    <string name="update_problem_stopped">Android stopped the update. If it was Google Play Protect: pause its scan in the Play Store, tap Update again, then switch the scan back on.</string>
+    <string name="update_problem_space">Your phone doesn\'t have enough free space for the update.</string>
+    <string name="update_problem_refused">Android didn\'t accept this version. Share diagnostics shows why.</string>
 </resources>

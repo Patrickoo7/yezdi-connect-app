@@ -120,6 +120,9 @@ fun SetupScreen(app: YezdiApp) {
         SectionLabel(stringResource(R.string.map_guide_title))
         MapKeyItem(app.mapKey)
 
+        SectionLabel(stringResource(R.string.update_title))
+        UpdateCard(app.appUpdate)
+
         SectionLabel(stringResource(R.string.section_help))
         SurfaceCard {
             Text(stringResource(R.string.diag_intro), style = MaterialTheme.typography.bodySmall, color = YezdiColors.Muted)

@@ -20,8 +20,8 @@ android {
         applicationId = "com.yezdiconnect.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 9
-        versionName = "0.5.2"
+        versionCode = 10
+        versionName = "0.6.0"
     }
 
     // Release signing key, also from local.properties (never committed):

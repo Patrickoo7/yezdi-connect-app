@@ -3,6 +3,7 @@ package com.yezdiconnect.app
 import android.app.Application
 import android.os.Build
 import com.yezdiconnect.app.bike.BikeRecorder
+import com.yezdiconnect.app.bike.RecorderState
 import com.yezdiconnect.app.dash.LoggingDashLink
 import com.yezdiconnect.app.diag.CrashReporter
 import com.yezdiconnect.app.diag.DiagLog
@@ -15,6 +16,7 @@ import com.yezdiconnect.app.obd.FuelEconomy
 import com.yezdiconnect.app.obd.ObdManager
 import com.yezdiconnect.app.rides.RideDatabase
 import com.yezdiconnect.app.rides.RideRecorder
+import com.yezdiconnect.app.update.AppUpdate
 import com.yezdiconnect.app.web.Web
 import com.yezdiconnect.app.web.httpsWeb
 import kotlinx.coroutines.CoroutineScope
@@ -40,6 +42,12 @@ class YezdiApp : Application() {
 
     /** Replaced in tests. */
     var web: Web = httpsWeb
+    val appUpdate by lazy {
+        AppUpdate(this, appScope, { url, headers, json -> web.ask(url, headers, json) }, diag, busy = {
+            val recorder = bikeRecorder.state.value
+            rideRecorder.live.value != null || recorder is RecorderState.Recording || recorder is RecorderState.Connecting
+        })
+    }
     val routePlanner by lazy {
         RoutePlanner(
             this, appScope, BikeRoutes({ url, headers, json -> web.ask(url, headers, json) }, diag),

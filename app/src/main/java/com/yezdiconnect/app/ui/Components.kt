@@ -173,6 +173,10 @@ fun StatusBanner(text: String, kind: BannerKind, modifier: Modifier = Modifier) 
     }
 }
 
+/** Small, muted text for details. */
+@Composable
+fun Detail(text: String) = Text(text, style = MaterialTheme.typography.bodySmall, color = YezdiColors.Muted)
+
 /** Yellow notice box, e.g. for a missing setting. */
 @Composable
 fun NoticeBox(text: String, modifier: Modifier = Modifier) {

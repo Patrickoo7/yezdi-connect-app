@@ -71,7 +71,7 @@ The first time, Android asks you to allow installing apps from your browser; all
 If Android says "App not installed", Google Play Protect has probably stopped it. In India it blocks
 downloaded apps that can read notifications, and this app reads Google Maps' turns that way. Step A5 of
 the [checklist](docs/BIKE-DAY-CHECKLIST.txt) explains what you can do and what to watch out for.
-To update later, open the same link again. Requires Android 8 or newer.
+To update later: Setup tab → Look for a new version. Or open the same link again. Requires Android 8 or newer.
 
 ## Status
 
@@ -80,6 +80,7 @@ To update later, open the same link again. Requires Android 8 or newer.
 | Google map + live location | ✅ with your own free Google key |
 | Bike routes with live traffic, fastest or fuel-saving | ✅ untested with a real key yet |
 | Navigate via Google Maps (two-wheeler mode) | ✅ |
+| Update from within the app | ✅ untested on a phone yet |
 | Read Google Maps turn instructions | ✅ (English) |
 | Read incoming call / message alerts | ✅ |
 | Ride recording + history | ✅ |
@@ -133,6 +134,9 @@ Open the **Setup** tab and allow:
 - **Run in background**: turns off battery optimization so rides and the dash link keep working
   with the screen off.
 
+When you tap **Update**, the app loads the newest release from this project on GitHub and hands it to Android,
+which may ask you to allow installing from Yezdi Connect. Android only accepts it with the same signing key.
+
 **Samsung phones (main target: Galaxy M31, One UI 4 / Android 12).** One UI puts apps to sleep
 on top of Android's battery optimization. The Setup tab shows the extra steps: in the app's
 settings set **Battery → Unrestricted**, then add Yezdi Connect to **Settings → Battery and device
@@ -153,6 +157,8 @@ app/src/main/java/com/yezdiconnect/app/
   diag/       Crash reports and the diagnostics file
   rides/      Ride recording service, Room database, distance math
   ui/         Compose screens: Map, Rides, Bike, Setup
+  update/     Updating the app from within, from the releases on GitHub
+  web/        One HTTPS request, for the bike routes and the update
 docs/licenses/  Licences for bundled fonts
 ```
 
