@@ -218,17 +218,21 @@ class ObdManager(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                // Also when this connection is gone by now: the old "none" is just as untrue then.
+                if (e is UnreadableFaultException) forgetNoCodes()
                 val faults = (shown as? FaultCodes.Read)?.takeIf { it.codes.isNotEmpty() }
-                publish(s, faults ?: FaultCodes.Failed(e.message ?: "Couldn't read fault codes.")) {
-                    val saved = savedFaultCodes()
-                    if (e is UnreadableFaultException && saved is FaultCodes.Read && saved.codes.isEmpty()) {
-                        prefs.edit().remove("codes").remove("codesAt").apply()
-                    }
-                }
+                publish(s, faults ?: FaultCodes.Failed(e.message ?: "Couldn't read fault codes."))
             } finally {
                 s.verbose = false
             }
         }
+    }
+
+    private fun forgetNoCodes() = synchronized(this) {
+        val saved = savedFaultCodes()
+        if (saved !is FaultCodes.Read || saved.codes.isNotEmpty()) return
+        prefs.edit().remove("codes").remove("codesAt").apply()
+        if (_faultCodes.value == saved) _faultCodes.value = FaultCodes.NotRead
     }
 
     /** Shows [value] only while [s] is still the live connection; a late read must not overwrite anything. */
@@ -321,11 +325,15 @@ class ObdManager(
                     // Pending codes don't show in the status, so they are asked for once the engine is off. Asked first,
                     // so that the old result never shows with the engine off.
                     val engineOff = readAgain && !running && !stale
-                    // The check-engine light may have come on. The first status is only the starting point.
-                    val changed = status != null && faultStatus != null && status != faultStatus
-                    if (engineOff || changed) readFaultCodes(shown = _faultCodes.value)
-                    // A status from before this read must not set off a second one.
-                    faultStatus = status ?: faultStatus.takeUnless { engineOff }
+                    // The check-engine light may have come on: the status changed, or it is the first one and doesn't
+                    // fit "no stored codes". Not while a read is under way; the next status is compared then.
+                    val shown = _faultCodes.value
+                    val news = status.takeIf { shown != FaultCodes.Reading }
+                    val changed = news != null && (faultStatus?.let { it != news }
+                        ?: (news != 0 && shown is FaultCodes.Read && shown.codes.all { it.pending }))
+                    if (engineOff || changed) readFaultCodes(shown)
+                    // After a read for the engine, an old status would set off a second one.
+                    faultStatus = if (engineOff) null else news ?: faultStatus
                     _live.value = live
                 }
             }

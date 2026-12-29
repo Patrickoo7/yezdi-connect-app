@@ -247,4 +247,53 @@ class ObdManagerOverTimeTest {
             (manager.state.value as ObdState.Failed).message,
         )
     }
+
+    // --- an old "no fault codes" after the bike reported a fault ---
+
+    private fun FaultCodes.saysNone() = this is FaultCodes.Read && codes.isEmpty()
+    private fun savedResult() = ObdManager(ApplicationProvider.getApplicationContext(), kotlinx.coroutines.MainScope(), DiagLog()).faultCodes.value
+
+    @Test fun `no fault codes is forgotten when the adapter falls silent while reading a new fault`() = runTest {
+        bike.ride()
+        var falls = false
+        val manager = connect(object : ElmTransport by bike {
+            override suspend fun request(command: String, timeoutMs: Long): String {
+                if (falls && command == "03") bike.silent = true
+                return bike.request(command, timeoutMs)
+            }
+        })
+        assertEquals(emptyList<String>(), manager.shown)
+        falls = true
+        bike.lightOn()
+        delay(30_000)
+        assertTrue("${manager.state.value}", manager.state.value is ObdState.Failed)
+        assertFalse("${manager.faultCodes.value}", manager.faultCodes.value.saysNone())
+        assertFalse(savedResult().saysNone())
+    }
+
+    /** The light comes on right after a first check that found nothing. */
+    private fun lightsAfterTheFirstCheck(codes: String = "43 01 03 01") = object : ElmTransport by bike {
+        private var done = false
+        override suspend fun request(command: String, timeoutMs: Long): String {
+            val reply = bike.request(command, timeoutMs)
+            if (command == "07" && !done) { done = true; bike.lightOn(); bike.codes = codes }
+            return reply
+        }
+    }
+
+    @Test fun `a light already on at the first status is read once more`() = runTest {
+        bike.ride()
+        val manager = connect(lightsAfterTheFirstCheck())
+        delay(30_000)
+        assertEquals(listOf("P0301"), manager.shown)
+        assertEquals(2, reads)
+    }
+
+    @Test fun `a light whose code can't be read is not asked about again and again`() = runTest {
+        bike.ride()
+        val manager = connect(lightsAfterTheFirstCheck(codes = "43 00"))
+        delay(30_000)
+        assertTrue("${manager.faultCodes.value}", manager.faultCodes.value is FaultCodes.Failed)
+        assertEquals(2, reads)
+    }
 }

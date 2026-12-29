@@ -231,4 +231,21 @@ class ObdManagerConnectionTest {
         assertEquals("OBDLink CX", withTimeout(10_000) { seen.await() }.adapterName)
         manager.disconnect()
     }
+
+    @Test fun `no fault codes is forgotten when the link is lost after the bike reported a fault`() = runBlocking {
+        readOnce(noCodes)
+        val asked = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<Unit>()
+        manager.connectTo(
+            Adapter(unreadableFault, before = {
+                if (it == "03") { asked.complete(Unit); answer.await(); throw ObdException("The adapter disconnected.") }
+            }),
+        )
+        withTimeout(10_000) { asked.await() }
+        manager.disconnect()
+        answer.complete(Unit)
+        withTimeout(10_000) { scope.coroutineContext.job.children.forEach { it.join() } }
+        assertEquals(FaultCodes.NotRead, manager.faultCodes.value)
+        assertEquals(FaultCodes.NotRead, ObdManager(context, scope, DiagLog()).faultCodes.value)
+    }
 }

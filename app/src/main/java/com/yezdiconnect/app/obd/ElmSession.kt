@@ -161,6 +161,16 @@ class ElmSession(
             emptyList()
         }
         val status = faultStatus(ask("0101"))
+        return try {
+            codes(status, ::ask)
+        } catch (e: ObdException) {
+            // Whatever went wrong: the bike has reported a fault, so an earlier "no codes" is no longer true.
+            if (status == null || status == 0) throw e
+            throw UnreadableFaultException(e.message.orEmpty())
+        }
+    }
+
+    private suspend fun codes(status: Int?, ask: suspend (String) -> List<String>): List<Dtc> {
         val reply = ask("03")
         val stored = DtcDecoder.decode(reply, 0x03)
         val pending = DtcDecoder.decode(ask("07"), 0x07)
