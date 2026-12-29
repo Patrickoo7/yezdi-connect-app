@@ -18,7 +18,7 @@ A light, clean Android companion app for Yezdi motorcycles, built on **Google Ma
 
   Live engine data needs a Bluetooth OBD-2 adapter in the bike's diagnostic port. The app reads
   **fault codes** by itself and describes them in plain English, and estimates **fuel economy**.
-  Exact economy comes from a fill-up log (full tank to full tank); you can delete a fill-up.
+  Exact economy comes from a fill-up log (full tank to full tank); you can delete the newest one.
   Read-only: the app never clears codes or changes anything on the bike.
 - **Bike Bluetooth and dash** (in progress): the bike's own Bluetooth link (gear, odometer, range,
   turn arrows on the dash) is still being mapped; see [docs/YOUR-TASKS.txt](docs/YOUR-TASKS.txt).
