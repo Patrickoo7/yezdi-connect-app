@@ -81,6 +81,7 @@ B. AT THE BIKE  (in this order)
        a few minutes with the Bike tab open, and check:
        - The red zone on the rev strip starts at 8,000. Compare it with the
          bike's own rev counter and tell me if it's different.
+       - Does the speed match the bike's own speedometer?
        - Do the digits read well in the sun?
        - If "Battery isn't charging" shows on a healthy bike, note the
          voltage shown with it (some bikes charge just under 13 V at idle).

@@ -130,7 +130,9 @@ Open the **Setup** tab and allow:
 - **Location**: map position and ride recording.
 - **Notifications**: the "recording your ride" notification (Android 13+).
 - **Notification access**: lets the app read Google Maps' turn instructions and call/message
-  alerts so it can forward them to the dash. They're read on the phone and never stored or uploaded.
+  alerts so it can forward them to the dash. Nothing is uploaded. Turn texts are kept in the
+  diagnostics, which only leave the phone when you share them; names of callers and senders are
+  never kept.
 - **Run in background**: turns off battery optimization so rides and the dash link keep working
   with the screen off.
 

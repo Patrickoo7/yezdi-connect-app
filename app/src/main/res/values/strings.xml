@@ -9,7 +9,7 @@
     <string name="where_to">Where to?</string>
     <string name="navigate">Go</string>
     <string name="google_maps_missing">Google Maps is not installed.</string>
-    <string name="maps_key_missing">No Google Maps API key in this build. Add MAPS_API_KEY to local.properties and rebuild (see README).</string>
+    <string name="maps_key_missing">The map isn\'t set up yet. Rides and navigation work without it.</string>
 
     <string name="banner_obd_failed">Adapter not connected</string>
     <string name="banner_obd_connected">OBD connected · %1$s</string>
@@ -178,7 +178,7 @@
     <string name="rec_step_1">Force-stop the official Jawa/Yezdi app: Settings → Apps → the app → Force stop. The bike talks to one app at a time.</string>
     <string name="rec_step_2">Turn the ignition on (kill switch on RUN).</string>
     <string name="rec_step_3">Tap Find bike and choose your bike.</string>
-    <string name="rec_step_4">As you do each thing, tap its marker: ignition, engine start, revving, riding, trip reset.</string>
+    <string name="rec_step_4">As you do each thing, tap its marker: engine start, revving, riding, trip reset. Ignition off comes last: it can end the recording.</string>
     <string name="rec_step_5">Tap Stop &amp; share and send me the file.</string>
     <string name="rec_recording">Recording · %1$s</string>
     <string name="rec_counts">%1$s · %2$d messages so far</string>
@@ -217,7 +217,7 @@
     <string name="perm_notifications">Notifications</string>
     <string name="perm_notifications_why">Shows the \"recording your ride\" notification.</string>
     <string name="perm_notification_access">Notification access</string>
-    <string name="perm_notification_access_why">Reads Google Maps turn instructions and incoming call/message alerts to send them to the bike dash. Nothing leaves your phone.</string>
+    <string name="perm_notification_access_why">Reads turn instructions from Google Maps, and call and message alerts for the bike\'s dash, which isn\'t connected yet. Nothing leaves your phone unless you share it.</string>
     <string name="perm_battery">Run in background</string>
     <string name="perm_battery_why">Turns off battery optimization so ride recording and turn instructions keep working with the screen off.</string>
     <string name="samsung_battery_title">Samsung: keep the app awake</string>

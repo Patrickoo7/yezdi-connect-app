@@ -34,13 +34,14 @@ Recording A - official app closed (about 10 minutes)
      PIN itself). Then start the recording again.
 4. When it says "Recording", do these one at a time, and tap the matching
    marker button each time:
-     a) Ignition off, then Ignition on
-     b) Engine started
-     c) Revving (a few times)
-     d) Riding (a minute or two; phone mounted, recorder on screen),
+     a) Engine started
+     b) Revving (a few times)
+     c) Riding (a minute or two; phone mounted, recorder on screen),
         then Stopped
-     e) Trip reset (switch / reset the trip meter)
-     f) Other: anything else the dash shows (low fuel, indicators, ...)
+     d) Trip reset (switch / reset the trip meter)
+     e) Other: anything else the dash shows (low fuel, indicators, ...)
+     f) Ignition off. If the recording ends by itself then, that's fine:
+        your file is saved.
 5. Tap "Stop & share" and send me the file.
 
 Recording B - official app open (optional, about 5 minutes)
@@ -84,12 +85,12 @@ BACKUP - the same with nRF Connect (only if the recorder didn't work)
 
 7. Now do these one at a time, and WRITE DOWN THE TIME (with seconds if you can)
    of each one:
-     a) ignition off, then on again
-     b) start the engine
-     c) rev the engine a few times
-     d) ride a short distance (a minute or two)
-     e) switch/reset the trip meter
-     f) anything else the dash shows (low fuel warning, indicators, etc.)
+     a) start the engine
+     b) rev the engine a few times
+     c) ride a short distance (a minute or two)
+     d) switch/reset the trip meter
+     e) anything else the dash shows (low fuel warning, indicators, etc.)
+     f) ignition off, then on again
 
 8. For every characteristic that has READ, tap the single down-arrow icon once.
 
