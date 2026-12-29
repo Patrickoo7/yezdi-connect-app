@@ -3,7 +3,9 @@ package com.yezdiconnect.app.ui
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.location.LocationManager
 import android.net.Uri
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -42,6 +44,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.core.location.LocationManagerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.maps.CameraUpdateFactory
@@ -125,8 +128,15 @@ fun MapScreen(app: YezdiApp) {
             if (ride == null) {
                 SectionLabel(stringResource(R.string.not_recording), Modifier.padding(bottom = 12.dp))
                 PrimaryButton(stringResource(R.string.start_ride), onClick = {
-                    if (Permissions.hasLocation(context)) RideTrackingService.start(context)
-                    else permissionLauncher.launch(Permissions.location)
+                    when {
+                        !Permissions.hasLocation(context) -> permissionLauncher.launch(Permissions.location)
+                        !LocationManagerCompat.isLocationEnabled(context.getSystemService(LocationManager::class.java)) -> {
+                            Toast.makeText(context, R.string.location_off, Toast.LENGTH_LONG).show()
+                            // Android doesn't promise that this screen exists.
+                            runCatching { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
+                        }
+                        else -> RideTrackingService.start(context)
+                    }
                 })
             } else {
                 SectionLabel(stringResource(R.string.ride_recording), Modifier.padding(bottom = 8.dp))

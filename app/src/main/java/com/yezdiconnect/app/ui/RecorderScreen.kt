@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -68,10 +69,11 @@ fun RecorderScreen(app: YezdiApp) {
     var picking by remember { mutableStateOf(false) }
     val share = { file: File -> DiagReport.shareFile(context, file, "Yezdi bike recording") }
 
-    KeepScreenOn(state is RecorderState.Recording || state is RecorderState.Connecting)
+    val busy = state is RecorderState.Recording || state is RecorderState.Connecting
+    val awake = if (busy) Modifier.keepScreenOn() else Modifier
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().then(awake).verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         ScreenHeader(stringResource(R.string.rec_title), stringResource(R.string.rec_subtitle))

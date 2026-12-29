@@ -206,13 +206,3 @@ fun isSideways(): Boolean = LocalConfiguration.current.orientation == Configurat
 /** Where the camera and the phone's own buttons are when it lies sideways. */
 @Composable
 fun sideInsets(): WindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
-
-/** Keeps the screen on while [enabled] (e.g. phone mounted on the bike showing live data). */
-@Composable
-fun KeepScreenOn(enabled: Boolean) {
-    val view = androidx.compose.ui.platform.LocalView.current
-    androidx.compose.runtime.DisposableEffect(view, enabled) {
-        view.keepScreenOn = enabled
-        onDispose { view.keepScreenOn = false }
-    }
-}

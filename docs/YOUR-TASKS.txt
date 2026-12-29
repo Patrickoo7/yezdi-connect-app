@@ -31,7 +31,7 @@ Recording A - official app closed (about 10 minutes)
    Open recorder -> Find bike -> tap your bike (likely ones are orange).
    - If the phone asks to PAIR or for a PIN: accept / enter it. The PIN may
      show on the bike's display. Note WHERE you found it (don't send me the
-     PIN itself). Then tap "Record again".
+     PIN itself). Then start the recording again.
 4. When it says "Recording", do these one at a time, and tap the matching
    marker button each time:
      a) Ignition off, then Ignition on

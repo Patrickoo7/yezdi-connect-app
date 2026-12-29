@@ -1,5 +1,8 @@
 package com.yezdiconnect.app.ui
 
+import java.io.File
+import com.yezdiconnect.app.bike.RecorderState
+import com.yezdiconnect.app.R
 import android.bluetooth.BluetoothManager
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -450,6 +453,61 @@ class BikeScreenTest {
         compose.waitForIdle()
         assertTrue("riding", view.keepScreenOn)
     }
+
+    private fun openApp(): View {
+        lateinit var view: View
+        compose.setContent {
+            view = LocalView.current
+            YezdiAppUi(app)
+        }
+        return view
+    }
+
+    private fun openRecorder() {
+        compose.onNodeWithText("Open recorder").performScrollTo().performClick()
+        compose.waitForIdle()
+    }
+
+    @Test fun `the screen stays on after a look into the recorder`() {
+        app.obd.showSample(adapter, live(rpm = 4_180.0, speed = 62.0, celsius = 86.0, volts = 13.8), noCodes)
+        val view = openApp()
+        tapBikeTab()
+        openRecorder()
+        tapBikeTab()
+        assertTrue(view.keepScreenOn)
+        app.obd.disconnect()
+        compose.waitForIdle()
+        assertFalse("parked, not connected", view.keepScreenOn)
+    }
+
+    @Test fun `the screen stays on when the recorder is opened again while recording`() {
+        val view = openApp()
+        tapBikeTab()
+        openRecorder()
+        app.bikeRecorder.showSample(RecorderState.Recording("Bike", System.currentTimeMillis(), File("x.txt")), emptyList(), null)
+        compose.waitForIdle()
+        tapBikeTab()
+        openRecorder()
+        assertTrue(view.keepScreenOn)
+        app.bikeRecorder.showSample(RecorderState.Idle, emptyList(), null)
+        compose.waitForIdle()
+        assertFalse(view.keepScreenOn)
+    }
+
+    @Test fun `the screen stays on during a ride after a look into the recorder`() {
+        recordRide(kmh = 58.0)
+        val view = openApp()
+        tapBikeTab()
+        openRecorder()
+        tapBikeTab()
+        assertTrue(view.keepScreenOn)
+        runBlocking { app.rideRecorder.stop(System.currentTimeMillis()) }
+        compose.waitForIdle()
+        assertFalse(view.keepScreenOn)
+    }
+
+    @Test fun `the pairing notice names no button that isn't there`() =
+        assertFalse("Record again" in app.getString(R.string.rec_needs_pairing))
 
     @Test fun `too hot while riding`() = tooHot("3d-riding-too-hot")
 

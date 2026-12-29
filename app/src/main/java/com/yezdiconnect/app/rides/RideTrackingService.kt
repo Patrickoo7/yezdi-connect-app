@@ -60,7 +60,7 @@ class RideTrackingService : LifecycleService() {
                     if (!recorder.stop(System.currentTimeMillis())) {
                         Toast.makeText(this@RideTrackingService, R.string.ride_too_short, Toast.LENGTH_LONG).show()
                     }
-                    stopSelf()
+                    stopSelf(startId) // a ride started while this one was saving keeps the service
                 }
             }
             else -> startRecording()

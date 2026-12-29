@@ -40,6 +40,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -92,9 +93,9 @@ fun BikeScreen(app: YezdiApp, onOpenRecorder: () -> Unit = {}) {
     val riding = ride != null || active || silent && wasActive
 
     // A phone mounted on the handlebar shouldn't go dark.
-    KeepScreenOn(riding || state is ObdState.Connected)
+    val awake = if (riding || state is ObdState.Connected) Modifier.keepScreenOn() else Modifier
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize().then(awake)) {
         val visible = maxHeight
         // Back at the top whenever the view switches, so the riding view is there without a tap.
         val scroll = rememberSaveable(riding, saver = ScrollState.Saver) { ScrollState(0) }

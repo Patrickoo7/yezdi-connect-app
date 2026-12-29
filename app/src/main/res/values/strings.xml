@@ -24,7 +24,8 @@
     <string name="channel_ride">Ride recording</string>
     <string name="ride_recording">Recording your ride</string>
     <string name="no_rides">No rides yet. Start one from the Map tab.</string>
-    <string name="ride_too_short">Ride not saved: it was shorter than 100 m.</string>
+    <string name="ride_too_short">Ride not saved: GPS recorded less than 100 m.</string>
+    <string name="location_off">Location is switched off on this phone. Switch it on, then tap Start ride again.</string>
     <string name="location_precise_needed">Recording a ride needs your precise location. Tap Start ride again and choose Precise, or allow it in the Setup tab.</string>
     <string name="ride_delete">Delete ride</string>
     <string name="ride_delete_title">Delete this ride?</string>
@@ -169,7 +170,7 @@
     <string name="rec_saved_detail">%1$d messages recorded. %2$s.</string>
     <string name="rec_share">Share recording</string>
     <string name="rec_again">Record again</string>
-    <string name="rec_needs_pairing">The bike asked to be paired. Accept the pairing request (enter the PIN if asked; it may show on the bike\'s display), then tap Record again. Please note where you found the PIN.</string>
+    <string name="rec_needs_pairing">The bike asked to be paired. Accept the pairing request (enter the PIN if asked; it may show on the bike\'s display), then start the recording again. Please note where you found the PIN.</string>
     <string name="rec_what_bike_sends">What the bike sends</string>
     <string name="rec_pick_title">Choose your bike</string>
     <string name="rec_pick_scanning">Searching… Likely bikes are shown in orange. If your bike doesn\'t show up, force-stop the official app first.</string>
