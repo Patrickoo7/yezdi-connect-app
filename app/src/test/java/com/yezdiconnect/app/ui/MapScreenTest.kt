@@ -50,7 +50,7 @@ class MapScreenTest {
     }
 
     private fun sentAfterStopThenStart(millis: Long): Intent? {
-        runBlocking { app.rideRecorder.start(System.currentTimeMillis()) }
+        runBlocking { app.rideRecorder.start(System.currentTimeMillis() - 60_000) }
         shadowOf(app.getSystemService(LocationManager::class.java)).setLocationEnabled(true)
         compose.setContent { YezdiAppUi(app) }
         compose.onNodeWithText("Stop ride").performClick()
@@ -68,6 +68,19 @@ class MapScreenTest {
     @Test fun `the second tap of a double tap on Stop ride starts nothing`() = assertNull(sentAfterStopThenStart(200))
 
     @Test fun `Start ride works again a moment after Stop ride`() = assertNotNull(sentAfterStopThenStart(1_500)).let {}
+
+    private fun sentByStopAfterStart(millis: Long): Intent? {
+        compose.setContent { YezdiAppUi(app) }
+        runBlocking { app.rideRecorder.start(System.currentTimeMillis() - millis) } // the service isn't running here
+        compose.waitForIdle()
+        compose.onNodeWithText("Stop ride").performClick()
+        compose.waitForIdle()
+        return shadowOf(app).nextStartedService
+    }
+
+    @Test fun `the second tap of a double tap on Start ride stops nothing`() = assertNull(sentByStopAfterStart(200))
+
+    @Test fun `Stop ride works a moment after Start ride`() = assertNotNull(sentByStopAfterStart(1_500)).let {}
 
     @Test fun `allowing location goes on to start the ride`() {
         shadowOf(app).denyPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)

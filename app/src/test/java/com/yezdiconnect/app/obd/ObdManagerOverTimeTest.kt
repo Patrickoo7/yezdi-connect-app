@@ -296,4 +296,41 @@ class ObdManagerOverTimeTest {
         assertTrue("${manager.faultCodes.value}", manager.faultCodes.value is FaultCodes.Failed)
         assertEquals(2, reads)
     }
+
+    /** A clean check yesterday, then a connection on which the bike's answers go wrong. */
+    private suspend fun TestScope.afterACleanCheck(adapter: ElmTransport) {
+        connect().disconnect()
+        assertTrue(savedResult().saysNone())
+        val manager = connect(adapter)
+        delay(30_000)
+        manager.disconnect()
+        assertFalse("${manager.faultCodes.value}", manager.faultCodes.value.saysNone())
+        assertFalse(savedResult().saysNone())
+    }
+
+    @Test fun `no fault codes is forgotten when the first read fails and the bike then reports the light`() = runTest {
+        var firstRead = true
+        afterACleanCheck(object : ElmTransport by bike {
+            override suspend fun request(command: String, timeoutMs: Long): String {
+                // The first read of the day gets nothing; the light is on from then.
+                if (firstRead && command in listOf("0101", "03", "07")) {
+                    if (command == "07") { firstRead = false; bike.lightOn() }
+                    return "NO DATA\r\r>"
+                }
+                return bike.request(command, timeoutMs)
+            }
+        })
+    }
+
+    @Test fun `no fault codes is forgotten when the adapter falls silent right after the light is reported`() = runTest {
+        var on = false
+        afterACleanCheck(object : ElmTransport by bike {
+            override suspend fun request(command: String, timeoutMs: Long): String {
+                val reply = bike.request(command, timeoutMs)
+                if (command == "07" && !on) { on = true; bike.lightOn() }
+                else if (on && command == "0101" && "81" in reply) bike.silent = true
+                return reply
+            }
+        })
+    }
 }

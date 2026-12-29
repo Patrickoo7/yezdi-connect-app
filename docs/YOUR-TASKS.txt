@@ -42,7 +42,8 @@ Recording A - official app closed (about 10 minutes)
      e) Other: anything else the dash shows (low fuel, indicators, ...)
      f) Ignition off. If the recording ends by itself then, that's fine:
         your file is saved.
-5. Tap "Stop & share" and send me the file.
+5. Tap "Stop & share" (or "Share recording", if the recording ended by itself)
+   and send me the file.
 
 Recording B - official app open (optional, about 5 minutes)
 Same as A, but do NOT force-stop the official app: open it, let it connect
@@ -90,12 +91,13 @@ BACKUP - the same with nRF Connect (only if the recorder didn't work)
      c) ride a short distance (a minute or two)
      d) switch/reset the trip meter
      e) anything else the dash shows (low fuel warning, indicators, etc.)
-     f) ignition off, then on again
 
 8. For every characteristic that has READ, tap the single down-arrow icon once.
 
-9. Open the LOG tab (swipe from the left / menu -> Log, depending on version)
-   -> share/export the log as a file.
+9. Last: ignition off, then on again. Write down the time.
+
+10. Open the LOG tab (swipe from the left / menu -> Log, depending on version)
+    -> share/export the log as a file.
 
 SEND ME:
   - the exported log file

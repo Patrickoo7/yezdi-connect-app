@@ -297,8 +297,9 @@ class ObdManager(
                     if (missed.getValue(pid) >= MISSES_TO_DROP) values -= pid
                 }
             }
-            val status = if (slowTurn && 0x01 in info.supportedPids) tolerant(s, health) { s.faultStatus() } else null
             if (slowTurn) battery = tolerant(s, health) { s.batteryVoltage() } ?: battery
+            // Asked last: nothing that can fail may stand between a reported fault and acting on it.
+            val status = if (slowTurn && 0x01 in info.supportedPids) tolerant(s, health) { s.faultStatus() } else null
             // A turn with nothing to ask says nothing about the bike.
             if (asked.isNotEmpty()) health.onCycle(answers, expectAnswers = true)
 
@@ -328,6 +329,7 @@ class ObdManager(
                     // The check-engine light may have come on: the status changed, or it is the first one and doesn't
                     // fit "no stored codes". Not while a read is under way; the next status is compared then.
                     val shown = _faultCodes.value
+                    if (status != null && status != 0) forgetNoCodes() // now, in case the read for it never succeeds
                     val news = status.takeIf { shown != FaultCodes.Reading }
                     val changed = news != null && (faultStatus?.let { it != news }
                         ?: (news != 0 && shown is FaultCodes.Read && shown.codes.all { it.pending }))

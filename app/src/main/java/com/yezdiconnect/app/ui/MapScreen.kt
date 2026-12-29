@@ -154,6 +154,8 @@ fun MapScreen(app: YezdiApp) {
                     StatValue(formatKm(ride.distanceMeters), stringResource(R.string.stat_distance), Modifier.weight(1f))
                     OutlinedButton(
                         onClick = {
+                            // It appears where "Start ride" was: the second tap of a double tap stops nothing.
+                            if (System.currentTimeMillis() - ride.startedAt < DOUBLE_TAP_MS) return@OutlinedButton
                             stoppedAt = SystemClock.elapsedRealtime()
                             RideTrackingService.stop(context)
                         },

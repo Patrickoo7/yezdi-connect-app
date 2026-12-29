@@ -100,6 +100,7 @@ class PhoneNotificationListenerTest {
             "Sharing location" to "With Asha Rao",
             "Asha Rao" to "4.5 km away",
             "On the way to Asha Rao" to "Arriving at 10:42",
+            "Continue sharing with Asha Rao?" to "Tap to choose",
         )) {
             // Twice: the second time it is already followed.
             repeat(2) { service.onNotificationPosted(maps(title, text)) }

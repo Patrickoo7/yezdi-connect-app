@@ -78,7 +78,7 @@ class PhoneNotificationListener : NotificationListenerService() {
         val ongoing = n.flags and Notification.FLAG_ONGOING_EVENT != 0
         val maneuver = if (ongoing) ManeuverParser.parse(*lines.toTypedArray()) else null
         // "Arriving at 10:42" under a friend's name reads as a destination, so that alone proves no navigation.
-        if (maneuver != null && maneuver.type != ManeuverType.DESTINATION && maneuver.type != ManeuverType.UNKNOWN) turnKey = sbn.key
+        if (maneuver?.distance != null && maneuver.type != ManeuverType.DESTINATION && maneuver.type != ManeuverType.UNKNOWN) turnKey = sbn.key
         val navigation = n.category == Notification.CATEGORY_NAVIGATION || sbn.key == turnKey
         logMaps(n, lines, ongoing, maneuver, navigation)
 
