@@ -1,6 +1,18 @@
 package com.yezdiconnect.app.ui
 
 import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.core.app.ActivityOptionsCompat
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertNotNull
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 import android.location.LocationManager
 import android.provider.Settings
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -35,6 +47,43 @@ class MapScreenTest {
         compose.setContent { YezdiAppUi(app) }
         compose.onNodeWithText("Start ride").performClick()
         compose.waitForIdle()
+    }
+
+    private fun sentAfterStopThenStart(millis: Long): Intent? {
+        runBlocking { app.rideRecorder.start(System.currentTimeMillis()) }
+        shadowOf(app.getSystemService(LocationManager::class.java)).setLocationEnabled(true)
+        compose.setContent { YezdiAppUi(app) }
+        compose.onNodeWithText("Stop ride").performClick()
+        compose.waitForIdle()
+        shadowOf(app).clearNextStartedActivities()
+        while (shadowOf(app).nextStartedService != null) Unit
+        runBlocking { app.rideRecorder.stop(System.currentTimeMillis()) } // the service isn't running here
+        compose.waitForIdle()
+        ShadowSystemClock.advanceBy(Duration.ofMillis(millis))
+        compose.onNodeWithText("Start ride").performClick()
+        compose.waitForIdle()
+        return shadowOf(app).nextStartedService
+    }
+
+    @Test fun `the second tap of a double tap on Stop ride starts nothing`() = assertNull(sentAfterStopThenStart(200))
+
+    @Test fun `Start ride works again a moment after Stop ride`() = assertNotNull(sentAfterStopThenStart(1_500)).let {}
+
+    @Test fun `allowing location goes on to start the ride`() {
+        shadowOf(app).denyPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+        shadowOf(app.getSystemService(LocationManager::class.java)).setLocationEnabled(true)
+        // Android's permission dialog, answered with "allow".
+        val registry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
+                permitted()
+                dispatchResult(requestCode, Activity.RESULT_OK, Intent())
+            }
+        }
+        val owner = object : ActivityResultRegistryOwner { override val activityResultRegistry = registry }
+        compose.setContent { CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) { YezdiAppUi(app) } }
+        compose.onNodeWithText("Start ride").performClick()
+        compose.waitForIdle()
+        assertEquals(RideTrackingService::class.java.name, shadowOf(app).nextStartedService?.component?.className)
     }
 
     @Test fun `with location switched off no ride starts and the setting opens`() {

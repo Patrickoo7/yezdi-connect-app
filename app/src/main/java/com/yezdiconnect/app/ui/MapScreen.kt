@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.location.LocationManager
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -34,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -63,15 +65,27 @@ import com.yezdiconnect.app.nav.PhoneNotificationListener
 import com.yezdiconnect.app.rides.RideTrackingService
 
 private val INDIA_CENTER = LatLng(20.59, 78.96)
+private const val DOUBLE_TAP_MS = 1_000L
 
 @SuppressLint("MissingPermission") // guarded by hasLocation
 @Composable
 fun MapScreen(app: YezdiApp) {
     val context = LocalContext.current
     var hasLocation by remember { mutableStateOf(Permissions.hasLocation(context)) }
+    var stoppedAt by remember { mutableLongStateOf(-DOUBLE_TAP_MS) }
+    val startRide = {
+        if (LocationManagerCompat.isLocationEnabled(context.getSystemService(LocationManager::class.java))) {
+            RideTrackingService.start(context)
+        } else {
+            Toast.makeText(context, R.string.location_off, Toast.LENGTH_LONG).show()
+            // Android doesn't promise that this screen exists.
+            runCatching { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
+        }
+    }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         hasLocation = Permissions.hasLocation(context)
-        if (!hasLocation) Toast.makeText(context, R.string.location_precise_needed, Toast.LENGTH_LONG).show()
+        if (hasLocation) startRide()
+        else Toast.makeText(context, R.string.location_precise_needed, Toast.LENGTH_LONG).show()
     }
     val live by app.rideRecorder.live.collectAsStateWithLifecycle()
     val maneuver by NavigationState.maneuver.collectAsStateWithLifecycle()
@@ -128,15 +142,10 @@ fun MapScreen(app: YezdiApp) {
             if (ride == null) {
                 SectionLabel(stringResource(R.string.not_recording), Modifier.padding(bottom = 12.dp))
                 PrimaryButton(stringResource(R.string.start_ride), onClick = {
-                    when {
-                        !Permissions.hasLocation(context) -> permissionLauncher.launch(Permissions.location)
-                        !LocationManagerCompat.isLocationEnabled(context.getSystemService(LocationManager::class.java)) -> {
-                            Toast.makeText(context, R.string.location_off, Toast.LENGTH_LONG).show()
-                            // Android doesn't promise that this screen exists.
-                            runCatching { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
-                        }
-                        else -> RideTrackingService.start(context)
-                    }
+                    // "Start ride" appears where "Stop ride" was: the second tap of a double tap is not a new ride.
+                    if (SystemClock.elapsedRealtime() - stoppedAt < DOUBLE_TAP_MS) return@PrimaryButton
+                    if (Permissions.hasLocation(context)) startRide()
+                    else permissionLauncher.launch(Permissions.location)
                 })
             } else {
                 SectionLabel(stringResource(R.string.ride_recording), Modifier.padding(bottom = 8.dp))
@@ -144,7 +153,10 @@ fun MapScreen(app: YezdiApp) {
                     StatValue(ride.speedKmh?.let(::formatKmh) ?: "–", stringResource(R.string.stat_speed), Modifier.weight(1f))
                     StatValue(formatKm(ride.distanceMeters), stringResource(R.string.stat_distance), Modifier.weight(1f))
                     OutlinedButton(
-                        onClick = { RideTrackingService.stop(context) },
+                        onClick = {
+                            stoppedAt = SystemClock.elapsedRealtime()
+                            RideTrackingService.stop(context)
+                        },
                         shape = MaterialTheme.shapes.small,
                         border = BorderStroke(1.dp, YezdiColors.Accent),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = YezdiColors.Accent),
