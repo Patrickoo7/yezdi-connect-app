@@ -10,10 +10,12 @@ import com.yezdiconnect.app.diag.DiagLog
 import com.yezdiconnect.app.map.BikeRoutes
 import com.yezdiconnect.app.map.MapKey
 import com.yezdiconnect.app.map.RoutePlanner
+import com.yezdiconnect.app.map.SavedTrips
 import com.yezdiconnect.app.map.currentPosition
 import com.yezdiconnect.app.obd.FillUpEntry
 import com.yezdiconnect.app.obd.FuelEconomy
 import com.yezdiconnect.app.obd.ObdManager
+import com.yezdiconnect.app.rides.OldRide
 import com.yezdiconnect.app.rides.RideDatabase
 import com.yezdiconnect.app.rides.RideRecorder
 import com.yezdiconnect.app.update.AppUpdate
@@ -22,6 +24,7 @@ import com.yezdiconnect.app.web.httpsWeb
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 
 /** Holds the app's long-lived objects (manual dependency wiring, no DI framework). */
@@ -39,6 +42,10 @@ class YezdiApp : Application() {
     val obd by lazy { ObdManager(this, appScope, diag) }
     val bikeRecorder by lazy { BikeRecorder(this, appScope, diag) }
     val mapKey by lazy { MapKey(this) }
+    val savedTrips by lazy { SavedTrips(this) }
+
+    /** An old ride that the rider follows on the map. */
+    val followedRide = MutableStateFlow<OldRide?>(null)
 
     /** Replaced in tests. */
     var web: Web = httpsWeb

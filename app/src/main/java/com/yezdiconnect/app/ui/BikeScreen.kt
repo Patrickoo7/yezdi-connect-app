@@ -295,19 +295,11 @@ private fun Fuel(app: YezdiApp) {
         }
     }
     fills.find { it.id == deleting }?.let { fill ->
-        AlertDialog(
-            onDismissRequest = { deleting = null },
-            containerColor = YezdiColors.Surface,
-            title = { Text(stringResource(R.string.fuel_delete_title)) },
-            text = { Text(stringResource(R.string.fuel_delete_body, number(fill.litres, 2), number(fill.odometerKm), formatDateTime(fill.time))) },
-            confirmButton = {
-                TextButton(onClick = {
-                    deleting = null
-                    app.appScope.launch { dao.deleteFillUp(fill.id) }
-                }) { Text(stringResource(R.string.delete), color = YezdiColors.Error) }
-            },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel), color = YezdiColors.Muted) } },
-        )
+        ConfirmDelete(
+            stringResource(R.string.fuel_delete_title),
+            stringResource(R.string.fuel_delete_body, number(fill.litres, 2), number(fill.odometerKm), formatDateTime(fill.time)),
+            onDismiss = { deleting = null },
+        ) { app.appScope.launch { dao.deleteFillUp(fill.id) } }
     }
 }
 

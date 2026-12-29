@@ -47,7 +47,7 @@ class BikeRoutes(private val web: Web, private val diag: DiagLog) {
     suspend fun places(key: String, text: String, near: Pair<Double, Double>): List<Place> {
         val circle = JSONObject().put("center", point(near)).put("radius", 50_000.0)
         val question = JSONObject().put("textQuery", text).put("pageSize", 5).put("locationBias", JSONObject().put("circle", circle))
-        val answer = ask(key, "https://places.googleapis.com/v1/places:searchText", "places.id,places.displayName,places.formattedAddress", question)
+        val answer = ask(key, "https://places.googleapis.com/v1/places:searchText", "places.id,places.displayName,places.formattedAddress", question, listOf(text))
         return read {
             answer.optJSONArray("places").objects().map {
                 Place(it.getString("id"), it.optJSONObject("displayName")?.optString("text").orEmpty(), it.optString("formattedAddress"))
@@ -55,24 +55,27 @@ class BikeRoutes(private val web: Web, private val diag: DiagLog) {
         }.ifEmpty { throw RouteException(RouteProblem.UnknownPlace) }
     }
 
-    /** The ways to [to], with live traffic. */
-    suspend fun routes(key: String, from: Pair<Double, Double>, to: Place): List<BikeRoute> {
+    /** The ways to the last of [placeIds], through the others in their order, with live traffic. */
+    suspend fun routes(key: String, from: Pair<Double, Double>, placeIds: List<String>): List<BikeRoute> {
+        // With stops on the way Google gives neither other ways nor a fuel-saving one, and refuses to be asked for them.
+        val direct = placeIds.size == 1
         val question = JSONObject()
             .put("origin", JSONObject().put("location", JSONObject().put("latLng", point(from))))
-            .put("destination", JSONObject().put("placeId", to.id))
+            .put("destination", JSONObject().put("placeId", placeIds.last()))
             .put("travelMode", "TWO_WHEELER")
             .put("routingPreference", "TRAFFIC_AWARE_OPTIMAL")
-            .put("computeAlternativeRoutes", true)
-            .put("polylineEncoding", "GEO_JSON_LINESTRING")
+        if (direct) question.put("computeAlternativeRoutes", true)
+        question.put("polylineEncoding", "GEO_JSON_LINESTRING")
+        if (!direct) question.put("intermediates", JSONArray(placeIds.dropLast(1).map { JSONObject().put("placeId", it) }))
         val withFuel = JSONObject(question.toString())
-            .put("requestedReferenceRoutes", JSONArray().put("FUEL_EFFICIENT"))
-            .put("extraComputations", JSONArray().put("FUEL_CONSUMPTION"))
+        if (direct) withFuel.put("requestedReferenceRoutes", JSONArray().put("FUEL_EFFICIENT"))
+        withFuel.put("extraComputations", JSONArray().put("FUEL_CONSUMPTION"))
         val answer = try {
-            ask(key, ROUTES, "$FIELDS,routes.travelAdvisory.fuelConsumptionMicroliters", withFuel)
+            ask(key, ROUTES, "$FIELDS,routes.travelAdvisory.fuelConsumptionMicroliters", withFuel, placeIds)
         } catch (e: RouteException) {
             // Google has fuel-saving bike routes in a few countries only. Elsewhere the plain ones are better than none.
             if (e.problem != RouteProblem.NoAnswer) throw e
-            ask(key, ROUTES, FIELDS, question)
+            ask(key, ROUTES, FIELDS, question, placeIds)
         }
         return read { answer.optJSONArray("routes").objects().map(::route) }.filter { it.path.size > 1 }
             .ifEmpty { throw RouteException(RouteProblem.NoRoute) }
@@ -101,7 +104,8 @@ class BikeRoutes(private val web: Web, private val diag: DiagLog) {
         )
     }
 
-    private suspend fun ask(key: String, url: String, fields: String, question: JSONObject): JSONObject {
+    /** [places] are the ones in the question. Like the key, they stay out of the diagnostics. */
+    private suspend fun ask(key: String, url: String, fields: String, question: JSONObject, places: List<String>): JSONObject {
         val answer = try {
             web.ask(url, mapOf("X-Goog-Api-Key" to key, "X-Goog-FieldMask" to fields), question)
         } catch (_: IOException) {
@@ -111,8 +115,9 @@ class BikeRoutes(private val web: Web, private val diag: DiagLog) {
         if (answer.code == 200 && json != null) return json
 
         val error = json?.optJSONObject("error")
-        // Google's own words, for the diagnostics. They could repeat the key.
-        diag.log("ROUTE", "Google: ${answer.code} ${error?.optString("message")?.replace(key, "(key)")?.take(300)}")
+        // Google's own words, for the diagnostics. They could repeat the question.
+        val words = places.fold(error?.optString("message").orEmpty().replace(key, "(key)")) { text, place -> text.replace(place, "(place)") }
+        diag.log("ROUTE", "Google: ${answer.code} ${words.take(300)}")
         val reason = error?.optJSONArray("details").objects().firstNotNullOfOrNull { it.optString("reason").ifEmpty { null } }
         throw RouteException(
             when {

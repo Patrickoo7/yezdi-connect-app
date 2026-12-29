@@ -87,7 +87,7 @@ class BikeRouteScreenTest {
         return intent.data.toString()
     }
 
-    @Test fun `Go shows the bike routes, one tap starts Google Maps with the full address`() {
+    @Test fun `Go shows the bike routes, one tap starts Google Maps with exactly that place`() {
         app.mapKey.save(KEY)
         runBlocking { // 35 km per litre
             app.database.rides().insertFillUp(FillUp(time = 1, odometerKm = 1_000.0, litres = 9.0, fullTank = true))
@@ -99,7 +99,7 @@ class BikeRouteScreenTest {
         assertNull("Google Maps opens only when I say so", sentToGoogleMaps())
         compose.onNodeWithText("Start in Google Maps").performClick()
         assertEquals(
-            "google.navigation:q=Shaniwar%20Wada%2C%20Shaniwar%20Peth%2C%20Pune%2C%20Maharashtra%20411030%2C%20India&mode=l",
+            "https://www.google.com/maps/dir/?api=1&destination=shaniwar%20wada&destination_place_id=place-1&travelmode=two-wheeler&dir_action=navigate",
             sentToGoogleMaps(),
         )
         assertTrue(compose.onAllNodesWithText("Start in Google Maps").fetchSemanticsNodes().isEmpty())
@@ -128,10 +128,11 @@ class BikeRouteScreenTest {
         app.mapKey.save(KEY)
         app.web = Web { _, _, _ -> throw IOException() }
         go("shaniwar wada")
-        waitFor("Bike routes need internet.")
+        val reason = "Bike routes need internet. Google Maps also works without it, in areas you've downloaded (see Setup)."
+        waitFor(reason)
         compose.onNodeWithText("Open in Google Maps").performClick()
         assertEquals("google.navigation:q=shaniwar%20wada&mode=l", sentToGoogleMaps())
-        assertTrue("the message has done its job", compose.onAllNodesWithText("Bike routes need internet.").fetchSemanticsNodes().isEmpty())
+        assertTrue("the message has done its job", compose.onAllNodesWithText(reason).fetchSemanticsNodes().isEmpty())
     }
 
     @Test fun `a wrong guess can be changed to another place`() {
@@ -142,7 +143,7 @@ class BikeRouteScreenTest {
         compose.onNodeWithText("Shaniwar Wada Parking").performClick()
         waitFor("Start in Google Maps")
         compose.onNodeWithText("Start in Google Maps").performClick()
-        assertTrue(sentToGoogleMaps()!!.startsWith("google.navigation:q=Shaniwar%20Wada%20Parking%2C"))
+        assertTrue(sentToGoogleMaps()!!.contains("destination_place_id=place-2&"))
     }
 
     @Test fun `picture of the choice`() {

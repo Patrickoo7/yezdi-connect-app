@@ -26,7 +26,7 @@ class BikeRoutesTest {
     private val asked = mutableListOf<Asked>()
     private val diag = DiagLog()
     private val me = 18.5204 to 73.8567
-    private val wada = Place("place-1", "Shaniwar Wada", "Shaniwar Peth, Pune")
+    private val wada = listOf("place-1")
 
     private fun google(name: String) = javaClass.getResource("/google/$name.json")!!.readText()
 
@@ -68,6 +68,26 @@ class BikeRoutesTest {
             "travelMode":"TWO_WHEELER","routingPreference":"TRAFFIC_AWARE_OPTIMAL","computeAlternativeRoutes":true,
             "polylineEncoding":"GEO_JSON_LINESTRING","requestedReferenceRoutes":["FUEL_EFFICIENT"],"extraComputations":["FUEL_CONSUMPTION"]}"""
         assertEquals(JSONObject(expected).toString(), question.json.toString())
+    }
+
+    @Test fun `with stops on the way, asks for the one best way through them in their order`() = runBlocking {
+        routes(Web.Answer(200, google("routes-answer"))).routes(KEY, me, listOf("lonavala", "panchgani", "mahabaleshwar"))
+        // Google refuses other ways and a fuel-saving one as soon as there are stops.
+        val expected = """{"origin":{"location":{"latLng":{"latitude":18.5204,"longitude":73.8567}}},"destination":{"placeId":"mahabaleshwar"},
+            "travelMode":"TWO_WHEELER","routingPreference":"TRAFFIC_AWARE_OPTIMAL","polylineEncoding":"GEO_JSON_LINESTRING",
+            "intermediates":[{"placeId":"lonavala"},{"placeId":"panchgani"}],"extraComputations":["FUEL_CONSUMPTION"]}"""
+        assertEquals(JSONObject(expected).toString(), asked.single().json.toString())
+    }
+
+    @Test fun `where I go never gets into the diagnostics, even if Google repeats it`() = runBlocking {
+        fun refusal(text: String) = Web.Answer(400, """{"error":{"code":400,"message":"$text"}}""")
+        val gone = refusal("No longer valid: id-lonavala, id-home.")
+        runCatching { routes(gone, gone).routes(KEY, me, listOf("id-lonavala", "id-home")) }
+        asked.clear()
+        runCatching { routes(refusal("Nothing found for my street 5.")).places(KEY, "my street 5", me) }
+        val log = diag.lines().joinToString("\n")
+        assertTrue(log, "No longer valid" in log && "Nothing found" in log)
+        for (secret in listOf("id-lonavala", "id-home", "my street 5")) assertFalse(log, secret in log)
     }
 
     @Test fun `reads the answer`() = runBlocking {

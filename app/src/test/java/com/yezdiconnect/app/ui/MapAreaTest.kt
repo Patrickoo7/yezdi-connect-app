@@ -66,7 +66,7 @@ class MapAreaTest {
         open()
         assertNull(webView())
         compose.onNodeWithText("Set up the map").performClick()
-        compose.onNodeWithText("Maps Demo Key", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Tap Get a Demo Key", substring = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Your key").performScrollTo().performTextInput(" $KEY ")
         compose.onNodeWithText("Save").performScrollTo().performClick()
         assertTrue(page.contains("js?key=$KEY&"))
@@ -172,7 +172,7 @@ class MapAreaTest {
     @Test @Config(qualifiers = "w891dp-h411dp-land-420dpi")
     fun `with the phone sideways a finished ride has room for its map too`() {
         val id = runBlocking { app.database.rides().insert(Ride(startedAt = 1_000, endedAt = 61_000, distanceMeters = 900.0, maxSpeedKmh = 60.0)) }
-        compose.setContent { YezdiTheme { RideDetailScreen(app, id, onDeleted = {}) } }
+        compose.setContent { YezdiTheme { RideDetailScreen(app, id, onDeleted = {}, onFollow = {}) } }
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Delete ride").fetchSemanticsNodes().isNotEmpty() }
         assertMapBeside("Delete ride")
         app.mapKey.save(KEY)

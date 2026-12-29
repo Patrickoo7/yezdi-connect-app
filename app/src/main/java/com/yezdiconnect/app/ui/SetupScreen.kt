@@ -120,6 +120,21 @@ fun SetupScreen(app: YezdiApp) {
         SectionLabel(stringResource(R.string.map_guide_title))
         MapKeyItem(app.mapKey)
 
+        SectionLabel(stringResource(R.string.offline_title))
+        SurfaceCard {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Detail(stringResource(R.string.offline_intro))
+                NumberedStep(1, stringResource(R.string.offline_step_1))
+                NumberedStep(2, stringResource(R.string.offline_step_2))
+                NumberedStep(3, stringResource(R.string.offline_step_3))
+                NumberedStep(4, stringResource(R.string.offline_step_4))
+                SecondaryButton(
+                    stringResource(R.string.offline_open),
+                    onClick = { context.openGoogleMaps(Uri.parse("https://www.google.com/maps/@?api=1&map_action=map")) },
+                )
+            }
+        }
+
         SectionLabel(stringResource(R.string.update_title))
         UpdateCard(app.appUpdate)
 

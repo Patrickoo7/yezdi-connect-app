@@ -20,12 +20,13 @@
   </svg>
 </button>
 <script>
-  // MapArea.kt fills in the words between % signs, and calls add(), clear(), show(), pick() and hide().
+  // MapArea.kt fills in the words between % signs, and calls add(), clear(), guide(), show(), pick() and hide().
   const LIVE = %LIVE%;
   const button = document.getElementById('center');
   const route = [];
   let map, line, dot, here, follow = true;
   let ways = [], goal, traffic, later;
+  let old = [], past, flag;
 
   const toPoints = pairs => pairs.map(([lat, lng]) => ({ lat, lng }));
 
@@ -46,6 +47,20 @@
     if (!route.length) return;
     if (LIVE) return moveTo(route[route.length - 1]);
     fit(route);
+  }
+
+  /** Shows an old ride as [[lat, lng], ...], to ride it again. An empty one takes it away. */
+  function guide(points) {
+    old = toPoints(points);
+    if (map) drawOld();
+  }
+
+  function drawOld() {
+    past.setPath(old);
+    flag.setMap(old.length ? map : null);
+    if (!old.length) return;
+    flag.setPosition(old[old.length - 1]);
+    if (!here) fit(old);
   }
 
   function fit(points) {
@@ -104,7 +119,12 @@
       disableDefaultUI: true, clickableIcons: false, gestureHandling: 'greedy',
       backgroundColor: '#0f1115', colorScheme: 'DARK',
     });
-    line = new google.maps.Polyline({ map, strokeColor: '#ff5a1f', strokeWeight: 5, clickable: false });
+    line = new google.maps.Polyline({ map, strokeColor: '#ff5a1f', strokeWeight: 5, zIndex: 1, clickable: false });
+    // Many rides end where they began. Only the arrows show which way round.
+    past = new google.maps.Polyline({
+      map, strokeColor: '#4285f4', strokeWeight: 7, zIndex: 0, clickable: false,
+      icons: [{ icon: { path: google.maps.SymbolPath.FORWARD_OPEN_ARROW, scale: 2, strokeColor: '#fff', strokeWeight: 2 }, offset: '40px', repeat: '90px' }],
+    });
     // Google's newer kind of marker needs a map ID from its console.
     dot = new google.maps.Marker({
       map, clickable: false,
@@ -114,9 +134,14 @@
       clickable: false,
       icon: { path: 'M0 0C-2-20-10-22-10-30A10 10 0 1 1 10-30C10-22 2-20 0 0z', fillColor: '#ff5a1f', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2 },
     });
+    flag = new google.maps.Marker({
+      clickable: false,
+      icon: { path: 'M0 0V-32H20L15-24 20-16H2V0z', fillColor: '#4285f4', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2 },
+    });
     traffic = new google.maps.TrafficLayer();
     button.onclick = center;
     draw(route);
+    drawOld();
     if (!LIVE) return;
     if (later) later();
     map.addListener('dragstart', () => { follow = false; });

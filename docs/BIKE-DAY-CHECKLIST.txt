@@ -1,7 +1,7 @@
 YEZDI CONNECT - BIKE-DAY CHECKLIST
 ==================================
 
-For app version 0.6.0. Tick each box as you go; "(optional)" items can be
+For app version 0.7.0. Tick each box as you go; "(optional)" items can be
 skipped. The detailed steps for tasks 1-3 are in docs/YOUR-TASKS.txt.
 
 
@@ -13,7 +13,7 @@ A. BEFORE YOU GO  (at home, on Wi-Fi)
        (0.0.1) -> Delete. Then the Tags tab -> 0.0.1 -> Delete tag.
 
 [ ] 2. GitHub: publish this version, so the install link in the README works.
-       Releases -> Draft a new release -> tag v0.6.0 -> attach the
+       Releases -> Draft a new release -> tag v0.7.0 -> attach the
        yezdi-connect.apk I sent (keep that exact file name) -> leave
        "pre-release" UNTICKED -> Publish.  (Details: docs/RELEASING.txt)
 
@@ -60,7 +60,14 @@ A. BEFORE YOU GO  (at home, on Wi-Fi)
           "Fastest" or "Saves fuel", then "Start in Google Maps". Follow it
           a little, then open Yezdi Connect -> Map tab: it should show the
           next turn.
-       c) Setup tab -> Share diagnostics -> send me the file.
+       c) (optional) In the same card: "Save" and name it, for example
+          Home. A Home button appears under the search bar. "Add a stop"
+          makes it a trip.
+       d) (optional) Rides tab -> tap your ride -> "Ride it again": the Map
+          tab shows it as a blue line.
+       e) (optional) Setup tab -> "Maps without network": download the area
+          of your next ride in Google Maps and test it in flight mode.
+       f) Setup tab -> Share diagnostics -> send me the file.
 
 [ ] 10. Charge the phone. Bring a phone mount if you have one. Arrange a
         friend (or a second phone) for a test call and a test SMS (task 2).
@@ -120,12 +127,16 @@ D. GOOGLE MAP  (shows the map inside the app, about 3 minutes)
 
 Everything happens on the phone:
 1. Yezdi Connect -> Map tab -> "Set up the map".
-2. "Open Google's page" -> sign in -> get a Maps Demo Key -> copy it.
+2. "Open Google's page" -> sign in with a normal Gmail account, not one from
+   work or school -> "Get a Demo Key" -> accept the terms -> copy the key.
+   If Google asks for a card, you're on the wrong page: go back and start
+   again.
 3. Back in the app: Paste -> Save. The map appears.
 
-This free test key needs no card and is good for 100 map openings a day.
-Google allows it for trying the map out. For permanent use, the same page in
-the app explains the second kind of key: the map stays free with it, but
-Google wants a card on file and, in India, checks your identity.
+This free test key needs no card and is good for 100 map openings, 100 place
+searches and 100 bike routes a day. Google allows it for trying things out.
+For permanent use, the same page in the app explains the second kind of key:
+the map stays free with it, but Google wants a card on file and, in India,
+checks your identity.
 
 If Google refuses a key, the app says why. The key stays on your phone.

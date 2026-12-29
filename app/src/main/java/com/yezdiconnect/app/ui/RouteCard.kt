@@ -1,5 +1,7 @@
 package com.yezdiconnect.app.ui
 
+import android.net.Uri
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -8,35 +10,54 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yezdiconnect.app.R
 import com.yezdiconnect.app.map.BikeRoute
 import com.yezdiconnect.app.map.Place
 import com.yezdiconnect.app.map.Plan
 import com.yezdiconnect.app.map.RoutePlanner
+import com.yezdiconnect.app.map.SavedTrips
+import com.yezdiconnect.app.map.Trip
+import com.yezdiconnect.app.map.googleMapsAlong
+
+/** As many stops on the way as Google Maps takes from another app. */
+private const val GOOGLE_MAPS_STOPS = 9
 
 /** The ways to a destination: the rider's kind of way is already chosen, one tap starts Google Maps. */
 @Composable
-fun RouteCard(plan: Plan, planner: RoutePlanner, onStart: (String) -> Unit, modifier: Modifier = Modifier) {
+fun RouteCard(plan: Plan, planner: RoutePlanner, saved: SavedTrips, onStart: (Uri) -> Unit, modifier: Modifier = Modifier) {
     SurfaceCard(modifier) {
         when (plan) {
             is Plan.Searching -> Header(stringResource(R.string.route_searching, plan.text), null, planner::close, busy = true)
@@ -45,15 +66,18 @@ fun RouteCard(plan: Plan, planner: RoutePlanner, onStart: (String) -> Unit, modi
                 SecondaryButton(
                     stringResource(R.string.route_open_anyway),
                     onClick = {
-                        onStart(plan.text)
+                        onStart(plan.link)
                         planner.close()
                     },
                     Modifier.padding(top = 14.dp),
                 )
             }
             is Plan.Ready -> {
-                Header(plan.place.name, plan.place.address, planner::close)
+                val goal = plan.stops.last().label
+                Header(plan.place?.name ?: plan.text, plan.place?.address ?: goal.takeIf { it != plan.text }, planner::close)
                 OtherPlaces(plan, planner::goTo)
+                StopsOnTheWay(plan, planner::removeStop)
+                plan.problem?.let { NoticeBox(stringResource(it.text), Modifier.padding(vertical = 8.dp)) }
                 Column(Modifier.selectableGroup()) {
                     if (plan.fastest === plan.saver) {
                         Way(plan, plan.fastest, if (plan.saver.savesFuel) R.string.route_both else R.string.route_only, onPick = null)
@@ -64,23 +88,24 @@ fun RouteCard(plan: Plan, planner: RoutePlanner, onStart: (String) -> Unit, modi
                     }
                 }
                 if (plan.chosen.savesFuel && plan.chosen !== plan.fastest) Detail(stringResource(R.string.route_saver_hint))
-                // The full address, so that Google Maps finds the same place.
                 PrimaryButton(
                     stringResource(R.string.route_start),
                     onClick = {
-                        onStart("${plan.place.name}, ${plan.place.address}")
+                        onStart(googleMapsAlong(plan.stops))
                         planner.close()
                     },
-                    Modifier.padding(vertical = 8.dp),
+                    Modifier.padding(top = 8.dp),
                 )
+                TripButtons(plan, saved, planner::addStop)
                 for (warning in plan.chosen.warnings) Detail(warning)
             }
         }
     }
 }
 
+/** The title of a card that can be closed. */
 @Composable
-private fun Header(title: String, detail: String?, onClose: () -> Unit, busy: Boolean = false) {
+fun Header(title: String, detail: String?, onClose: () -> Unit, busy: Boolean = false) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (busy) CircularProgressIndicator(Modifier.padding(end = 14.dp).size(22.dp), color = YezdiColors.Accent, strokeWidth = 2.dp)
         Column(Modifier.weight(1f)) {
@@ -104,10 +129,96 @@ private fun OtherPlaces(plan: Plan.Ready, onPick: (Place) -> Unit) {
             }
         }
     } else {
-        TextButton(onClick = { open = true }, Modifier.offset(x = (-12).dp)) {
-            Text(stringResource(R.string.route_other_place), style = MaterialTheme.typography.labelLarge, color = YezdiColors.Accent)
+        LinkButton(stringResource(R.string.route_other_place), Modifier.offset(x = (-12).dp)) { open = true }
+    }
+}
+
+@Composable
+private fun StopsOnTheWay(plan: Plan.Ready, onRemove: (Int) -> Unit) {
+    plan.stops.dropLast(1).forEachIndexed { index, stop ->
+        HorizontalDivider(color = YezdiColors.Outline)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                Text(stringResource(R.string.route_via, stop.label), style = MaterialTheme.typography.bodyLarge)
+                // Shows whether Google found the right one.
+                plan.found[stop.placeId]?.let { Detail(if (it.address.startsWith(it.name)) it.address else "${it.name}, ${it.address}") }
+            }
+            IconButton({ onRemove(index) }, Modifier.offset(x = 12.dp)) {
+                Icon(painterResource(R.drawable.ic_close), stringResource(R.string.route_remove_stop, stop.label), tint = YezdiColors.Muted)
+            }
         }
     }
+}
+
+/** To add a stop, and to save the trip. */
+@Composable
+private fun TripButtons(plan: Plan.Ready, saved: SavedTrips, onAddStop: (String) -> Unit) {
+    val trips by saved.trips.collectAsStateWithLifecycle()
+    val same = trips.find { it.stops == plan.stops }
+    var adding by rememberSaveable { mutableStateOf(false) }
+    var naming by rememberSaveable { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        if (plan.stops.size <= GOOGLE_MAPS_STOPS) LinkButton(stringResource(R.string.route_add_stop), Modifier.offset(x = (-12).dp)) { adding = true }
+        if (same == null) LinkButton(stringResource(R.string.save), Modifier.offset(x = 12.dp)) { naming = true }
+        else Detail(stringResource(R.string.route_saved, same.name))
+    }
+    if (adding) {
+        AskDialog(stringResource(R.string.route_add_stop), stringResource(R.string.route_stop_label), stringResource(R.string.route_add), onDismiss = { adding = false }) {
+            adding = false
+            onAddStop(it)
+        }
+    }
+    if (naming) {
+        AskDialog(
+            stringResource(R.string.route_save_title), stringResource(R.string.route_save_label), stringResource(R.string.save), plan.text,
+            hint = { name -> trips.find { it.name.equals(name, ignoreCase = true) }?.let { stringResource(R.string.route_save_replaces, it.name) } },
+            onDismiss = { naming = false },
+        ) {
+            naming = false
+            saved.save(Trip(it, plan.stops))
+        }
+    }
+}
+
+@Composable
+private fun LinkButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    TextButton(onClick, modifier) { Text(text, style = MaterialTheme.typography.labelLarge, color = YezdiColors.Accent) }
+}
+
+/** Asks for one line; typing replaces the one from [before]. A dialog, because the keyboard would cover a field in the card. */
+@Composable
+private fun AskDialog(
+    title: String, label: String, button: String, before: String = "", hint: @Composable (String) -> String? = { null },
+    onDismiss: () -> Unit, onDone: (String) -> Unit,
+) {
+    var text by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(before, TextRange(0, before.length))) }
+    val answer = text.text.trim()
+    val field = remember { FocusRequester() }
+    LaunchedEffect(Unit) { field.requestFocus() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        // Its own width, like the fuel dialog: at Android's default width, a dialog with a text field never stops measuring itself in the tests.
+        modifier = Modifier.padding(horizontal = 24.dp),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        containerColor = YezdiColors.Surface,
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                text, { text = it }, Modifier.fillMaxWidth().focusRequester(field),
+                label = { Text(label) },
+                singleLine = true,
+                supportingText = hint(answer)?.let { { Text(it, color = YezdiColors.Warn) } },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (answer.isNotEmpty()) onDone(answer) }),
+            )
+        },
+        confirmButton = {
+            TextButton({ onDone(answer) }, enabled = answer.isNotEmpty()) {
+                Text(button, color = if (answer.isNotEmpty()) YezdiColors.Accent else YezdiColors.Muted)
+            }
+        },
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel), color = YezdiColors.Muted) } },
+    )
 }
 
 /** One way: time and distance on the right, what it costs in traffic and fuel below its name. Without [onPick] it is the only one. */

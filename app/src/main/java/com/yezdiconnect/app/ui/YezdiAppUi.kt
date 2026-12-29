@@ -58,6 +58,11 @@ fun YezdiAppUi(app: YezdiApp) {
             RECORDER_ROUTE -> Tab.Bike
             else -> Tab.entries.find { it.route == route }
         }
+        fun open(tab: Tab) = nav.navigate(tab.route) {
+            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
         Scaffold(
             containerColor = YezdiColors.Background,
             contentWindowInsets = WindowInsets(0.dp),
@@ -80,12 +85,7 @@ fun YezdiAppUi(app: YezdiApp) {
                                 selected = selected,
                                 onClick = {
                                     // Tapping the tab you are in goes to its first screen.
-                                    if (selected) nav.popBackStack(tab.route, inclusive = false)
-                                    else nav.navigate(tab.route) {
-                                        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
+                                    if (selected) nav.popBackStack(tab.route, inclusive = false) else open(tab)
                                 },
                                 icon = { Icon(painterResource(tab.icon), contentDescription = null) },
                                 label = { Text(stringResource(tab.label), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold) },
@@ -108,7 +108,11 @@ fun YezdiAppUi(app: YezdiApp) {
                 composable(
                     "ride/{id}",
                     arguments = listOf(navArgument("id") { type = NavType.LongType }),
-                ) { entry -> ClearOfSides { RideDetailScreen(app, entry.arguments!!.getLong("id"), onDeleted = { nav.popBackStack() }) } }
+                ) { entry ->
+                    ClearOfSides {
+                        RideDetailScreen(app, entry.arguments!!.getLong("id"), onDeleted = { nav.popBackStack() }, onFollow = { open(Tab.Map) })
+                    }
+                }
                 // Keeps itself clear of the sides, because its rev strip runs to the edges of the screen.
                 composable(Tab.Bike.route) { BikeScreen(app, onOpenRecorder = { nav.navigate(RECORDER_ROUTE) }) }
                 composable(RECORDER_ROUTE) { ClearOfSides { RecorderScreen(app) } }

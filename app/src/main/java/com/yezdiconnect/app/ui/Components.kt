@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -32,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -40,6 +42,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.yezdiconnect.app.R
 
 /** Two-tone, wide-spaced app name: "YEZDI" in text color, "CONNECT" in accent. */
 @Composable
@@ -171,6 +174,24 @@ fun StatusBanner(text: String, kind: BannerKind, modifier: Modifier = Modifier) 
         Spacer(Modifier.size(10.dp))
         Text(text, color = fg, style = MaterialTheme.typography.titleMedium)
     }
+}
+
+/** Asks before something is deleted for good. */
+@Composable
+fun ConfirmDelete(title: String, body: String, onDismiss: () -> Unit, onDelete: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = YezdiColors.Surface,
+        title = { Text(title) },
+        text = { Text(body) },
+        confirmButton = {
+            TextButton(onClick = {
+                onDismiss()
+                onDelete()
+            }) { Text(stringResource(R.string.delete), color = YezdiColors.Error) }
+        },
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel), color = YezdiColors.Muted) } },
+    )
 }
 
 /** Small, muted text for details. */

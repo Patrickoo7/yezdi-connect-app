@@ -13,6 +13,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -30,11 +31,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -45,8 +50,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -55,6 +62,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yezdiconnect.app.R
 import com.yezdiconnect.app.YezdiApp
 import com.yezdiconnect.app.map.Plan
+import com.yezdiconnect.app.map.Trip
+import com.yezdiconnect.app.map.googleMapsAlong
+import com.yezdiconnect.app.map.googleMapsTo
 import com.yezdiconnect.app.nav.NavigationState
 import com.yezdiconnect.app.nav.PhoneNotificationListener
 import com.yezdiconnect.app.rides.RideTrackingService
@@ -85,6 +95,9 @@ fun MapScreen(app: YezdiApp) {
     val planned by app.routePlanner.plan.collectAsStateWithLifecycle()
     val plan = planned
     val hasKey = app.mapKey.value.collectAsStateWithLifecycle().value != null
+    val trips by app.savedTrips.trips.collectAsStateWithLifecycle()
+    var editPlaces by rememberSaveable { mutableStateOf(false) }
+    val followed = app.followedRide.collectAsStateWithLifecycle().value.takeIf { plan == null }
 
     val map = @Composable { modifier: Modifier ->
         val ways = (plan as? Plan.Ready)?.run {
@@ -92,12 +105,20 @@ fun MapScreen(app: YezdiApp) {
             Ways(shown.map { it.path }, shown.indexOf(chosen))
         }
         // The page asks for the position when it loads, so it has to load again once that is allowed.
-        key(hasLocation) { MapArea(app, live?.path.orEmpty(), live = true, modifier, ways) }
+        key(hasLocation) { MapArea(app, live?.path.orEmpty(), live = true, modifier, ways, followed?.path.orEmpty()) }
     }
     val directions = @Composable {
         // Google only gives bike routes to an app with a key. Without one, its own app does everything.
-        NavigateBar(onGo = if (hasKey) app.routePlanner::find else context::openGoogleMaps)
-        maneuver?.let { m -> ManeuverCard(m) }
+        NavigateBar(onGo = { if (hasKey) app.routePlanner.find(it) else context.openGoogleMaps(googleMapsTo(it)) })
+        val turn = maneuver
+        if (turn != null) ManeuverCard(turn)
+        else if (plan == null && trips.isNotEmpty()) {
+            SavedRow(
+                trips,
+                onGo = { if (hasKey) app.routePlanner.start(it) else context.openGoogleMaps(googleMapsAlong(it.stops)) },
+                onEdit = { editPlaces = true },
+            )
+        }
     }
     val rideCard = @Composable {
         SurfaceCard {
@@ -132,10 +153,20 @@ fun MapScreen(app: YezdiApp) {
     }
 
     val cards = @Composable {
-        if (plan != null) RouteCard(plan, app.routePlanner, onStart = context::openGoogleMaps)
+        if (plan != null) RouteCard(plan, app.routePlanner, app.savedTrips, onStart = context::openGoogleMaps)
+        if (followed != null) {
+            SurfaceCard {
+                Header(
+                    stringResource(R.string.follow_title, formatDateTime(followed.startedAt)), stringResource(R.string.follow_hint),
+                    onClose = { app.followedRide.value = null },
+                )
+            }
+        }
         // The map needs the room while there are ways to choose from. But a ride being recorded can always be stopped.
         if (plan == null || live != null) rideCard()
     }
+
+    if (editPlaces) PlacesDialog(trips, app.savedTrips::remove, onDismiss = { editPlaces = false })
 
     if (isSideways()) {
         MapBesideCards(map) {
@@ -183,14 +214,69 @@ private fun ManeuverCard(m: Maneuver) {
     }
 }
 
-/** Opens Google Maps turn-by-turn in two-wheeler mode; the notification listener forwards it to the dash. */
-private fun Context.openGoogleMaps(destination: String) {
-    val uri = Uri.parse("google.navigation:q=${Uri.encode(destination)}&mode=l")
+/** Opens Google Maps with [link]. While it navigates, the notification listener forwards its turns to the dash. */
+fun Context.openGoogleMaps(link: Uri) {
     try {
-        startActivity(Intent(Intent.ACTION_VIEW, uri).setPackage(PhoneNotificationListener.GOOGLE_MAPS))
+        startActivity(Intent(Intent.ACTION_VIEW, link).setPackage(PhoneNotificationListener.GOOGLE_MAPS))
     } catch (_: ActivityNotFoundException) {
         Toast.makeText(this, R.string.google_maps_missing, Toast.LENGTH_LONG).show()
     }
+}
+
+/** The rider's places and trips, each one tap away. */
+@Composable
+private fun SavedRow(trips: List<Trip>, onGo: (Trip) -> Unit, onEdit: () -> Unit) {
+    val focus = LocalFocusManager.current
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+        for (trip in trips) {
+            MapButton(trip.name) {
+                focus.clearFocus() // puts the keyboard away
+                onGo(trip)
+            }
+        }
+        MapButton(stringResource(R.string.places_edit), YezdiColors.Muted, onEdit)
+    }
+}
+
+@Composable
+private fun MapButton(text: String, color: Color = YezdiColors.Text, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick, Modifier.height(48.dp),
+        shape = MaterialTheme.shapes.small,
+        border = BorderStroke(1.dp, YezdiColors.Outline),
+        colors = ButtonDefaults.outlinedButtonColors(containerColor = YezdiColors.Surface, contentColor = color),
+    ) { Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1) }
+}
+
+/** The saved places and trips, to delete them. */
+@Composable
+private fun PlacesDialog(trips: List<Trip>, onRemove: (Trip) -> Unit, onDismiss: () -> Unit) {
+    var deleting by remember { mutableStateOf<Trip?>(null) }
+    deleting?.let { trip ->
+        ConfirmDelete(stringResource(R.string.places_delete_title, trip.name), stringResource(R.string.places_delete_body), onDismiss = { deleting = null }) { onRemove(trip) }
+        return
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = YezdiColors.Surface,
+        title = { Text(stringResource(R.string.places_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                for (trip in trips) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                            Text(trip.name, style = MaterialTheme.typography.bodyLarge, color = YezdiColors.Text)
+                            Detail(trip.stops.joinToString { it.label })
+                        }
+                        IconButton({ deleting = trip }) {
+                            Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.places_delete, trip.name), tint = YezdiColors.Muted)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onDismiss) { Text(stringResource(R.string.done), color = YezdiColors.Accent) } },
+    )
 }
 
 @Composable

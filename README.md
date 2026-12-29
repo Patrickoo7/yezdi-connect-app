@@ -6,13 +6,17 @@ A light, clean Android companion app for Yezdi motorcycles, built on **Google Ma
   the app explains how to get one (Map tab → Set up the map).
 - **Bike routes**: type a destination, and the app shows Google's two-wheeler routes with live traffic:
   the fastest and the one that saves fuel, with time, distance and litres (from your own fuel log).
-  It picks the kind you prefer. Without a map key, Google Maps opens directly.
+  It picks the kind you prefer. You can add up to nine stops on the way; Google then gives the one
+  best way through them. Without a map key, Google Maps opens directly.
+- **Saved places and trips**: save a destination, or a whole trip with its stops, under a name of
+  your own such as "Home", and start it with one tap.
 - **Navigate**: Google Maps takes over with turn-by-turn in two-wheeler mode and steers around traffic.
   The app reads the next turn from Google Maps' navigation notification so it can be shown on the
   bike's dash.
 - **Rides**: start/stop ride recording. Route, distance, duration, average and top speed are saved
   on your phone. If the phone closes the app during a ride, the ride is rebuilt the next time you
-  open it. You can delete a ride.
+  open it. **Ride it again** puts an old ride on the map as a blue line to follow. You can delete a
+  ride.
 - **Bike**: two views that switch by themselves.
   - **Riding view**, while a ride records or the bike is running or moving: a rev strip, a very
     large speed and a few readings. It also works sideways. With no adapter, the speed comes from
@@ -28,14 +32,17 @@ A light, clean Android companion app for Yezdi motorcycles, built on **Google Ma
   turn arrows on the dash) is still being mapped; see [docs/YOUR-TASKS.txt](docs/YOUR-TASKS.txt).
   The built-in **bike data recorder** (Bike tab → Open recorder) records what the bike sends,
   with rider markers ("Engine started", "Revving", …). Read-only: it never writes to the bike.
+- **Maps without network**: Google Maps can also guide you in areas you've downloaded; the Setup tab
+  shows how. Google doesn't allow other apps to store its map.
 - **Share diagnostics** (Setup tab): one tap sends a text report with the OBD adapter
   conversation, the Google Maps turn texts the app saw, and any crash details. Caller and sender
   names are never included.
 
 Going to test with the bike? Follow [docs/BIKE-DAY-CHECKLIST.txt](docs/BIKE-DAY-CHECKLIST.txt).
 
-Everything stays on your phone. There are no accounts and no servers, and the app never talks to
-the official app's backends.
+Your rides, places and bike data stay on your phone. There are no accounts and no servers, and the
+app never talks to the official app's backends. Only Google gets your position when the map shows,
+and your destination when you look for a route, as in Google Maps itself.
 
 > Not affiliated with or endorsed by Classic Legends, Jawa or Yezdi.
 

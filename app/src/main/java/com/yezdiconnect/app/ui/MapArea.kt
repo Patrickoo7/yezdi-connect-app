@@ -52,10 +52,13 @@ data class Ways(val paths: List<List<Pair<Double, Double>>>, val picked: Int)
 
 /**
  * Google's map with [route] on it, or what is still missing for it. A [live] map also shows the rider and follows them,
- * except while there are [ways] to choose from.
+ * except while there are [ways] to choose from. [guide] is the line of an old ride, to ride it again.
  */
 @Composable
-fun MapArea(app: YezdiApp, route: List<Pair<Double, Double>>, live: Boolean, modifier: Modifier = Modifier, ways: Ways? = null) {
+fun MapArea(
+    app: YezdiApp, route: List<Pair<Double, Double>>, live: Boolean, modifier: Modifier = Modifier,
+    ways: Ways? = null, guide: List<Pair<Double, Double>> = emptyList(),
+) {
     val apiKey by app.mapKey.value.collectAsStateWithLifecycle()
     var problem by remember(apiKey) { mutableStateOf<MapProblem?>(null) }
     var showGuide by rememberSaveable { mutableStateOf(false) }
@@ -63,7 +66,7 @@ fun MapArea(app: YezdiApp, route: List<Pair<Double, Double>>, live: Boolean, mod
     val key = apiKey
     val reason = problem
     if (key != null && reason == null) {
-        WebMap(key, route, ways, live, modifier) { line ->
+        WebMap(key, route, guide, ways, live, modifier) { line ->
             // Google's own line has the reason. The page's line right behind it only says that there is one.
             val found = MapProblem.from(line)
             if (found != null && problem == null) {
@@ -106,7 +109,7 @@ fun MapBesideCards(map: @Composable (Modifier) -> Unit, cards: @Composable Colum
 }
 
 /** What a map's page already has, so that nothing is sent twice. */
-private class Sent(var points: Int = 0, var ways: Ways? = null)
+private class Sent(var points: Int = 0, var guide: List<Pair<Double, Double>> = emptyList(), var ways: Ways? = null)
 
 private fun List<Pair<Double, Double>>.js() = joinToString(",", "[", "]") { "[${it.first},${it.second}]" }
 
@@ -116,7 +119,10 @@ private fun List<Pair<Double, Double>>.js() = joinToString(",", "[", "]") { "[${
  */
 @SuppressLint("SetJavaScriptEnabled") // the page is the app's own, and its links open in the browser
 @Composable
-private fun WebMap(apiKey: String, route: List<Pair<Double, Double>>, ways: Ways?, live: Boolean, modifier: Modifier, onConsole: (String) -> Unit) {
+private fun WebMap(
+    apiKey: String, route: List<Pair<Double, Double>>, guide: List<Pair<Double, Double>>, ways: Ways?, live: Boolean,
+    modifier: Modifier, onConsole: (String) -> Unit,
+) {
     val context = LocalContext.current
     val console by rememberUpdatedState(onConsole)
     val resources = LocalResources.current
@@ -184,6 +190,8 @@ private fun WebMap(apiKey: String, route: List<Pair<Double, Double>>, ways: Ways
                     }
                     if (route.size > sent.points) call("add(${route.drop(sent.points).js()})")
                     sent.points = route.size
+                    if (guide != sent.guide) call("guide(${guide.js()})")
+                    sent.guide = guide
                     when {
                         ways == sent.ways -> {}
                         ways == null -> call("hide()")

@@ -18,6 +18,9 @@ data class Ride(
         get() = durationMillis?.takeIf { it > 0 }?.let { distanceMeters / 1000.0 / (it / 3_600_000.0) }
 }
 
+/** The line of a finished ride, to ride it again. */
+class OldRide(val startedAt: Long, val path: List<Pair<Double, Double>>)
+
 @Entity(
     tableName = "ride_points",
     foreignKeys = [ForeignKey(entity = Ride::class, parentColumns = ["id"], childColumns = ["rideId"], onDelete = ForeignKey.CASCADE)],

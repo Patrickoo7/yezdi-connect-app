@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yezdiconnect.app.R
 import com.yezdiconnect.app.YezdiApp
+import com.yezdiconnect.app.rides.OldRide
 import com.yezdiconnect.app.rides.Ride
 import kotlinx.coroutines.launch
 
@@ -73,14 +73,16 @@ private fun rideSummary(ride: Ride): String = buildList {
 }.joinToString(" · ")
 
 @Composable
-fun RideDetailScreen(app: YezdiApp, rideId: Long, onDeleted: () -> Unit) {
+fun RideDetailScreen(app: YezdiApp, rideId: Long, onDeleted: () -> Unit, onFollow: () -> Unit) {
     val dao = app.database.rides()
     val ride by remember(rideId) { dao.observeRide(rideId) }.collectAsStateWithLifecycle(initialValue = null)
     val points by remember(rideId) { dao.points(rideId) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val path = remember(points) { points.map { it.lat to it.lng } }
+    val hasKey = app.mapKey.value.collectAsStateWithLifecycle().value != null
     var confirmDelete by remember { mutableStateOf(false) }
 
     val map = @Composable { modifier: Modifier ->
-        MapArea(app, points.map { it.lat to it.lng }, live = false, modifier.clip(MaterialTheme.shapes.medium))
+        MapArea(app, path, live = false, modifier.clip(MaterialTheme.shapes.medium))
     }
     val cards = @Composable {
         ride?.let { r ->
@@ -92,6 +94,12 @@ fun RideDetailScreen(app: YezdiApp, rideId: Long, onDeleted: () -> Unit) {
             TileRow {
                 StatTile(r.avgSpeedKmh?.let(::formatKmh) ?: "–", stringResource(R.string.stat_avg_speed), Modifier.weight(1f))
                 StatTile(formatKmh(r.maxSpeedKmh), stringResource(R.string.stat_max_speed), Modifier.weight(1f))
+            }
+            if (path.isNotEmpty() && hasKey) {
+                SecondaryButton(stringResource(R.string.follow_ride), onClick = {
+                    app.followedRide.value = OldRide(r.startedAt, path)
+                    onFollow()
+                })
             }
             TextButton(onClick = { confirmDelete = true }) {
                 Text(stringResource(R.string.ride_delete), color = YezdiColors.Error)
@@ -107,21 +115,10 @@ fun RideDetailScreen(app: YezdiApp, rideId: Long, onDeleted: () -> Unit) {
         }
     }
     if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            containerColor = YezdiColors.Surface,
-            title = { Text(stringResource(R.string.ride_delete_title)) },
-            text = { Text(stringResource(R.string.ride_delete_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = false
-                    app.appScope.launch { dao.delete(rideId) }
-                    onDeleted()
-                }) { Text(stringResource(R.string.delete), color = YezdiColors.Error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel), color = YezdiColors.Muted) }
-            },
-        )
+        ConfirmDelete(stringResource(R.string.ride_delete_title), stringResource(R.string.ride_delete_body), onDismiss = { confirmDelete = false }) {
+            app.appScope.launch { dao.delete(rideId) }
+            if (app.followedRide.value?.startedAt == ride?.startedAt) app.followedRide.value = null
+            onDeleted()
+        }
     }
 }
