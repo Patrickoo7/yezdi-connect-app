@@ -1,5 +1,7 @@
 package com.yezdiconnect.app.ui
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ScrollState
@@ -280,7 +282,8 @@ private fun Fuel(app: YezdiApp) {
         val shown = if (showAll) fills else fills.take(3)
         shown.forEachIndexed { i, fill ->
             if (i > 0) HorizontalDivider(color = YezdiColors.Outline)
-            FillUpRow(fill, onDelete = { deleting = fill.id })
+            // Only the newest, the one a mistyped odometer sits in: removing an older one would skew the average for good.
+            FillUpRow(fill, onDelete = if (i == 0) ({ deleting = fill.id }) else null)
         }
         if (shown.size < fills.size) QuietButton(stringResource(R.string.fuel_show_all), onClick = { showAll = true })
     }
@@ -308,9 +311,9 @@ private fun Fuel(app: YezdiApp) {
     }
 }
 
-/** One fuel stop. Its litres end on the same line as the readings above, with the bin at the right edge. */
+/** One fuel stop. Its litres end on the same line as the readings above; the bin, or its space, is at the right edge. */
 @Composable
-private fun FillUpRow(fill: FillUp, onDelete: () -> Unit) {
+private fun FillUpRow(fill: FillUp, onDelete: (() -> Unit)?) {
     Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("${number(fill.odometerKm)} km", style = MaterialTheme.typography.bodyLarge)
@@ -321,7 +324,8 @@ private fun FillUpRow(fill: FillUp, onDelete: () -> Unit) {
         }
         Text(number(fill.litres, 2), fontFamily = InstrumentFont, fontSize = 20.sp)
         Text("L", Modifier.widthIn(min = 20.dp).padding(start = 8.dp), style = MaterialTheme.typography.bodyLarge)
-        IconButton(onDelete, Modifier.offset(x = 12.dp)) {
+        if (onDelete == null) Spacer(Modifier.size(48.dp))
+        else IconButton(onDelete, Modifier.offset(x = 12.dp)) {
             Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.fuel_delete), tint = YezdiColors.Muted)
         }
     }

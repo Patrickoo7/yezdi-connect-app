@@ -1001,7 +1001,7 @@ class BikeScreenTest {
         shows("Average", "Last tank", "4830 km", "4512 km")
         compose.onNodeWithText("4210 km").assertDoesNotExist()
         compose.onNodeWithText("Add fill-up").performScrollTo()
-        compose.onAllNodesWithContentDescription("Delete fill-up").assertCountEquals(3)
+        compose.onAllNodesWithContentDescription("Delete fill-up").assertCountEquals(1)
         compose.onAllNodesWithContentDescription("Delete fill-up").onFirst().assertTouchWidthIsEqualTo(48.dp).assertTouchHeightIsEqualTo(48.dp)
         compose.onNodeWithText("Last ride", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Show all").performScrollTo()
@@ -1009,6 +1009,25 @@ class BikeScreenTest {
         compose.onNodeWithText("Show all").performClick()
         shows("4210 km")
         compose.onNodeWithText("Show all").assertDoesNotExist()
+    }
+
+    @Test fun `only the newest fuel stop has a bin, and the next one gets it`() {
+        fillUps(4_210.0, 4_512.0, 4_830.0)
+        openBike()
+        waitFor("4830 km")
+        val bins = compose.onAllNodesWithContentDescription("Delete fill-up")
+        fun assertBinBeside(odometer: String) {
+            bins.assertCountEquals(1)
+            val bin = bins.onFirst().getUnclippedBoundsInRoot()
+            val row = compose.onNodeWithText(odometer).getUnclippedBoundsInRoot()
+            assertTrue("$bin beside $row", row.top >= bin.top - 8.dp && row.top <= bin.bottom)
+        }
+        assertBinBeside("4830 km")
+        bins.onFirst().performScrollTo().performClick()
+        compose.onNodeWithText("Delete").performClick()
+        compose.waitUntil(10_000) { savedFillUps() == listOf(4_512.0, 4_210.0) }
+        waitFor("32.5") // 302 km on 9.3 l
+        assertBinBeside("4512 km")
     }
 
     @Test fun `nothing jumps or misleads while the fill-ups are still loading`() {
