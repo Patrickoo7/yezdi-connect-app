@@ -47,13 +47,13 @@ class BleElmTransportTest {
     private val ordinary = service(uuid("fff0"), uuid("fff1"))
 
     @Test fun `the bike is recognised by any service or characteristic of its family`() {
-        assertTrue(BleElmTransport.isBike(listOf(service(BikeUuids.of(0x100), uuid("fff1")))))
-        assertTrue(BleElmTransport.isBike(listOf(ordinary, service(uuid("ffe0"), BikeUuids.of(0x110)))))
+        assertTrue(BleElmTransport.isBike(listOf(service(BikeUuids.of(0x8100), uuid("fff1")))))
+        assertTrue(BleElmTransport.isBike(listOf(ordinary, service(uuid("ffe0"), BikeUuids.of(0x8110)))))
         assertFalse(BleElmTransport.isBike(listOf(ordinary)))
     }
 
     @Test fun `connecting to the bike fails before anything is written or subscribed`() = runBlocking {
-        val bike = service(BikeUuids.of(0x100), BikeUuids.of(0x110))
+        val bike = service(BikeUuids.of(0x8100), BikeUuids.of(0x8110))
         val attempt = async(start = CoroutineStart.UNDISPATCHED) { runCatching { BleElmTransport.connect(context, device) } }
         val gatt: BluetoothGatt = shadowOf(device).bluetoothGatts.single()
         shadowOf(gatt).addDiscoverableService(bike)

@@ -1,5 +1,7 @@
 package com.yezdiconnect.app.ui
 
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -56,6 +58,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yezdiconnect.app.R
 import com.yezdiconnect.app.YezdiApp
@@ -114,7 +117,8 @@ fun BikeScreen(app: YezdiApp, onOpenRecorder: () -> Unit = {}) {
                 LastRide(app)
                 (state as? ObdState.Connected)?.let { Adapter(it, live, onDisconnect = app.obd::disconnect) }
                 Section(stringResource(R.string.section_bike_bluetooth)) {
-                    Text(stringResource(R.string.bike_waiting_protocol), style = MaterialTheme.typography.bodyMedium, color = YezdiColors.Muted)
+                    Dash(app)
+                    Text(stringResource(R.string.bike_not_shown_yet), Modifier.padding(top = 24.dp), style = MaterialTheme.typography.bodyMedium, color = YezdiColors.Muted)
                     SecondaryButton(stringResource(R.string.rec_open), onOpenRecorder, Modifier.padding(top = 16.dp))
                 }
             }
@@ -123,6 +127,30 @@ fun BikeScreen(app: YezdiApp, onOpenRecorder: () -> Unit = {}) {
 
     if (showPicker) AdapterPicker(app, onDismiss = { showPicker = false })
     if (showGuide) ObdGuideSheet(onDismiss = { showGuide = false })
+}
+
+/** Google Maps' turns on the bike's dash: how it works, and what is still missing for it. */
+@Composable
+private fun Dash(app: YezdiApp) {
+    val context = LocalContext.current
+    var testing by rememberSaveable { mutableStateOf(false) }
+    val test = withBluetooth { testing = true }
+    val tested by app.dash.arrows.tested.collectAsStateWithLifecycle()
+    // Looked up again after coming back from the phone's Bluetooth settings.
+    var unpaired by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        unpaired = Permissions.hasBluetooth(context) && app.dash.bike() == null
+        onPauseOrDispose {}
+    }
+    val how = if (unpaired) R.string.dash_unpaired else if (tested) R.string.dash_how else R.string.dash_how_untested
+    Text(stringResource(how), style = MaterialTheme.typography.bodyMedium, color = YezdiColors.Muted)
+    val button = Modifier.padding(top = 16.dp)
+    if (unpaired) {
+        SecondaryButton(stringResource(R.string.dash_open_bluetooth), { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }, button)
+    } else {
+        SecondaryButton(stringResource(R.string.dash_test), test, button)
+    }
+    if (testing) ArrowTestSheet(app, onDismiss = { testing = false })
 }
 
 @Composable

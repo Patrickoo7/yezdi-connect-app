@@ -13,6 +13,7 @@ import android.bluetooth.BluetoothStatusCodes
 import android.content.Context
 import android.os.Build
 import com.yezdiconnect.app.ble.GattText
+import com.yezdiconnect.app.ble.write
 import com.yezdiconnect.app.protocol.BikeUuids
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -134,7 +135,6 @@ class BleElmTransport private constructor(
             }
         }
 
-        @Suppress("DEPRECATION")
         suspend fun write(gatt: BluetoothGatt, ch: BluetoothGattCharacteristic, data: ByteArray) {
             if (lost) throw ObdException("The adapter disconnected.")
             val type = if (ch.properties and BluetoothGattCharacteristic.PROPERTY_WRITE != 0) {
@@ -143,14 +143,7 @@ class BleElmTransport private constructor(
                 BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
             }
             written = CompletableDeferred()
-            val started = if (Build.VERSION.SDK_INT >= 33) {
-                gatt.writeCharacteristic(ch, data, type) == BluetoothStatusCodes.SUCCESS
-            } else {
-                ch.writeType = type
-                ch.value = data
-                gatt.writeCharacteristic(ch)
-            }
-            if (!started) throw ObdException("Couldn't send to the adapter.")
+            if (!gatt.write(ch, data, type)) throw ObdException("Couldn't send to the adapter.")
             // An error status is only logged (see onCharacteristicWrite): some cheap adapters report one and still obey.
             withTimeoutOrNull(2_000) { written.await() }
                 ?: throw ObdTimeoutException("The adapter didn't confirm a write in time.")

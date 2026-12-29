@@ -1,6 +1,5 @@
 package com.yezdiconnect.app.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,19 +7,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -57,7 +52,7 @@ private val MARKERS = listOf(
     R.string.mark_trip_reset, R.string.mark_other,
 )
 
-/** "Record bike data" (task 1): records what the bike sends over Bluetooth, with rider markers. */
+/** "Record bike data": records what the bike sends over Bluetooth, with rider markers. */
 @Composable
 fun RecorderScreen(app: YezdiApp) {
     val rec = app.bikeRecorder
@@ -209,19 +204,7 @@ private fun RecordingStatus(s: RecorderState.Recording, stats: List<Characterist
 private fun MarkerGrid(onMark: (String) -> Unit) {
     SectionLabel(stringResource(R.string.rec_markers))
     val labels = MARKERS.map { stringResource(it) }
-    labels.chunked(2).forEach { row ->
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            row.forEach { label ->
-                OutlinedButton(
-                    onClick = { onMark(label) },
-                    modifier = Modifier.weight(1f).height(60.dp),
-                    shape = MaterialTheme.shapes.small,
-                    border = BorderStroke(1.dp, YezdiColors.Accent),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = YezdiColors.Text, containerColor = YezdiColors.Surface),
-                ) { Text(label, style = MaterialTheme.typography.labelLarge) }
-            }
-        }
-    }
+    ButtonGrid(labels) { onMark(labels[it]) }
 }
 
 @Composable

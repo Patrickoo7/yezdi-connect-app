@@ -3,6 +3,7 @@ package com.yezdiconnect.app.diag
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.yezdiconnect.app.YezdiApp
+import com.yezdiconnect.app.nav.ManeuverType
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -32,5 +33,12 @@ class DiagReportTest {
         val report = DiagReport.build(app)
         assertTrue(report, report.contains("GPS, last ride: 3 positions in 8 s, longest gap 7.0 s, 2 with speed"))
         assertTrue(report, report.contains("Power saving:   NO"))
+    }
+
+    @Test fun `the arrows found on the dash are in the head of the report`() {
+        val app = ApplicationProvider.getApplicationContext<YezdiApp>()
+        app.dash.arrows.save(mapOf(3 to ManeuverType.TURN_RIGHT))
+        val report = DiagReport.build(app)
+        assertTrue(report, report.contains("Dash arrows:    STRAIGHT 1, TURN_LEFT 5, TURN_RIGHT 3, SLIGHT_LEFT 13, SLIGHT_RIGHT 100,"))
     }
 }

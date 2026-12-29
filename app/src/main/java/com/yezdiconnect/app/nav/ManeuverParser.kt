@@ -17,6 +17,8 @@ object ManeuverParser {
         """(?<![\w.])(\d+(?:[.,]\d+)?)\s*(km|m|mi|ft|yd)\b""",
         RegexOption.IGNORE_CASE,
     )
+    /** "1,234 km". Google never gives three decimals, so a comma before three digits isn't a decimal one. */
+    private val thousandsRegex = Regex("""\d+,\d{3}""")
     private val roadRegex = Regex("""\b(?:onto|on to|toward|towards|on|into|via)\s+([^,\n]+)""", RegexOption.IGNORE_CASE)
     /** "ETA", a duration or a clock time. No "." clock: "1.25 km" is a distance. */
     private val tripSummaryRegex = Regex("""\bETA\b|\b\d+\s*(?:mins?|h|hrs?|hours?)\b|\b\d{1,2}:\d{2}\b""", RegexOption.IGNORE_CASE)
@@ -49,10 +51,9 @@ object ManeuverParser {
         val texts = lines.filterNotNull().map { it.trim() }.filter { it.isNotEmpty() }
         if (texts.isEmpty()) return null
 
-        // The sub text ("12 min · 4.5 km · 10:42 ETA") also contains a distance, so skip trip summaries.
-        val distance = texts.firstNotNullOfOrNull { line ->
-            if (tripSummaryRegex.containsMatchIn(line)) null else parseDistance(line)
-        }
+        // The sub text ("12 min · 4.5 km · 10:42 ETA") is about the whole trip, the other lines about the next step.
+        val (trip, step) = texts.partition(tripSummaryRegex::containsMatchIn)
+        val distance = step.firstNotNullOfOrNull(::parseDistance)
 
         val instruction = texts.firstOrNull { line -> typeRules.any { (r, _) -> r.containsMatchIn(line) } }
         val type = instruction?.let { line -> typeRules.first { (r, _) -> r.containsMatchIn(line) }.second }
@@ -65,6 +66,7 @@ object ManeuverParser {
             type = type,
             distance = distance,
             road = instruction?.let(::parseRoad),
+            remaining = trip.firstNotNullOfOrNull(::parseDistance),
             roundaboutExit = if (type == ManeuverType.ROUNDABOUT) parseExit(instructionText) else null,
             instruction = instructionText,
         )
@@ -72,7 +74,8 @@ object ManeuverParser {
 
     fun parseDistance(text: String): Distance? {
         val match = distanceRegex.find(text) ?: return null
-        val value = match.groupValues[1].replace(',', '.').toDoubleOrNull() ?: return null
+        val number = match.groupValues[1]
+        val value = (if (thousandsRegex.matches(number)) number.replace(",", "") else number.replace(',', '.')).toDoubleOrNull() ?: return null
         val unit = when (match.groupValues[2].lowercase()) {
             "km" -> DistanceUnit.KILOMETERS
             "m" -> DistanceUnit.METERS

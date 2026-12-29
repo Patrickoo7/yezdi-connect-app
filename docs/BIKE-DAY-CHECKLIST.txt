@@ -1,8 +1,8 @@
 YEZDI CONNECT - BIKE-DAY CHECKLIST
 ==================================
 
-For app version 0.7.0. Tick each box as you go; "(optional)" items can be
-skipped. The detailed steps for tasks 1-3 are in docs/YOUR-TASKS.txt.
+For app version 0.8.0. Tick each box as you go; "(optional)" items can be
+skipped. More detailed steps are in docs/YOUR-TASKS.txt.
 
 
 A. BEFORE YOU GO  (at home, on Wi-Fi)
@@ -13,7 +13,7 @@ A. BEFORE YOU GO  (at home, on Wi-Fi)
        (0.0.1) -> Delete. Then the Tags tab -> 0.0.1 -> Delete tag.
 
 [ ] 2. GitHub: publish this version, so the install link in the README works.
-       Releases -> Draft a new release -> tag v0.7.0 -> attach the
+       Releases -> Draft a new release -> tag v0.8.0 -> attach the
        yezdi-connect.apk I sent (keep that exact file name) -> leave
        "pre-release" UNTICKED -> Publish.  (Details: docs/RELEASING.txt)
 
@@ -45,13 +45,7 @@ A. BEFORE YOU GO  (at home, on Wi-Fi)
        access, Run in background. Then do the two Samsung steps shown on the
        same screen (battery Unrestricted + Never sleeping apps).
 
-[ ] 7. Call your Jawa-Yezdi service centre about the 4-pin OBD cable or its
-       wiring (task 3).
-
-[ ] 8. Install "nRF Connect for Mobile" from the Play Store (only a backup
-       for task 1).
-
-[ ] 9. Test without the bike (as a passenger in a car or bus is fine):
+[ ] 7. Test without the bike (as a passenger in a car or bus is fine):
        a) Map tab -> Start ride, then open the Bike tab: the speed should
           fill the screen. Turn the phone sideways too. After 5+ minutes ->
           Map tab -> Stop ride. The Rides tab should list it with its
@@ -69,57 +63,38 @@ A. BEFORE YOU GO  (at home, on Wi-Fi)
           of your next ride in Google Maps and test it in flight mode.
        f) Setup tab -> Share diagnostics -> send me the file.
 
-[ ] 10. Charge the phone. Bring a phone mount if you have one. Arrange a
-        friend (or a second phone) for a test call and a test SMS (task 2).
+[ ] 8. Charge the phone. Bring a phone mount if you have one.
 
 
 B. AT THE BIKE  (in this order)
 ------------------------------------------------------------
 
-[ ] 1. (optional, 2 minutes) MotoBridge check:
-       Force-stop the official app. Chrome -> motobridge26.web.app ->
-       Connect -> pick the bike (enter the PIN if asked). Screenshot what it
-       shows on Home and Trip. That tells us what the bike's own Bluetooth
-       shares. Close the Chrome tab afterwards: the bike talks to one app at
-       a time.
+[ ] 1. Force-stop the official Jawa/Yezdi app: Settings -> Apps -> (the app)
+       -> Force stop. Otherwise both apps write to the dash.
 
-[ ] 2. Task 1: Yezdi Connect -> Bike tab -> Open recorder.
-       Recording A (official app force-stopped), then optional Recording B
-       (official app open and navigating). Keep the recorder on screen while
-       recording; the screen stays on by itself.
+[ ] 2. Ignition ON -> Yezdi Connect -> Bike tab -> scroll down -> "Test the
+       arrows". For each number, tap the arrow you see on the dash. About 3
+       minutes, once. (docs/YOUR-TASKS.txt, task 1)
 
-[ ] 3. Task 2: Bluetooth log while the official app navigates. Turn the
-       "Bluetooth HCI snoop log" on BEFORE you start, and get the file out
-       with *#9900# afterwards.
+[ ] 3. Start navigation in Google Maps and ride a route with a few turns. The
+       dash shows the arrow, the distance and the remaining km. Compare it
+       with Google Maps when you stop, not while you ride.
 
-[ ] 4. Task 3, only if you already have the cable and adapter:
-       plug in -> ignition on, kill switch RUN -> Bike tab -> Find adapter ->
-       tap your adapter. The app reads the fault codes by itself. Then ride
-       a few minutes with the Bike tab open, and check:
-       - The red zone on the rev strip starts at 8,000. Compare it with the
-         bike's own rev counter and tell me if it's different.
-       - Does the speed match the bike's own speedometer?
-       - Do the digits read well in the sun?
-       - If "Battery isn't charging" shows on a healthy bike, note the
-         voltage shown with it (some bikes charge just under 13 V at idle).
+[ ] 4. Read your odometer (the total km, not the trip) and note it.
 
-[ ] 5. Setup tab -> Share diagnostics, once more, after everything.
+[ ] 5. Setup tab -> Share diagnostics.
 
 If something fails, don't retry many times: tap Share diagnostics on the
-Setup tab (or "Send me the details" on the Bike tab, if the adapter didn't
-connect) and send me the file.
+Setup tab (or "No, send me the details" in the arrow test) and send me the
+file.
 
 
 C. SEND ME AFTERWARDS
 ------------------------------------------------------------
 
-  - The recording file(s) from task 1 ("Stop & share")
-  - btsnoop_hci.log from task 2 (only that file) + your list of times
-  - The MotoBridge screenshots, if you did B1
-  - The diagnostics file(s)
-  - Photos of the OBD socket + what the service centre said about the cable
-  - If the bike asked for a PIN: where you found it (not the PIN itself)
-  - Your bike's model year
+  - The diagnostics file. The arrows you found are in it too
+  - Which turn was wrong on the dash, if any
+  - Your odometer reading
 
 
 D. GOOGLE MAP  (shows the map inside the app, about 3 minutes)

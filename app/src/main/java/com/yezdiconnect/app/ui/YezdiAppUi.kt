@@ -34,6 +34,7 @@ import androidx.navigation.navArgument
 import com.yezdiconnect.app.R
 import com.yezdiconnect.app.YezdiApp
 import com.yezdiconnect.app.bike.RecorderState
+import com.yezdiconnect.app.dash.DashState
 import com.yezdiconnect.app.obd.ObdState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
@@ -128,7 +129,7 @@ private fun ClearOfSides(content: @Composable () -> Unit) = Box(Modifier.windowI
 /** What the app is connected to right now. Shows nothing when there is nothing to say. */
 @Composable
 private fun StatusStrip(app: YezdiApp, onBikeScreen: Boolean) {
-    // The bike's own Bluetooth link isn't built yet; the OBD adapter is the only live link so far.
+    val dash by app.dash.state.collectAsStateWithLifecycle()
     val obd by app.obd.state.collectAsStateWithLifecycle()
     val recorder by app.bikeRecorder.state.collectAsStateWithLifecycle()
     val rec = recorder
@@ -136,6 +137,8 @@ private fun StatusStrip(app: YezdiApp, onBikeScreen: Boolean) {
     when {
         rec is RecorderState.Recording -> StatusBanner(stringResource(R.string.banner_recording, rec.bikeName), BannerKind.Ok)
         rec is RecorderState.Connecting -> StatusBanner(stringResource(R.string.banner_recorder_connecting), BannerKind.Warn)
+        dash == DashState.Connected -> StatusBanner(stringResource(R.string.banner_dash_connected), BannerKind.Ok)
+        dash == DashState.Searching -> StatusBanner(stringResource(R.string.banner_dash_searching), BannerKind.Warn)
         o is ObdState.Connected -> StatusBanner(stringResource(R.string.banner_obd_connected, o.adapterName), BannerKind.Ok)
         o is ObdState.Connecting -> StatusBanner(stringResource(R.string.banner_obd_connecting), BannerKind.Warn)
         // The Bike screen says so itself, in larger words.

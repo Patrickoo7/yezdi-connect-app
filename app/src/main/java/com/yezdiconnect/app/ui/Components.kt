@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -146,6 +147,24 @@ fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
         border = BorderStroke(1.dp, YezdiColors.Muted.copy(alpha = 0.6f)),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = YezdiColors.Text),
     ) { Text(text, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center) }
+}
+
+/** Big buttons in two columns, for gloves. [onClick] gets the place in [labels]. */
+@Composable
+fun ButtonGrid(labels: List<String>, onClick: (Int) -> Unit) {
+    labels.withIndex().chunked(2).forEach { row ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            for ((index, label) in row) {
+                OutlinedButton(
+                    onClick = { onClick(index) },
+                    modifier = Modifier.weight(1f).height(60.dp),
+                    shape = MaterialTheme.shapes.small,
+                    border = BorderStroke(1.dp, YezdiColors.Accent),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = YezdiColors.Text, containerColor = YezdiColors.Surface),
+                ) { Text(label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center) }
+            }
+        }
+    }
 }
 
 /** Full-width text button, for the less likely choices. */

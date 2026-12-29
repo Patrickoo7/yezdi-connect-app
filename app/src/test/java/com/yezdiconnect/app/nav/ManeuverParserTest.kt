@@ -19,6 +19,23 @@ class ManeuverParserTest {
         assertNull(m.distance)
     }
 
+    /** In the form Google Maps uses on the rider's phone. */
+    @Test fun `the trip summary tells the remaining distance`() {
+        val far = ManeuverParser.parse("7.4 km", "Stay on NH 48", null, "21 min · 8.6 km · 9:15\u202fpm ETA")!!
+        assertEquals(ManeuverType.STRAIGHT, far.type)
+        assertEquals(7_400.0, far.distance!!.meters, 0.001)
+        assertEquals(8_600.0, far.remaining!!.meters, 0.001)
+        val start = ManeuverParser.parse("", "Head south", null, "23 min · 9.4 km · 9:15\u202fpm ETA")!!
+        assertNull(start.distance)
+        assertEquals(9_400.0, start.remaining!!.meters, 0.001)
+        assertEquals(950.0, ManeuverParser.parse("200 m", "Turn right", null, "3 min · 950 m · 9:15 pm ETA")!!.remaining!!.meters, 0.001)
+        assertNull(ManeuverParser.parse("200 m", "Turn right")!!.remaining)
+    }
+
+    @Test fun `a comma before three digits separates thousands`() {
+        assertEquals(1_234_000.0, ManeuverParser.parseDistance("1,234 km")!!.meters, 0.001)
+    }
+
     @Test fun `kilometres with decimal comma`() {
         assertEquals(1200.0, ManeuverParser.parseDistance("1,2 km")!!.meters, 0.001)
         assertEquals(1500.0, ManeuverParser.parseDistance("1.5 km")!!.meters, 0.001)

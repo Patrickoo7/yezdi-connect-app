@@ -4,7 +4,8 @@ import android.app.Application
 import android.os.Build
 import com.yezdiconnect.app.bike.BikeRecorder
 import com.yezdiconnect.app.bike.RecorderState
-import com.yezdiconnect.app.dash.LoggingDashLink
+import com.yezdiconnect.app.dash.BikeDash
+import com.yezdiconnect.app.dash.DashArrows
 import com.yezdiconnect.app.diag.CrashReporter
 import com.yezdiconnect.app.diag.DiagLog
 import com.yezdiconnect.app.map.BikeRoutes
@@ -37,8 +38,7 @@ class YezdiApp : Application() {
 
     val database by lazy { RideDatabase.create(this) }
     val rideRecorder by lazy { RideRecorder(database.rides()) }
-    /** Replaced by the real Bluetooth dash link once the protocol is known. */
-    val dash by lazy { LoggingDashLink(diag) }
+    val dash by lazy { BikeDash(this, appScope, diag, DashArrows(this)) }
     val obd by lazy { ObdManager(this, appScope, diag) }
     val bikeRecorder by lazy { BikeRecorder(this, appScope, diag) }
     val mapKey by lazy { MapKey(this) }

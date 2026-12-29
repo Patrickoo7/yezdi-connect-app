@@ -158,7 +158,7 @@ class ObdManagerConnectionTest {
         val byName = bluetooth.getRemoteDevice("00:11:22:33:44:66").also { shadowOf(it).setName("Yezdi Adventure") }
         val byService = bluetooth.getRemoteDevice("00:11:22:33:44:77").also {
             shadowOf(it).setName("OBDII")
-            shadowOf(it).setUuids(arrayOf(ParcelUuid(BikeUuids.of(0x100))))
+            shadowOf(it).setUuids(arrayOf(ParcelUuid(BikeUuids.of(0x8100))))
         }
         for (device in listOf(byName, byService)) {
             for (ble in listOf(false, true)) {

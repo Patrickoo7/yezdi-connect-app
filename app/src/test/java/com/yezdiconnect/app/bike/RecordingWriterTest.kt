@@ -7,8 +7,8 @@ import org.junit.Test
 import java.util.UUID
 
 class RecordingWriterTest {
-    private val c8410 = BikeUuids.of(0x410)
-    private val c8210 = BikeUuids.of(0x210)
+    private val c8410 = BikeUuids.of(0x8410)
+    private val c8210 = BikeUuids.of(0x8210)
 
     private fun writer(lines: MutableList<String>) = RecordingWriter(start = 1_000L) { lines += it }
 

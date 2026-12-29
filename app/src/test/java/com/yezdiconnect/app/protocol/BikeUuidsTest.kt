@@ -7,15 +7,14 @@ import org.junit.Test
 import java.util.UUID
 
 class BikeUuidsTest {
-    @Test fun `all 22 uuids from the official app`() {
-        assertEquals(22, BikeUuids.all.size)
-        assertEquals(22, BikeUuids.all.toSet().size)
-        assertEquals(UUID.fromString("d6328aea-d630-4a83-b51b-1da8e8da8100"), BikeUuids.all.first())
-        assertEquals(UUID.fromString("d6328aea-d630-4a83-b51b-1da8e8da8620"), BikeUuids.all.last())
+    @Test fun `addresses as the bike lists them`() {
+        assertEquals(UUID.fromString("d6328aea-d630-4a83-b51b-1da8e8da8210"), BikeUuids.ARROW)
+        assertEquals(UUID.fromString("d6328aea-d630-4a83-b51b-1da8e8da9100"), BikeUuids.of(0x9100))
     }
 
     @Test fun `recognises the vendor family`() {
         assertTrue(BikeUuids.isBikeUuid(UUID.fromString("D6328AEA-D630-4A83-B51B-1DA8E8DA8410")))
+        assertTrue("the bike's other range too", BikeUuids.isBikeUuid(UUID.fromString("d6328aea-d630-4a83-b51b-1da8e8da9300")))
         assertFalse(BikeUuids.isBikeUuid(UUID.fromString("0000180f-0000-1000-8000-00805f9b34fb")))
     }
 }

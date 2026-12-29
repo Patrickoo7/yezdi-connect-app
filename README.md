@@ -11,8 +11,10 @@ A light, clean Android companion app for Yezdi motorcycles, built on **Google Ma
 - **Saved places and trips**: save a destination, or a whole trip with its stops, under a name of
   your own such as "Home", and start it with one tap.
 - **Navigate**: Google Maps takes over with turn-by-turn in two-wheeler mode and steers around traffic.
-  The app reads the next turn from Google Maps' navigation notification so it can be shown on the
-  bike's dash.
+- **Turns on the bike's dash**: while Google Maps navigates, the app reads its next turn from the
+  notification, connects to the paired bike by itself and shows arrow, distance and remaining km on
+  the dash. Each dash has its own numbers for the arrows; the rider finds them once with the arrow
+  test (Bike tab). A turn whose arrow isn't known shows only its distance, never a guessed arrow.
 - **Rides**: start/stop ride recording. Route, distance, duration, average and top speed are saved
   on your phone. If the phone closes the app during a ride, the ride is rebuilt the next time you
   open it. **Ride it again** puts an old ride on the map as a blue line to follow. You can delete a
@@ -28,10 +30,9 @@ A light, clean Android companion app for Yezdi motorcycles, built on **Google Ma
   **fault codes** by itself and describes them in plain English, and estimates **fuel economy**.
   Exact economy comes from a fill-up log (full tank to full tank); you can delete the newest one.
   Read-only: the app never clears codes or changes anything on the bike.
-- **Bike Bluetooth and dash** (in progress): the bike's own Bluetooth link (gear, odometer, range,
-  turn arrows on the dash) is still being mapped; see [docs/YOUR-TASKS.txt](docs/YOUR-TASKS.txt).
-  The built-in **bike data recorder** (Bike tab → Open recorder) records what the bike sends,
-  with rider markers ("Engine started", "Revving", …). Read-only: it never writes to the bike.
+- **Bike data recorder** (Bike tab → Open recorder): records what the bike sends over its own
+  Bluetooth, with rider markers ("Engine started", "Revving", …). It never writes to the bike. That
+  is how the app will learn to show gear, fuel, range and odometer without an adapter.
 - **Maps without network**: Google Maps can also guide you in areas you've downloaded; the Setup tab
   shows how. Google doesn't allow other apps to store its map.
 - **Share diagnostics** (Setup tab): one tap sends a text report with the OBD adapter
@@ -59,9 +60,10 @@ and your destination when you look for a route, as in Google Maps itself.
   <img src="docs/screenshots/2-rides.png" width="200" alt="Rides tab">
   <img src="docs/screenshots/4-setup.png" width="200" alt="Setup tab">
   <img src="docs/screenshots/6b-recorder.png" width="200" alt="Bike data recorder">
+  <img src="docs/screenshots/7-arrow-test.png" width="200" alt="Arrow test for the dash">
 </p>
 
-Screenshots are rendered by `BikeScreenTest` and `ScreensScreenshotTest` at Galaxy M31 size with
+Screenshots are rendered by `BikeScreenTest`, `ScreensScreenshotTest` and `ArrowTestTest` at Galaxy M31 size with
 sample data
 (`./gradlew :app:testDebugUnitTest -Pscreenshots`, output in `app/build/screenshots/`).
 The design is described in [docs/design-notes.md](docs/design-notes.md).

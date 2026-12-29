@@ -3,30 +3,35 @@ package com.yezdiconnect.app.protocol
 import java.util.UUID
 
 /**
- * Bluetooth LE identifiers observed in the official app (REA static analysis, see README).
+ * The bike's own Bluetooth addresses. They differ only in their last four digits. What they are for comes from the
+ * Bluetooth log of a ride with the official app and from this app's recorder.
  *
- * All 22 UUIDs share one vendor base and differ only in the last 3 hex digits. They form six
- * groups (0x81xx … 0x86xx); each group is most likely one GATT service plus its characteristics.
- * Which one carries which reading or dash command is NOT known yet: that comes from the
- * nRF Connect scan and the HCI snoop log described in docs/YOUR-TASKS.txt.
+ * To the bike:
+ *  - 8210 number of the arrow, 8220 metres to the turn, 8230 remaining distance (see DashFrame)
+ *  - 8310 the phone's signal bars, 2 to 5 seen
+ *  - 8510 clock: hour, minute, second
+ *  - 8110, 8620: not seen in use yet. 9100 to 9300: probably firmware. Never write to these.
+ *
+ * From the bike, high byte first. A message carries only the first two bytes, a read the whole value.
+ * What is beyond those two isn't checked on the bike yet:
+ *  - 8410 speed in km/h, 8420 revs
+ *  - 8430 fuel bars, gear (0 = neutral), riding mode (1 road, 2 rain, 3 off-road)
+ *  - 8440 odometer, 8450 trips A and B: 3 bytes each, in 0.1 km
+ *  - 8460 lamps: battery, engine, fuel, ABS, engine heat; then the battery in 0.1 V
+ *  - 8470 average km/l, then the range in km (0xFFF = unknown)
+ *  - 8480 handlebar buttons. 8610: not seen in use yet
  */
 object BikeUuids {
-    private const val BASE_PREFIX = "d6328aea-d630-4a83-b51b-1da8e8da8"
+    private const val FAMILY = "d6328aea-d630-4a83-b51b-1da8e8da"
 
-    fun of(suffix: Int): UUID = UUID.fromString(BASE_PREFIX + "%03x".format(suffix))
+    fun of(lastDigits: Int): UUID = UUID.fromString(FAMILY + "%04x".format(lastDigits))
 
-    /** Every UUID seen in the official app, grouped by their 0x100 block. */
-    val groups: Map<Int, List<UUID>> = mapOf(
-        0x100 to listOf(0x100, 0x110),
-        0x200 to listOf(0x200, 0x210, 0x220, 0x230),
-        0x300 to listOf(0x300, 0x310),
-        0x400 to listOf(0x400, 0x410, 0x420, 0x430, 0x440, 0x450, 0x460, 0x470, 0x480),
-        0x500 to listOf(0x500, 0x510),
-        0x600 to listOf(0x600, 0x610, 0x620),
-    ).mapValues { (_, suffixes) -> suffixes.map(::of) }
+    /** The only addresses this app writes to. */
+    val ARROW = of(0x8210)
+    val TO_TURN = of(0x8220)
+    val REMAINING = of(0x8230)
+    val CLOCK = of(0x8510)
 
-    val all: List<UUID> = groups.values.flatten()
-
-    /** True when [uuid] belongs to the bike's vendor family. Used to recognise the bike in scans. */
-    fun isBikeUuid(uuid: UUID): Boolean = uuid.toString().lowercase().startsWith(BASE_PREFIX)
+    /** Whether [uuid] belongs to the bike's family. Used to recognise the bike in scans, and to keep adapter commands away from it. */
+    fun isBikeUuid(uuid: UUID): Boolean = uuid.toString().startsWith(FAMILY)
 }

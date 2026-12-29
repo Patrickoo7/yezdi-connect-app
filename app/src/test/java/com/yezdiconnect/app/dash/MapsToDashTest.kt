@@ -1,0 +1,73 @@
+package com.yezdiconnect.app.dash
+
+import android.Manifest
+import android.app.Notification
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothGatt
+import android.bluetooth.BluetoothProfile
+import android.os.Process
+import android.service.notification.StatusBarNotification
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.yezdiconnect.app.YezdiApp
+import com.yezdiconnect.app.nav.PhoneNotificationListener
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+
+/** From Google Maps' notification to the bike's dash, with texts in the form of the rider's phone. */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [31], shadows = [BikeGatt::class])
+class MapsToDashTest {
+    private val app = ApplicationProvider.getApplicationContext<YezdiApp>()
+    private val listener = Robolectric.buildService(PhoneNotificationListener::class.java).create().get()
+
+    private fun maps(title: String, text: String?, sub: String?): StatusBarNotification {
+        val n = Notification.Builder(app, "c").setContentTitle(title).setContentText(text).setSubText(sub).setOngoing(true).setCategory(Notification.CATEGORY_NAVIGATION).build()
+        @Suppress("DEPRECATION")
+        return StatusBarNotification(PhoneNotificationListener.GOOGLE_MAPS, PhoneNotificationListener.GOOGLE_MAPS, 1, null, 0, 0, 0, n, Process.myUserHandle(), 0)
+    }
+
+    private fun shown(): String {
+        ShadowLooper.idleMainLooper()
+        return BikeGatt.written.joinToString(", ") { it.replace(": ", "=") }.also { BikeGatt.written.clear() }
+    }
+
+    @Test fun `a ride with Google Maps shows on the dash`() {
+        shadowOf(app).grantPermissions(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN)
+        val bike = BluetoothAdapter.getDefaultAdapter().getRemoteDevice("00:11:22:33:44:55").also { shadowOf(it).setName("MY YEZDI") }
+        shadowOf(BluetoothAdapter.getDefaultAdapter()).setBondedDevices(setOf(bike))
+        BikeGatt.written.clear()
+        BikeGatt.answer = BluetoothGatt.GATT_SUCCESS
+
+        listener.onListenerConnected()
+        listener.onNotificationPosted(maps("Starting navigation…", null, null))
+        assertEquals("no turn yet, so the bike is left alone", 0, shadowOf(bike).bluetoothGatts.size)
+
+        listener.onNotificationPosted(maps("0 m", "Head south", "23 min · 9.4 km · 9:15\u202fpm ETA"))
+        val gatt = shadowOf(bike).bluetoothGatts.single()
+        BikeGatt.services().forEach(shadowOf(gatt)::addDiscoverableService)
+        shadowOf(gatt).gattCallback.onConnectionStateChange(gatt, BluetoothGatt.GATT_SUCCESS, BluetoothProfile.STATE_CONNECTED)
+        assertEquals("8210=01, 8220=00 00, 8230=09 00 04", shown().substringAfter(", "))
+
+        listener.onNotificationPosted(maps("7.4 km", "Stay on NH 48", "21 min · 8.6 km · 9:15\u202fpm ETA"))
+        assertEquals("8210=01, 8220=E8 1C, 8230=08 00 06", shown())
+        val left = maps("650 m", "Turn left onto MG Road", "5 min · 2.0 km · 9:15\u202fpm ETA")
+        listener.onNotificationPosted(left)
+        assertEquals("8210=05, 8220=8A 02, 8230=02 00 00", shown())
+        listener.onNotificationPosted(left)
+        assertEquals("Google Maps repeats itself", "", shown())
+
+        listener.onNotificationPosted(maps("Rerouting…", null, null))
+        assertEquals("8210=28, 8220=00 00, 8230=00 00 00", shown())
+        listener.onNotificationPosted(left)
+        assertEquals("8210=05, 8220=8A 02, 8230=02 00 00", shown())
+
+        listener.onNotificationRemoved(left)
+        assertEquals("8210=64, 8220=00 00, 8230=00 00 00", shown())
+    }
+}

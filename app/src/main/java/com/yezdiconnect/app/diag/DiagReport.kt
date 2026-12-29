@@ -8,6 +8,7 @@ import android.os.PowerManager
 import androidx.core.content.FileProvider
 import com.yezdiconnect.app.BuildConfig
 import com.yezdiconnect.app.YezdiApp
+import com.yezdiconnect.app.nav.ManeuverType
 import com.yezdiconnect.app.nav.PhoneNotificationListener
 import com.yezdiconnect.app.obd.ObdState
 import com.yezdiconnect.app.ui.Permissions
@@ -32,6 +33,7 @@ object DiagReport {
         appendLine("Map key:        ${if (app.mapKey.value.value == null) "none" else "added"}")
         appendLine("Power saving:   ${yesNo(app.getSystemService(PowerManager::class.java).isPowerSaveMode)}")
         appendLine("GPS, last ride: ${app.rideRecorder.gpsPace}")
+        appendLine("Dash arrows:    ${ManeuverType.entries.joinToString { "$it ${app.dash.arrows.number(it)}" }}")
         appendLine()
         appendLine("Permissions")
         appendLine("  Location:            ${yesNo(Permissions.hasLocation(app))}")

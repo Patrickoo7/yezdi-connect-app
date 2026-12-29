@@ -52,7 +52,7 @@ data class CharacteristicStat(
 )
 
 /**
- * Records what the bike sends over Bluetooth, for working out its protocol (task 1).
+ * Records what the bike sends over Bluetooth, for working out its protocol.
  *
  * Read-only by design: it reads each readable characteristic once and turns on notifications
  * (the standard descriptor write every Bluetooth app does). It never writes to the bike's own
@@ -319,7 +319,7 @@ class BikeRecorder(private val context: Context, private val scope: CoroutineSco
                         "Started: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(now))}",
                         "App: ${BuildConfig.VERSION_NAME}; phone: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}",
                         "Bike: $name (${device.address}), ${bondName(device.bondState)}",
-                        "Read-only: values were read and notifications turned on; nothing was written to the bike.",
+                        "Read-only: this recorder read values and turned on notifications. It wrote nothing else to the bike.",
                     ),
                 )
             }

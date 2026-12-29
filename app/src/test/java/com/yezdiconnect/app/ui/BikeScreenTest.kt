@@ -880,7 +880,7 @@ class BikeScreenTest {
         shows("Not connected", "Find adapter", "How it works")
         compose.onNodeWithText("No adapter yet?", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Last check", substring = true).assertDoesNotExist()
-        compose.onNodeWithText("The app can't read that yet. The recorder saves what the bike sends", substring = true).assertExists()
+        compose.onNodeWithText("Your bike also sends speed, revs, gear", substring = true).assertExists()
         shot("3g-not-connected")
     }
 

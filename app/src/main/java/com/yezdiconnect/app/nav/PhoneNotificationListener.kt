@@ -4,13 +4,11 @@ import android.app.Notification
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.yezdiconnect.app.YezdiApp
-import com.yezdiconnect.app.alerts.AlertKind
-import com.yezdiconnect.app.alerts.PhoneAlert
 
 /**
  * Reads two kinds of notifications once the user grants notification access:
  *  - Google Maps' ongoing navigation notification → next turn for the dash;
- *  - incoming call and message notifications → caller/sender for the dash.
+ *  - incoming call and message notifications, only noted for now: how the dash wants them isn't known yet.
  * Nothing is stored or sent anywhere except the bike's dash. For "Share diagnostics", Google Maps
  * navigation texts are logged (see logMaps); call/message alerts are logged without any names.
  */
@@ -47,8 +45,8 @@ class PhoneNotificationListener : NotificationListenerService() {
         val n = sbn.notification ?: return
         when {
             sbn.packageName == GOOGLE_MAPS -> onMapsNotification(sbn, n)
-            n.category == Notification.CATEGORY_CALL && sbn.packageName in DIALERS -> onAlert(sbn, AlertKind.CALL)
-            n.category == Notification.CATEGORY_MESSAGE -> onAlert(sbn, AlertKind.MESSAGE)
+            n.category == Notification.CATEGORY_CALL && sbn.packageName in DIALERS -> onAlert(sbn, "CALL")
+            n.category == Notification.CATEGORY_MESSAGE -> onAlert(sbn, "MESSAGE")
         }
     }
 
@@ -66,7 +64,7 @@ class PhoneNotificationListener : NotificationListenerService() {
         turnKey = null
         lastSentManeuver = null
         NavigationState.update(null)
-        dash.clearNavigation()
+        dash.clear()
     }
 
     /**
@@ -88,10 +86,9 @@ class PhoneNotificationListener : NotificationListenerService() {
         navKey = sbn.key
         NavigationState.update(maneuver)
         // Google Maps reposts the notification often; only send real changes to the dash.
-        if (maneuver != null && maneuver != lastSentManeuver) {
-            lastSentManeuver = maneuver
-            dash.showManeuver(maneuver)
-        }
+        if (maneuver == lastSentManeuver) return
+        lastSentManeuver = maneuver
+        if (maneuver != null) dash.showManeuver(maneuver) else dash.showRerouting()
     }
 
     private fun texts(n: Notification): List<String?> {
@@ -120,13 +117,12 @@ class PhoneNotificationListener : NotificationListenerService() {
         }
     }
 
-    private fun onAlert(sbn: StatusBarNotification, kind: AlertKind) {
+    private fun onAlert(sbn: StatusBarNotification, kind: String) {
         // Group summaries and our own notifications are not real alerts.
         if (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         if (sbn.packageName == packageName) return
-        val from = sbn.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: return
+        // The dash can't show it yet: how it wants calls and messages isn't known.
         app.diag.log("ALERT", "$kind via ${sbn.packageName} (name not logged)")
-        dash.showAlert(PhoneAlert(kind, from, sbn.packageName, sbn.postTime))
     }
 
     companion object {

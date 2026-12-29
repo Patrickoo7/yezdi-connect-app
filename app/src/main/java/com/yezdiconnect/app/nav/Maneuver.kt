@@ -28,6 +28,8 @@ data class Maneuver(
     val type: ManeuverType,
     val distance: Distance?,
     val road: String?,
+    /** What is left of the whole trip. */
+    val remaining: Distance? = null,
     /** Roundabout exit number, when Google Maps says e.g. "take the 2nd exit". */
     val roundaboutExit: Int? = null,
     /** Raw instruction text, kept for debugging. */
