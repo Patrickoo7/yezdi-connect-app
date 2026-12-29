@@ -6,15 +6,19 @@ import android.webkit.ConsoleMessage
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.yezdiconnect.app.YezdiApp
 import com.yezdiconnect.app.diag.DiagReport
+import com.yezdiconnect.app.rides.Ride
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -149,5 +153,29 @@ class MapAreaTest {
         compose.onNodeWithText("Remove key").performScrollTo().performClick()
         compose.waitForIdle()
         assertNull(app.mapKey.value.value)
+    }
+
+    /** Without a key a card is at the bottom of the map's place. It shows where that is: right of [text], over the full height. */
+    private fun assertMapBeside(text: String) {
+        val card = compose.onNodeWithText(text).getUnclippedBoundsInRoot()
+        val map = compose.onNodeWithText("Set up the map").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("the map's place starts at ${map.left}, the cards end at ${card.right}", map.left >= card.right)
+        assertTrue("the map's place ends at ${map.bottom}", map.bottom >= 250.dp)
+    }
+
+    @Test @Config(qualifiers = "w891dp-h411dp-land-420dpi")
+    fun `with the phone sideways the map has its own half of the screen`() {
+        open()
+        assertMapBeside("Start ride")
+    }
+
+    @Test @Config(qualifiers = "w891dp-h411dp-land-420dpi")
+    fun `with the phone sideways a finished ride has room for its map too`() {
+        val id = runBlocking { app.database.rides().insert(Ride(startedAt = 1_000, endedAt = 61_000, distanceMeters = 900.0, maxSpeedKmh = 60.0)) }
+        compose.setContent { YezdiTheme { RideDetailScreen(app, id, onDeleted = {}) } }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Delete ride").fetchSemanticsNodes().isNotEmpty() }
+        assertMapBeside("Delete ride")
+        app.mapKey.save(KEY)
+        assertTrue(page.contains("const LIVE = false;"))
     }
 }

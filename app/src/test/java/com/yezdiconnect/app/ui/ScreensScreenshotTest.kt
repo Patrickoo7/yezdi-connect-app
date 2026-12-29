@@ -44,6 +44,12 @@ class ScreensScreenshotTest {
         shot("1-map")
     }
 
+    @Test @Config(qualifiers = "w891dp-h411dp-land-420dpi")
+    fun mapSideways() {
+        compose.setContent { YezdiAppUi(app) }
+        shot("1d-map-sideways")
+    }
+
     @Test fun mapKeyGuide() {
         compose.setContent {
             YezdiTheme {

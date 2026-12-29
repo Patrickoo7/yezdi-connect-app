@@ -76,17 +76,16 @@ fun MapScreen(app: YezdiApp) {
     val live by app.rideRecorder.live.collectAsStateWithLifecycle()
     val maneuver by NavigationState.maneuver.collectAsStateWithLifecycle()
 
-    Column(Modifier.fillMaxSize().background(YezdiColors.Background)) {
-        Box(Modifier.weight(1f)) {
-            // The page asks for the position when it loads, so it has to load again once that is allowed.
-            key(hasLocation) { MapArea(app, live?.path.orEmpty(), live = true, Modifier.fillMaxSize()) }
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                NavigateBar()
-                maneuver?.let { m -> ManeuverCard(m) }
-            }
-        }
-
-        SurfaceCard(Modifier.padding(16.dp)) {
+    val map = @Composable { modifier: Modifier ->
+        // The page asks for the position when it loads, so it has to load again once that is allowed.
+        key(hasLocation) { MapArea(app, live?.path.orEmpty(), live = true, modifier) }
+    }
+    val directions = @Composable {
+        NavigateBar()
+        maneuver?.let { m -> ManeuverCard(m) }
+    }
+    val rideCard = @Composable { modifier: Modifier ->
+        SurfaceCard(modifier) {
             val ride = live
             if (ride == null) {
                 SectionLabel(stringResource(R.string.not_recording), Modifier.padding(bottom = 12.dp))
@@ -114,6 +113,21 @@ fun MapScreen(app: YezdiApp) {
                     ) { Text(stringResource(R.string.stop_ride)) }
                 }
             }
+        }
+    }
+
+    if (isSideways()) {
+        MapBesideCards(map) {
+            directions()
+            rideCard(Modifier)
+        }
+    } else {
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f)) {
+                map(Modifier.fillMaxSize())
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { directions() }
+            }
+            rideCard(Modifier.padding(16.dp))
         }
     }
 }

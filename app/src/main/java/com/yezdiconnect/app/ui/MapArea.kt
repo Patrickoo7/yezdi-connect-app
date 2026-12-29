@@ -11,8 +11,17 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -76,6 +86,19 @@ fun MapArea(app: YezdiApp, route: List<Pair<Double, Double>>, live: Boolean, mod
     }
 }
 
+/** With the phone sideways there is no room above or below a map, only beside it. */
+@Composable
+fun MapBesideCards(map: @Composable (Modifier) -> Unit, cards: @Composable ColumnScope.() -> Unit) {
+    Row(Modifier.fillMaxSize().windowInsetsPadding(sideInsets())) {
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            content = cards,
+        )
+        map(Modifier.weight(1f).fillMaxHeight())
+    }
+}
+
 /**
  * Google's map for web pages: its Android library only takes a key that is built into the app, not one that the rider adds.
  * shortcut: every visit loads the map anew and counts as one of Google's free openings; keep one web view if 100 a day get tight.
@@ -85,8 +108,9 @@ fun MapArea(app: YezdiApp, route: List<Pair<Double, Double>>, live: Boolean, mod
 private fun WebMap(apiKey: String, route: List<Pair<Double, Double>>, live: Boolean, modifier: Modifier, onConsole: (String) -> Unit) {
     val context = LocalContext.current
     val console by rememberUpdatedState(onConsole)
+    val resources = LocalResources.current
     val page = remember(apiKey, live) {
-        context.resources.openRawResource(R.raw.map).bufferedReader().use { it.readText() }
+        resources.openRawResource(R.raw.map).bufferedReader().use { it.readText() }
             .replace("%LIVE%", "$live").replace("%KEY%", apiKey)
     }
     var restarts by remember { mutableIntStateOf(0) }

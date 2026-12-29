@@ -79,7 +79,10 @@ fun RideDetailScreen(app: YezdiApp, rideId: Long, onDeleted: () -> Unit) {
     val points by remember(rideId) { dao.points(rideId) }.collectAsStateWithLifecycle(initialValue = emptyList())
     var confirmDelete by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val map = @Composable { modifier: Modifier ->
+        MapArea(app, points.map { it.lat to it.lng }, live = false, modifier.clip(MaterialTheme.shapes.medium))
+    }
+    val cards = @Composable {
         ride?.let { r ->
             ScreenHeader(stringResource(R.string.ride_title), formatDateTime(r.startedAt))
             TileRow {
@@ -94,7 +97,14 @@ fun RideDetailScreen(app: YezdiApp, rideId: Long, onDeleted: () -> Unit) {
                 Text(stringResource(R.string.ride_delete), color = YezdiColors.Error)
             }
         }
-        MapArea(app, points.map { it.lat to it.lng }, live = false, Modifier.fillMaxWidth().weight(1f).clip(MaterialTheme.shapes.medium))
+    }
+    if (isSideways()) {
+        MapBesideCards(map) { cards() }
+    } else {
+        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            cards()
+            map(Modifier.fillMaxWidth().weight(1f))
+        }
     }
     if (confirmDelete) {
         AlertDialog(
