@@ -27,10 +27,18 @@ A. BEFORE YOU GO  (at home, on Wi-Fi)
 [ ] 5. Install the app on the Galaxy M31:
        - Open the download link from the README (or the APK I sent) ->
          Install. Allow "install unknown apps" for your browser if asked.
-       - It installs over the version you have, and your rides stay.
-         DON'T uninstall the old one: that deletes its rides and fill-ups.
-       - If Android says "App not installed", the old one is a test
-         version. Tell me before you do anything else.
+       - If Android says "App not installed", Google Play Protect has most
+         likely stopped it. In India it blocks apps from outside the Play
+         Store that can read notifications, and this app reads the turns
+         from Google Maps that way. Then:
+           a) Play Store -> your picture -> Play Protect -> gear ->
+              switch off "Scan apps with Play Protect".
+           b) Install this app, and nothing else in between.
+           c) Switch the scan on again straight away, even if it failed.
+         Still "App not installed"? Stop and tell me.
+       - Updates install over the version you have, and your rides stay.
+         They may need the same steps. DON'T uninstall the old one: that
+         deletes its rides and fill-ups.
 
 [ ] 6. Open the app -> Setup tab -> tap every "Allow": Location, Notification
        access, Run in background. Then do the two Samsung steps shown on the

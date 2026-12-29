@@ -64,6 +64,9 @@ On your Android phone, open this link (or scan the QR code) and install the APK:
 <img src="docs/install-qr.png" width="160" alt="QR code for the download link">
 
 The first time, Android asks you to allow installing apps from your browser; allow it once.
+If Android says "App not installed", Google Play Protect has probably stopped it. In India it blocks
+downloaded apps that can read notifications, and this app reads Google Maps' turns that way. Step A5 of
+the [checklist](docs/BIKE-DAY-CHECKLIST.txt) explains what you can do and what to watch out for.
 To update later, open the same link again. Requires Android 8 or newer.
 
 ## Status
