@@ -20,19 +20,18 @@ import com.yezdiconnect.app.R
 import com.yezdiconnect.app.nav.Maneuver
 import com.yezdiconnect.app.nav.ManeuverType
 
-/** What Google Maps says while it navigates: the next [turn], or null while it looks for a new way, and what is left of the trip. */
+/** What Google Maps says while it navigates, in its own words: the next [turn] and what is left of the trip, or [words] without a turn. */
 @Composable
-fun TurnCard(turn: Maneuver?, onEnd: () -> Unit) {
+fun TurnCard(turn: Maneuver?, words: String, onEnd: () -> Unit) {
     SurfaceCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (turn == null) {
-                Text(stringResource(R.string.turn_rerouting), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Text(words, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             } else {
-                Icon(painterResource(symbol(turn.type)), contentDescription = null, Modifier.size(56.dp))
+                Icon(painterResource(turn.type.symbol), contentDescription = null, Modifier.size(56.dp))
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     turn.distance?.let { Text(it.display(), style = MaterialTheme.typography.headlineMedium, color = YezdiColors.Accent) }
-                    Text(words(turn), style = MaterialTheme.typography.titleMedium)
-                    turn.road?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = YezdiColors.Muted) }
+                    Text(turn.instruction, style = MaterialTheme.typography.titleMedium)
                 }
             }
             OutlinedButton(
@@ -47,41 +46,20 @@ fun TurnCard(turn: Maneuver?, onEnd: () -> Unit) {
 }
 
 /** In India, traffic keeps left: roundabouts go clockwise, and a U-turn is made to the right. */
-private fun symbol(type: ManeuverType): Int = when (type) {
-    ManeuverType.STRAIGHT -> R.drawable.ic_straight
-    ManeuverType.TURN_LEFT -> R.drawable.ic_turn_left
-    ManeuverType.TURN_RIGHT -> R.drawable.ic_turn_right
-    ManeuverType.SLIGHT_LEFT -> R.drawable.ic_turn_slight_left
-    ManeuverType.SLIGHT_RIGHT -> R.drawable.ic_turn_slight_right
-    ManeuverType.SHARP_LEFT -> R.drawable.ic_turn_sharp_left
-    ManeuverType.SHARP_RIGHT -> R.drawable.ic_turn_sharp_right
-    ManeuverType.KEEP_LEFT -> R.drawable.ic_fork_left
-    ManeuverType.KEEP_RIGHT -> R.drawable.ic_fork_right
-    ManeuverType.U_TURN -> R.drawable.ic_u_turn_right
-    ManeuverType.ROUNDABOUT -> R.drawable.ic_roundabout_right
-    ManeuverType.MERGE -> R.drawable.ic_merge
-    ManeuverType.DESTINATION -> R.drawable.ic_flag
-    ManeuverType.UNKNOWN -> R.drawable.ic_navigation
-}
-
-@Composable
-private fun words(turn: Maneuver): String {
-    val exit = turn.roundaboutExit
-    return when (turn.type) {
-        ManeuverType.STRAIGHT -> stringResource(R.string.arrow_straight)
-        ManeuverType.TURN_LEFT -> stringResource(R.string.arrow_left)
-        ManeuverType.TURN_RIGHT -> stringResource(R.string.arrow_right)
-        ManeuverType.SLIGHT_LEFT -> stringResource(R.string.arrow_slight_left)
-        ManeuverType.SLIGHT_RIGHT -> stringResource(R.string.arrow_slight_right)
-        ManeuverType.SHARP_LEFT -> stringResource(R.string.arrow_sharp_left)
-        ManeuverType.SHARP_RIGHT -> stringResource(R.string.arrow_sharp_right)
-        ManeuverType.KEEP_LEFT -> stringResource(R.string.arrow_keep_left)
-        ManeuverType.KEEP_RIGHT -> stringResource(R.string.arrow_keep_right)
-        ManeuverType.U_TURN -> stringResource(R.string.arrow_u_turn)
-        ManeuverType.ROUNDABOUT -> if (exit == null) stringResource(R.string.arrow_roundabout) else stringResource(R.string.turn_exit, exit)
-        ManeuverType.MERGE -> stringResource(R.string.arrow_merge)
-        ManeuverType.DESTINATION -> stringResource(R.string.arrow_destination)
-        // Google Maps' own words are better than none.
-        ManeuverType.UNKNOWN -> turn.instruction
+internal val ManeuverType.symbol: Int
+    get() = when (this) {
+        ManeuverType.STRAIGHT -> R.drawable.ic_straight
+        ManeuverType.TURN_LEFT -> R.drawable.ic_turn_left
+        ManeuverType.TURN_RIGHT -> R.drawable.ic_turn_right
+        ManeuverType.SLIGHT_LEFT -> R.drawable.ic_turn_slight_left
+        ManeuverType.SLIGHT_RIGHT -> R.drawable.ic_turn_slight_right
+        ManeuverType.SHARP_LEFT -> R.drawable.ic_turn_sharp_left
+        ManeuverType.SHARP_RIGHT -> R.drawable.ic_turn_sharp_right
+        ManeuverType.KEEP_LEFT -> R.drawable.ic_fork_left
+        ManeuverType.KEEP_RIGHT -> R.drawable.ic_fork_right
+        ManeuverType.U_TURN -> R.drawable.ic_u_turn_right
+        ManeuverType.ROUNDABOUT -> R.drawable.ic_roundabout_right
+        ManeuverType.MERGE -> R.drawable.ic_merge
+        ManeuverType.DESTINATION -> R.drawable.ic_flag
+        ManeuverType.UNKNOWN -> R.drawable.ic_navigation
     }
-}

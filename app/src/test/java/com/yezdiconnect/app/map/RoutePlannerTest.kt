@@ -61,7 +61,7 @@ class RoutePlannerTest {
 
     private fun pause(millis: Long = 400) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(millis))
 
-    private fun RoutePlanner.names() = suggestions.value.map { it.name }
+    private fun RoutePlanner.names() = suggestions.value.places.map { it.name }
 
     @Test fun `suggests places once I pause, and asks only for what I've typed by then`() {
         val planner = planner()
@@ -105,6 +105,34 @@ class RoutePlannerTest {
         assertEquals(3, planner.names().size)
     }
 
+    @Test fun `a refusal isn't for ever`() {
+        val quick = google
+        var refuses = true
+        google = { url -> if ("autocomplete" in url && refuses) Web.Answer(429, "{}") else quick(url) }
+        val planner = planner().apply { typed("shani"); pause() }
+        refuses = false // a new day, or the service was switched on in Google's console
+        planner.apply { typed("shaniw"); pause() }
+        assertEquals("not yet", 1, typed.size)
+        pause(3_600_000)
+        planner.apply { typed("shaniwa"); pause() }
+        assertEquals(3, planner.names().size)
+
+        refuses = true
+        planner.apply { typed("shani"); pause() }
+        refuses = false
+        planner.apply { find("shaniwar wada"); ready(); typed("shaniw"); pause() }
+        assertEquals("a search that works shows that Google answers this key again", 3, planner.names().size)
+    }
+
+    @Test fun `the search field and the dialog for a stop don't share their suggestions`() {
+        val planner = planner().apply { typed("shani", forStop = true); pause() }
+        assertTrue(planner.suggestions.value.forStop)
+        planner.typed("shani")
+        assertEquals("the other field's places go at once", emptyList<String>(), planner.names())
+        pause()
+        assertEquals(false to 3, planner.suggestions.value.run { forStop to places.size })
+    }
+
     @Test fun `without internet the next letters try again, without a key nothing is asked`() {
         val quick = google
         google = { throw IOException() }
@@ -126,7 +154,7 @@ class RoutePlannerTest {
 
     @Test fun `a suggested place needs no search any more`() {
         val planner = planner().apply { typed("shani"); pause() }
-        planner.go(planner.suggestions.value.first())
+        planner.go(planner.suggestions.value.places.first())
         val plan = planner.ready()
         assertEquals("Shaniwar Wada", plan.text)
         assertEquals("Shaniwar Peth, Pune, Maharashtra, India", plan.place!!.address)
@@ -279,6 +307,29 @@ class RoutePlannerTest {
         assertEquals(18.2, planner.lineKm())
         planner.remaining(15_400.0) // only further on
         assertEquals(18.2, planner.lineKm())
+    }
+
+    @Test fun `a navigation of another length is another trip, so its line and its destination are none of ours`() {
+        val planner = planner().apply { find("a"); ready(); ride() }
+        planner.remaining(4_200.0) // the rider went back without starting, and now goes somewhere else
+        assertNull(planner.lineKm())
+        planner.leftTheLine()
+        pause(300_000)
+        assertEquals(1, destinations.size)
+        // The same when the rider gives Google Maps a new destination on the way.
+        planner.apply { find("b"); ready(); ride(); remaining(19_800.0); leftTheLine(); remaining(90_000.0) }
+        pause(60_000)
+        assertNull(planner.lineKm())
+        val asked = destinations.size
+        planner.leftTheLine()
+        pause(300_000)
+        assertEquals(asked, destinations.size)
+    }
+
+    @Test fun `on a trip with stops, Google Maps may count only to the next one`() {
+        val planner = planner().apply { start(Trip("Ghats", listOf(Stop("id-2", "lonavala"), Stop("id-3", "mahabaleshwar")))); ready(); ride() }
+        planner.remaining(4_200.0)
+        assertEquals(19.9, planner.lineKm())
     }
 
     @Test fun `who leaves the line gets a new one from where they are, at most once a minute`() {

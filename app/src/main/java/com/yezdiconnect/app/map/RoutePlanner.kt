@@ -55,6 +55,9 @@ sealed interface Plan {
     }
 }
 
+/** Places that fit what the rider is typing in the search field or, if [forStop], in the dialog for a stop. */
+data class Suggestions(val forStop: Boolean = false, val places: List<Place> = emptyList())
+
 /** Finds the bike routes to a destination and keeps the rider's choice between fast and thrifty for the next trips. */
 class RoutePlanner(
     context: Context,
@@ -69,36 +72,41 @@ class RoutePlanner(
     val plan: StateFlow<Plan?> = _plan.asStateFlow()
     private var search: Job? = null
 
-    private val _suggestions = MutableStateFlow<List<Place>>(emptyList())
-    /** Places that fit what the rider is typing. */
-    val suggestions: StateFlow<List<Place>> = _suggestions.asStateFlow()
+    private val _suggestions = MutableStateFlow(Suggestions())
+    val suggestions: StateFlow<Suggestions> = _suggestions.asStateFlow()
     private var typing: Job? = null
-    /** A key that Google doesn't suggest places for. */
-    private var refused: String? = null
+    /** A key that Google didn't suggest places for, and when. */
+    private var refused: Pair<String, Long>? = null
 
     /** [text] is all that the rider has typed so far. Asks Google once they pause: its free key is good for 100 questions a day. */
-    fun typed(text: String) {
+    fun typed(text: String, forStop: Boolean = false) {
         typing?.cancel()
         val start = text.trim()
-        val key = key()
-        if (start.length < 3 || key == null || key == refused) {
-            _suggestions.value = emptyList()
-            return
-        }
+        val key = key().takeIf { start.length >= 3 && !refuses(it) }
+        // The last ones stay until there are new ones. Those for the other field don't.
+        if (key == null || suggestions.value.forStop != forStop) _suggestions.value = Suggestions(forStop)
+        if (key == null) return
         typing = scope.launch(Dispatchers.Main.immediate) {
             delay(400)
-            _suggestions.value = try {
+            val places = try {
                 routes.suggest(key, start, withTimeoutOrNull(1_000) { position() })
             } catch (e: RouteException) {
                 // Says nothing while the rider types: Go still works, and shows what is wrong.
-                if (e.problem != RouteProblem.Offline && e.problem != RouteProblem.NoAnswer) refused = key
+                if (e.problem != RouteProblem.Offline && e.problem != RouteProblem.NoAnswer) refused = key to SystemClock.elapsedRealtime()
                 emptyList()
             }
+            _suggestions.value = Suggestions(forStop, places)
         }
     }
 
+    /** For an hour. By then there may be new free questions, or a service switched on in Google's console. */
+    private fun refuses(key: String?) = refused?.let { (which, at) -> which == key && SystemClock.elapsedRealtime() < at + 3_600_000 } == true
+
+    /** A search that works shows that Google answers this key, so suggestions are worth another try. */
+    private suspend fun search(key: String, text: String, from: Pair<Double, Double>) = routes.places(key, text, from).also { refused = null }
+
     fun find(text: String) = search(text, { Plan.Failed(text, it, googleMapsTo(text)) }) { key, from ->
-        val places = routes.places(key, text, from)
+        val places = search(key, text, from)
         Goal(text, listOf(Stop(places.first().id, text)), places.associateBy { it.id }, places.drop(1))
     }
 
@@ -115,7 +123,7 @@ class RoutePlanner(
     }
 
     /** Adds what the rider typed as the last stop before the destination. */
-    fun addStop(text: String) = change { now, key, from -> now.through(routes.places(key, text, from).first(), text) }
+    fun addStop(text: String) = change { now, key, from -> now.through(search(key, text, from).first(), text) }
 
     fun addStop(place: Place) = change { now, _, _ -> now.through(place, place.name) }
 
@@ -140,6 +148,7 @@ class RoutePlanner(
     }
 
     // --- while Google Maps navigates ---
+    // shortcut: after the app's process was restarted there is no line, because a destination must not be stored; keep it for the ride if riders miss it.
 
     private val _line = MutableStateFlow<BikeRoute?>(null)
     /** The way that Google Maps leads, as far as this app can tell. */
@@ -159,18 +168,23 @@ class RoutePlanner(
         arrived()
         if (now == null) return
         goingTo = now.stops
-        candidates = now.ways
+        // With stops there is only one way, and Google Maps may count to the next stop only.
+        candidates = if (now.stops.size == 1) now.ways else emptyList()
         _line.value = now.chosen
     }
 
     /** Google Maps has [meters] left to go. The first time, that shows which way it has taken. */
     fun remaining(meters: Double) {
         left = meters
-        if (candidates.isNotEmpty()) _line.value = candidates.closestTo(meters)
+        if (candidates.isEmpty()) return
+        val way = candidates.fitting(meters) ?: return arrived()
         candidates = emptyList()
+        _line.value = way
     }
 
-    private fun List<BikeRoute>.closestTo(meters: Double) = minBy { abs(it.meters - meters) }
+    /** Null when none is about as long: then Google Maps leads somewhere else. */
+    private fun List<BikeRoute>.fitting(meters: Double): BikeRoute? =
+        minBy { abs(it.meters - meters) }.takeIf { abs(it.meters - meters) <= maxOf(1_000.0, it.meters * 0.2) }
 
     /**
      * The rider is on another way than the line. A new line starts where they are, at most once a minute.
@@ -186,7 +200,8 @@ class RoutePlanner(
                 try {
                     val key = key() ?: return@launch
                     val ways = ways(key, position() ?: throw RouteException(RouteProblem.NoPosition), goingTo)
-                    _line.value = left?.let { ways.closestTo(it) } ?: ways.minBy { it.seconds }
+                    val meters = left
+                    _line.value = if (meters == null) ways.minBy { it.seconds } else ways.fitting(meters) ?: return@launch arrived()
                 } catch (e: RouteException) {
                     if (e.problem != RouteProblem.Offline && e.problem != RouteProblem.NoPosition && e.problem != RouteProblem.NoAnswer) return@launch
                     asked = SystemClock.elapsedRealtime()
@@ -195,7 +210,7 @@ class RoutePlanner(
         }
     }
 
-    /** Google Maps has ended the navigation. */
+    /** Google Maps has ended the navigation, or leads somewhere else. */
     fun arrived() {
         renewal?.cancel()
         goingTo = emptyList()

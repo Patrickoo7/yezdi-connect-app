@@ -25,7 +25,7 @@
   const button = document.getElementById('center');
   const route = [];
   let map, line, dot, here, follow = true;
-  let ways = [], riding = false, goal, traffic, later;
+  let ways = [], riding = false, off = 0, goal, traffic, later;
   let old = [], past, flag;
 
   const toPoints = pairs => pairs.map(([lat, lng]) => ({ lat, lng }));
@@ -71,7 +71,7 @@
 
   /**
    * Shows the ways to a destination, each as [[lat, lng], ...], with today's traffic and the picked one in front.
-   * While [onTheWay], the map follows the rider instead and tells once when they have left the picked one.
+   * While [onTheWay], the map follows the rider instead and tells once when they have left the picked one. One odd position proves nothing.
    */
   function show(paths, picked, onTheWay = false) {
     if (!map) { later = () => show(paths, picked, onTheWay); return; }
@@ -83,6 +83,7 @@
     traffic.setMap(map);
     pick(picked);
     riding = onTheWay;
+    off = 0;
     if (riding && here) return center();
     follow = riding;
     fit(all.flat());
@@ -112,10 +113,11 @@
     button.hidden = false;
     if (follow) center();
     // 0.001 degrees are about 110 m: as far as a wide road and a bad position together.
-    if (riding && sure && !google.maps.geometry.poly.isLocationOnEdge(new google.maps.LatLng(here), ways[0], 0.001)) {
-      riding = false;
-      console.log('Map: left the way');
-    }
+    if (!riding || !sure) return;
+    off = google.maps.geometry.poly.isLocationOnEdge(new google.maps.LatLng(here), ways[0], 0.001) ? 0 : off + 1;
+    if (off < 3) return;
+    riding = false;
+    console.log('Map: left the way');
   }
 
   function center() {

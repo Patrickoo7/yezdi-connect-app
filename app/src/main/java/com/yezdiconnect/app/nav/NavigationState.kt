@@ -16,6 +16,10 @@ object NavigationState {
     /** Whether Google Maps navigates. */
     val active: StateFlow<Boolean> = _active.asStateFlow()
 
+    private val _words = MutableStateFlow("")
+    /** What Google Maps says, such as "Rerouting…" when there is no turn. */
+    val words: StateFlow<String> = _words.asStateFlow()
+
     /** Google Maps' own button to end the navigation, when its notification has one. */
     @Volatile var exit: PendingIntent? = null
         private set
@@ -30,8 +34,9 @@ object NavigationState {
     /** Whether the app should come to the front now. True only once after a start. */
     fun comeBack(): Boolean = (SystemClock.elapsedRealtime() < comeBackUntil).also { comeBackUntil = 0 }
 
-    internal fun update(maneuver: Maneuver?, active: Boolean = maneuver != null, exit: PendingIntent? = null) {
+    internal fun update(maneuver: Maneuver?, active: Boolean = maneuver != null, exit: PendingIntent? = null, words: String = "") {
         this.exit = exit
+        _words.value = words
         _maneuver.value = maneuver
         _active.value = active
     }

@@ -66,7 +66,7 @@ class BikeRoutesTest {
         )
         val expected = """{"origin":{"location":{"latLng":{"latitude":18.5204,"longitude":73.8567}}},"destination":{"placeId":"place-1"},
             "travelMode":"TWO_WHEELER","routingPreference":"TRAFFIC_AWARE_OPTIMAL","computeAlternativeRoutes":true,
-            "polylineEncoding":"GEO_JSON_LINESTRING","requestedReferenceRoutes":["FUEL_EFFICIENT"],"extraComputations":["FUEL_CONSUMPTION"]}"""
+            "polylineQuality":"HIGH_QUALITY","polylineEncoding":"GEO_JSON_LINESTRING","requestedReferenceRoutes":["FUEL_EFFICIENT"],"extraComputations":["FUEL_CONSUMPTION"]}"""
         assertEquals(JSONObject(expected).toString(), question.json.toString())
     }
 
@@ -74,7 +74,7 @@ class BikeRoutesTest {
         routes(Web.Answer(200, google("routes-answer"))).routes(KEY, me, listOf("lonavala", "panchgani", "mahabaleshwar"))
         // Google refuses other ways and a fuel-saving one as soon as there are stops.
         val expected = """{"origin":{"location":{"latLng":{"latitude":18.5204,"longitude":73.8567}}},"destination":{"placeId":"mahabaleshwar"},
-            "travelMode":"TWO_WHEELER","routingPreference":"TRAFFIC_AWARE_OPTIMAL","polylineEncoding":"GEO_JSON_LINESTRING",
+            "travelMode":"TWO_WHEELER","routingPreference":"TRAFFIC_AWARE_OPTIMAL","polylineQuality":"HIGH_QUALITY","polylineEncoding":"GEO_JSON_LINESTRING",
             "intermediates":[{"placeId":"lonavala"},{"placeId":"panchgani"}],"extraComputations":["FUEL_CONSUMPTION"]}"""
         assertEquals(JSONObject(expected).toString(), asked.single().json.toString())
     }

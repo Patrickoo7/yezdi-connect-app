@@ -61,6 +61,7 @@ import androidx.core.location.LocationManagerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yezdiconnect.app.R
 import com.yezdiconnect.app.YezdiApp
+import com.yezdiconnect.app.map.Place
 import com.yezdiconnect.app.map.Plan
 import com.yezdiconnect.app.map.RoutePlanner
 import com.yezdiconnect.app.map.Trip
@@ -94,6 +95,7 @@ fun MapScreen(app: YezdiApp) {
     val live by app.rideRecorder.live.collectAsStateWithLifecycle()
     val navigating by NavigationState.active.collectAsStateWithLifecycle()
     val turn by NavigationState.maneuver.collectAsStateWithLifecycle()
+    val words by NavigationState.words.collectAsStateWithLifecycle()
     val line by app.routePlanner.line.collectAsStateWithLifecycle()
     val planned by app.routePlanner.plan.collectAsStateWithLifecycle()
     val plan = planned
@@ -109,7 +111,13 @@ fun MapScreen(app: YezdiApp) {
         NavigationState.startedHere()
         context.openGoogleMaps(link)
     }
-    val navigate = { link: Uri -> if (Permissions.canComeBack(context) || prefs.getBoolean("stayInGoogleMaps", false)) start(link) else asking = link }
+    val navigate = { link: Uri ->
+        // Google Maps' notification tells when to come back. Without access to it there is nothing to ask for.
+        val ask = Permissions.hasNotificationAccess(context) && !Permissions.canComeBack(context) && !prefs.getBoolean("stayInGoogleMaps", false)
+        if (ask) asking = link else start(link)
+    }
+    val suggestions by app.routePlanner.suggestions.collectAsStateWithLifecycle()
+    val suggested = suggestions.places.takeUnless { suggestions.forStop }.orEmpty()
 
     val map = @Composable { modifier: Modifier ->
         val way = line
@@ -126,14 +134,14 @@ fun MapScreen(app: YezdiApp) {
     }
     val directions = @Composable {
         if (navigating) {
-            TurnCard(turn, onEnd = {
+            TurnCard(turn, words, onEnd = {
                 // Google Maps may have ended by itself in the meantime. Then there is nothing left to press.
                 val pressed = NavigationState.exit?.let { runCatching(it::send).isSuccess } == true
                 if (!pressed) context.openGoogleMaps(null)
             })
         } else {
             // Google only gives bike routes to an app with a key. Without one, its own app does everything.
-            NavigateBar(app.routePlanner, onGo = { if (hasKey) app.routePlanner.find(it) else navigate(googleMapsTo(it)) })
+            NavigateBar(app.routePlanner, suggested, onGo = { if (hasKey) app.routePlanner.find(it) else navigate(googleMapsTo(it)) })
             if (plan == null && trips.isNotEmpty()) {
                 SavedRow(
                     trips,
@@ -223,7 +231,10 @@ fun MapScreen(app: YezdiApp) {
                 Column(
                     Modifier.heightIn(max = atMost).verticalScroll(rememberScrollState()).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) { cards() }
+                ) {
+                    // Five places need the room of these cards.
+                    if (suggested.isEmpty()) cards()
+                }
             }
         }
     }
@@ -252,9 +263,10 @@ private fun StatValue(value: String, label: String, modifier: Modifier = Modifie
 
 /** Opens Google Maps with [link], or as the rider left it. While it navigates, the notification listener forwards its turns. */
 fun Context.openGoogleMaps(link: Uri?) {
-    val intent = if (link == null) Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER) else Intent(Intent.ACTION_VIEW, link)
+    val maps = PhoneNotificationListener.GOOGLE_MAPS
     try {
-        startActivity(intent.setPackage(PhoneNotificationListener.GOOGLE_MAPS))
+        val intent = if (link == null) packageManager.getLaunchIntentForPackage(maps) else Intent(Intent.ACTION_VIEW, link).setPackage(maps)
+        startActivity(intent ?: throw ActivityNotFoundException())
     } catch (_: ActivityNotFoundException) {
         Toast.makeText(this, R.string.google_maps_missing, Toast.LENGTH_LONG).show()
     }
@@ -318,24 +330,16 @@ private fun PlacesDialog(trips: List<Trip>, onRemove: (Trip) -> Unit, onDismiss:
 
 /** The search field: suggests places while the rider types. Go looks for what they typed. */
 @Composable
-private fun NavigateBar(planner: RoutePlanner, onGo: (String) -> Unit) {
+private fun NavigateBar(planner: RoutePlanner, suggested: List<Place>, onGo: (String) -> Unit) {
     val focus = LocalFocusManager.current
-    val suggestions by planner.suggestions.collectAsStateWithLifecycle()
     var destination by rememberSaveable { mutableStateOf("") }
-    // The dialog for a stop asks for suggestions too. Those don't belong here.
-    var typing by rememberSaveable { mutableStateOf(false) }
     fun type(text: String) {
         destination = text
-        typing = true
         planner.typed(text)
-    }
-    fun done() {
-        typing = false
-        focus.clearFocus() // puts the keyboard away
     }
     val go = {
         if (destination.isNotBlank()) {
-            done()
+            focus.clearFocus() // puts the keyboard away
             onGo(destination.trim())
         }
     }
@@ -374,11 +378,11 @@ private fun NavigateBar(planner: RoutePlanner, onGo: (String) -> Unit) {
             colors = ButtonDefaults.buttonColors(containerColor = YezdiColors.Accent, contentColor = YezdiColors.OnAccent),
         ) { Text(stringResource(R.string.navigate), style = MaterialTheme.typography.labelLarge) }
     }
-    if (typing && suggestions.isNotEmpty()) {
+    if (suggested.isNotEmpty()) {
         SurfaceCard {
-            Places(suggestions) {
+            Places(suggested) {
                 destination = it.name
-                done()
+                focus.clearFocus()
                 planner.go(it)
             }
         }

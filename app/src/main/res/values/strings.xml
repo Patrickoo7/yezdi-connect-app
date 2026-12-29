@@ -37,11 +37,9 @@
     <string name="route_saver_hint">So that Google Maps also goes this way, switch on \"Prefer fuel-efficient routes\" once in its navigation settings.</string>
     <string name="route_start">Start</string>
     <string name="come_back_title">Ride with this map?</string>
-    <string name="come_back_body">Google Maps has to open for a moment. After that it guides you and talks in the background. If you allow Yezdi Connect to appear on top, it comes back by itself.\n\nPick Yezdi Connect in the next list and switch it on. Then tap Start again.</string>
+    <string name="come_back_body">Google Maps has to open for a moment. After that it guides you and talks in the background. If you allow Yezdi Connect to appear on top, it comes back by itself.\n\nPick Yezdi Connect in the next list and switch it on. Then start again.</string>
     <string name="not_now">Not now</string>
     <string name="turn_end">End</string>
-    <string name="turn_exit">Roundabout, exit %1$d</string>
-    <string name="turn_rerouting">Looking for a new way…</string>
     <string name="route_open_anyway">Open in Google Maps</string>
     <string name="route_via">via %1$s</string>
     <string name="route_add_stop">Add a stop</string>

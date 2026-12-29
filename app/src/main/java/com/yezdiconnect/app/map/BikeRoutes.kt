@@ -82,7 +82,8 @@ class BikeRoutes(private val web: Web, private val diag: DiagLog) {
             .put("travelMode", "TWO_WHEELER")
             .put("routingPreference", "TRAFFIC_AWARE_OPTIMAL")
         if (direct) question.put("computeAlternativeRoutes", true)
-        question.put("polylineEncoding", "GEO_JSON_LINESTRING")
+        // Google's default is a coarse line. In bends it is so far off the road that the rider would seem to have left it.
+        question.put("polylineQuality", "HIGH_QUALITY").put("polylineEncoding", "GEO_JSON_LINESTRING")
         if (!direct) question.put("intermediates", JSONArray(placeIds.dropLast(1).map { JSONObject().put("placeId", it) }))
         val withFuel = JSONObject(question.toString())
         if (direct) withFuel.put("requestedReferenceRoutes", JSONArray().put("FUEL_EFFICIENT"))

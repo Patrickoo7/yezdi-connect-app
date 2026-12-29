@@ -2,7 +2,9 @@ package com.yezdiconnect.app.ui
 
 import android.Manifest
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Intent
+import android.content.IntentFilter
 import android.location.Location
 import android.location.LocationManager
 import android.os.Looper
@@ -13,6 +15,7 @@ import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.isDialog
@@ -25,12 +28,17 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.yezdiconnect.app.R
 import com.yezdiconnect.app.YezdiApp
 import com.yezdiconnect.app.nav.ManeuverParser
+import com.yezdiconnect.app.nav.ManeuverType
+import com.yezdiconnect.app.nav.ManeuverType.*
 import com.yezdiconnect.app.nav.NavigationState
+import com.yezdiconnect.app.nav.PhoneNotificationListener
 import com.yezdiconnect.app.rides.FillUp
 import com.yezdiconnect.app.web.Web
 import kotlinx.coroutines.runBlocking
@@ -65,6 +73,7 @@ class BikeRouteScreenTest {
 
     @Before fun outside() {
         ShadowSettings.setCanDrawOverlays(true)
+        notificationAccess(true)
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         shadowOf(app.getSystemService(LocationManager::class.java)).setLastKnownLocation(
             LocationManager.GPS_PROVIDER,
@@ -73,6 +82,11 @@ class BikeRouteScreenTest {
             },
         )
         app.web = Web { url, _, _ -> google(url) }
+    }
+
+    private fun notificationAccess(on: Boolean) {
+        val me = ComponentName(app, PhoneNotificationListener::class.java).flattenToString()
+        Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners", if (on) me else "")
     }
 
     private fun go(text: String) {
@@ -145,6 +159,26 @@ class BikeRouteScreenTest {
         )
     }
 
+    private val five = """{"suggestions":[""" + (1..5).joinToString(",") {
+        """{"placePrediction":{"placeId":"p$it","structuredFormat":{"mainText":{"text":"Laxmi Place $it"},"secondaryText":{"text":"Sadashiv Peth, Pune, Maharashtra, India"}},"distanceMeters":${it}100}}"""
+    } + "]}"
+
+    @Test fun `all five places have room, also while the routes to another one are on the screen`() {
+        app.mapKey.save(KEY)
+        app.web = Web { url, _, _ -> if ("autocomplete" in url) Web.Answer(200, five) else google(url) }
+        go("shaniwar wada")
+        waitFor("Start")
+        compose.onNodeWithText("shaniwar wada").performTextReplacement("laxmi")
+        compose.waitForIdle()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+        waitFor("Laxmi Place 5")
+        val heights = (1..5).map { compose.onNodeWithText("Laxmi Place $it").fetchSemanticsNode().boundsInRoot.height }
+        assertEquals("the last row is as high as the first: $heights", heights.first(), heights.last(), 1f)
+        compose.onNodeWithText("Laxmi Place 5").performClick()
+        waitFor("Start")
+        assertEquals("Laxmi Place 5", app.routePlanner.plan.value?.text)
+    }
+
     @Test fun `one tap empties the search field`() {
         app.mapKey.save(KEY)
         compose.setContent { YezdiAppUi(app) }
@@ -164,12 +198,13 @@ class BikeRouteScreenTest {
         compose.onNode(isDialog()).captureRoboImage("build/screenshots/1j-suggested-stop.png")
         compose.onNodeWithText("Shaniwar Wada Road").performClick()
         waitFor("via Shaniwar Wada Road")
-        // Closed without a stop, the dialog leaves nothing behind.
+        // What is typed there shows nothing under the search field. Closed without a stop, the dialog leaves nothing behind.
         compose.onNodeWithText("Add a stop").performScrollTo().performClick()
         type("Stop on the way", "shan")
+        compose.onAllNodesWithText("Shaniwar Peth").assertCountEquals(1)
         compose.onNodeWithText("Cancel").performClick()
         gone("Shaniwar Peth")
-        assertTrue(app.routePlanner.suggestions.value.isEmpty())
+        assertTrue(app.routePlanner.suggestions.value.places.isEmpty())
     }
 
     @Test fun `the map shows both ways and follows my choice`() {
@@ -235,7 +270,7 @@ class BikeRouteScreenTest {
     @After fun nobodyNavigates() = NavigationState.update(null)
 
     private fun googleMapsSays(distance: String, instruction: String, exit: PendingIntent? = null) {
-        compose.runOnUiThread { NavigationState.update(ManeuverParser.parse(distance, instruction, null, "21 min · 8.6 km · 9:15 pm ETA"), active = true, exit) }
+        compose.runOnUiThread { NavigationState.update(ManeuverParser.parse(distance, instruction, null, "21 min · 8.6 km · 9:15 pm ETA"), active = true, exit, words = distance) }
         compose.waitForIdle()
     }
 
@@ -254,14 +289,14 @@ class BikeRouteScreenTest {
         compose.onNodeWithText("Start").performClick()
         sentToGoogleMaps()
         googleMapsSays("350 m", "Turn left onto MG Road")
-        shows("350 m", "Left", "MG Road", "21 min · 8.6 km · 9:15 pm ETA", "Start ride")
+        shows("350 m", "Turn left onto MG Road", "21 min · 8.6 km · 9:15 pm ETA", "Start ride")
         compose.onNodeWithText("Go").assertDoesNotExist()
         assertEquals("show([[[18.5204,73.8567],[18.56,73.84],[18.58,73.9]]],0,true)", lastScript())
         assertTrue("nobody can tap a phone on the handlebar all the time", screenStaysOn())
         compose.onNode(isRoot()).captureRoboImage("build/screenshots/1g-riding.png")
 
         googleMapsSays("Rerouting…", "")
-        shows("Looking for a new way…", "End")
+        shows("Rerouting…", "End")
         // The page says when the rider has left the line. A new one comes later, from where they are.
         compose.runOnUiThread { shadowOf(webView()!!).webChromeClient!!.onConsoleMessage(ConsoleMessage("Map: left the way", "", 1, ConsoleMessage.MessageLevel.LOG)) }
         assertEquals("hide()", lastScript())
@@ -276,21 +311,26 @@ class BikeRouteScreenTest {
     fun `riding with the phone sideways`() {
         compose.setContent { YezdiAppUi(app) }
         googleMapsSays("1.2 km", "At the roundabout, take the 2nd exit onto Jangli Maharaj Road")
-        shows("1.2 km", "Roundabout, exit 2", "Jangli Maharaj Road", "End")
+        shows("1.2 km", "At the roundabout, take the 2nd exit onto Jangli Maharaj Road", "End")
         compose.onNode(isRoot()).captureRoboImage("build/screenshots/1h-riding-sideways.png")
     }
 
-    @Test fun `every kind of turn has its symbol and its words`() {
+    @Test fun `every kind of turn has its own symbol, for traffic that keeps left`() = assertEquals(
+        listOf(
+            STRAIGHT to R.drawable.ic_straight, TURN_LEFT to R.drawable.ic_turn_left, TURN_RIGHT to R.drawable.ic_turn_right,
+            SLIGHT_LEFT to R.drawable.ic_turn_slight_left, SLIGHT_RIGHT to R.drawable.ic_turn_slight_right,
+            SHARP_LEFT to R.drawable.ic_turn_sharp_left, SHARP_RIGHT to R.drawable.ic_turn_sharp_right,
+            KEEP_LEFT to R.drawable.ic_fork_left, KEEP_RIGHT to R.drawable.ic_fork_right,
+            U_TURN to R.drawable.ic_u_turn_right, ROUNDABOUT to R.drawable.ic_roundabout_right,
+            MERGE to R.drawable.ic_merge, DESTINATION to R.drawable.ic_flag, UNKNOWN to R.drawable.ic_navigation,
+        ),
+        ManeuverType.entries.map { it to it.symbol },
+    )
+
+    @Test fun `the card uses Google Maps' own words, also for a start and for turns the app can't read`() {
         compose.setContent { YezdiAppUi(app) }
-        for ((instruction, words) in listOf(
-            "Head south" to "Straight on", "Turn left" to "Left", "Turn right" to "Right", "Slight left" to "Slightly left", "Slight right" to "Slightly right",
-            "Sharp left" to "Sharp left", "Sharp right" to "Sharp right", "Keep left" to "Keep left at a fork", "Keep right" to "Keep right at a fork",
-            "Make a U-turn" to "U-turn", "At the roundabout, continue" to "Roundabout", "Merge" to "Roads joining", "Arriving at your destination" to "Destination",
-        )) {
-            googleMapsSays("350 m", instruction)
-            compose.onNodeWithText(words).assertIsDisplayed()
-        }
-        // A turn the app can't read: Google Maps' own words are better than none.
+        googleMapsSays("", "Head southwest")
+        shows("Head southwest")
         googleMapsSays("350 m", "Baen mudein")
         shows("Baen mudein")
     }
@@ -304,10 +344,13 @@ class BikeRouteScreenTest {
         assertNull(shadowOf(compose.activity).nextStartedActivity)
 
         googleMapsSays("350 m", "Turn left")
+        val maps = ComponentName("com.google.android.apps.maps", "com.google.android.maps.MapsActivity")
+        shadowOf(app.packageManager).run {
+            addActivityIfNotPresent(maps)
+            addIntentFilterForActivity(maps, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) })
+        }
         compose.onNodeWithText("End").performClick()
-        val opened = shadowOf(compose.activity).nextStartedActivity
-        assertEquals("com.google.android.apps.maps", opened.`package`)
-        assertEquals(Intent.ACTION_MAIN, opened.action)
+        assertEquals(maps, shadowOf(compose.activity).nextStartedActivity.component)
     }
 
     @Test fun `the first Start asks whether the app may come back, and keeps the routes meanwhile`() {
@@ -326,6 +369,16 @@ class BikeRouteScreenTest {
         compose.onNodeWithText("Start").performClick()
         assertTrue("place-1" in sentToGoogleMaps()!!)
         assertTrue(NavigationState.comeBack())
+    }
+
+    @Test fun `without notification access the app can't notice when to come back, so it doesn't promise it`() {
+        ShadowSettings.setCanDrawOverlays(false)
+        notificationAccess(false)
+        app.mapKey.save(KEY)
+        go("shaniwar wada")
+        waitFor("Start")
+        compose.onNodeWithText("Start").performClick()
+        assertTrue("place-1" in sentToGoogleMaps()!!)
     }
 
     @Test fun `who would rather look at Google Maps isn't asked again`() {

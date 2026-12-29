@@ -88,10 +88,10 @@ class PhoneNotificationListener : NotificationListenerService() {
         logMaps(n, lines, ongoing, maneuver, navigation)
 
         // Follow it if it reads as a turn, or if it's the navigation notification we already follow
-        // (e.g. a "Rerouting…" update without a turn).
-        if (maneuver == null && sbn.key != navKey) return
+        // (e.g. a "Rerouting…" update without a turn). A friend's shared trip can read like a turn too.
+        if (!navigation || maneuver == null && sbn.key != navKey) return
         navKey = sbn.key
-        NavigationState.update(maneuver, active = true, exit = exitButton(n))
+        NavigationState.update(maneuver, active = true, exit = exitButton(n), words = lines.firstOrNull { !it.isNullOrBlank() }.orEmpty())
         maneuver?.remaining?.let { app.routePlanner.remaining(it.meters) }
         if (maneuver != null && NavigationState.comeBack()) comeBack()
         // Google Maps reposts the notification often; only send real changes to the dash.
@@ -145,8 +145,8 @@ class PhoneNotificationListener : NotificationListenerService() {
 
     companion object {
         const val GOOGLE_MAPS = "com.google.android.apps.maps"
-        /** English only, like the turns. In other languages, End opens Google Maps instead. */
-        private val EXIT = Regex("""\b(exit|end|stop|close|quit)\b""", RegexOption.IGNORE_CASE)
+        /** shortcut: English only, like the turns; in other languages End opens Google Maps instead. Not "Add stop" or "Stop sharing". */
+        private val EXIT = Regex("""\bexit\b|\b(end|stop|close)\b.*\bnavigation\b|^(end|stop|close)$""", RegexOption.IGNORE_CASE)
         private val DIALERS = setOf(
             "com.google.android.dialer",
             "com.android.dialer",

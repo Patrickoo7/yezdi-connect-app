@@ -186,11 +186,36 @@ class PhoneNotificationListenerTest {
 
     @Test fun `finds Google Maps' own button to end the navigation, and no other one`() {
         fun press(name: String) = PendingIntent.getBroadcast(app, 0, Intent(name), PendingIntent.FLAG_IMMUTABLE)
-        service.onNotificationPosted(navigation(buttons = arrayOf("Mute" to press("mute"), "Exit navigation" to press("exit"))))
+        service.onNotificationPosted(navigation(buttons = arrayOf("Add stop" to press("add"), "Stop sharing" to press("sharing"), "Exit navigation" to press("exit"))))
         assertEquals("exit", shadowOf(NavigationState.exit!!).savedIntent.action)
-        assertTrue("for the diagnostics", app.diag.lines().any { "buttons=Mute, Exit navigation" in it })
+        assertTrue("for the diagnostics", app.diag.lines().any { "buttons=Add stop, Stop sharing, Exit navigation" in it })
         service.onNotificationPosted(navigation("300 m", buttons = arrayOf("Send ETA" to press("share"))))
         assertNull(NavigationState.exit)
+    }
+
+    /** Another notification of Google Maps, next to the one for the navigation. */
+    private fun friend(): StatusBarNotification {
+        val n = Notification.Builder(app, "c").setContentTitle("Asha Rao").setContentText("Arriving at 10:42").setOngoing(true)
+        return StatusBarNotification(PhoneNotificationListener.GOOGLE_MAPS, PhoneNotificationListener.GOOGLE_MAPS, 2, null, 1000, 1, 0, n.build(), Process.myUserHandle(), 0L)
+    }
+
+    @Test fun `a friend's shared trip is no navigation, and doesn't disturb one`() {
+        service.onNotificationPosted(friend())
+        assertFalse(NavigationState.active.value)
+        assertNull(NavigationState.maneuver.value)
+        service.onNotificationPosted(navigation())
+        service.onNotificationPosted(friend())
+        assertEquals(ManeuverType.TURN_LEFT, NavigationState.maneuver.value!!.type)
+        service.onNotificationRemoved(friend())
+        assertTrue(NavigationState.active.value)
+    }
+
+    @Test fun `what Google Maps says when it isn't a turn is kept in its own words`() {
+        service.onNotificationPosted(navigation())
+        service.onNotificationPosted(navigation("Searching for GPS…", ""))
+        assertEquals("Searching for GPS…", NavigationState.words.value)
+        service.onNotificationPosted(navigation("Rerouting…", ""))
+        assertEquals("Rerouting…", NavigationState.words.value)
     }
 
     @Test fun `the line on the map gets Google Maps' remaining distance, and goes when the navigation ends`() {
