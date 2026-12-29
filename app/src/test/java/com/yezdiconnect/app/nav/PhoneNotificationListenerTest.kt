@@ -82,4 +82,39 @@ class PhoneNotificationListenerTest {
         )
         assertTrue(app.diag.lines().any { "Rerouting…" in it })
     }
+
+    private fun maps(title: String, text: String) =
+        posted(PhoneNotificationListener.GOOGLE_MAPS, notification(title, text, ongoing = true))
+
+    @Test fun `no turn stays on the map once notification access is gone`() {
+        service.onNotificationPosted(posted(PhoneNotificationListener.GOOGLE_MAPS, turn))
+        service.onListenerDisconnected()
+        assertNull(NavigationState.maneuver.value)
+    }
+
+    @Test fun `names in ongoing shared trips never reach the log`() {
+        for ((title, text) in listOf(
+            "Asha Rao" to "Arriving at 10:42",
+            "Asha Rao is sharing their trip" to "Arriving in 12 min",
+            "Sharing trip progress" to "Asha Rao can see when you arrive",
+            "Sharing location" to "With Asha Rao",
+            "Asha Rao" to "4.5 km away",
+            "Trip progress" to "Arriving on Asha Rao Road",
+        )) {
+            // Twice: the second time it is already followed.
+            repeat(2) { service.onNotificationPosted(maps(title, text)) }
+            service.onNotificationRemoved(maps(title, text))
+        }
+        assertFalse(logged().filter { "Asha" in it }.toString(), logged().any { "Asha" in it })
+    }
+
+    @Test fun `later texts of a navigation notification without a category are logged`() {
+        service.onNotificationPosted(maps("350 m", "Turn left onto MG Road"))
+        service.onNotificationPosted(maps("Rerouting…", ""))
+        assertTrue(app.diag.lines().any { "MG Road" in it })
+        assertTrue(app.diag.lines().any { "Rerouting…" in it })
+        service.onNotificationRemoved(maps("Rerouting…", ""))
+        service.onNotificationPosted(maps("Sharing location", "With Asha Rao"))
+        assertFalse(app.diag.lines().any { "Asha" in it })
+    }
 }

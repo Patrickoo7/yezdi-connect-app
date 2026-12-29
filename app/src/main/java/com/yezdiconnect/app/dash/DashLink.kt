@@ -16,7 +16,7 @@ interface DashLink {
  * It logs what would be sent to the diagnostics log. Never the caller's or sender's name.
  */
 class LoggingDashLink(private val diag: DiagLog) : DashLink {
-    override fun showManeuver(maneuver: Maneuver) = record("NAV ${maneuver.type} ${maneuver.distance?.display() ?: "-"} ${maneuver.road.orEmpty()}")
+    override fun showManeuver(maneuver: Maneuver) = record("NAV ${maneuver.type} ${maneuver.distance?.display() ?: "-"}") // no road: for a shared trip it can be a name
     override fun clearNavigation() = record("NAV clear")
     override fun showAlert(alert: PhoneAlert) = record("${alert.kind} (name not logged)")
 

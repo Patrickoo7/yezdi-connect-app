@@ -24,6 +24,9 @@ class PhoneNotificationListener : NotificationListenerService() {
     private var navKey: String? = null
     private var lastMapsLog: String? = null
 
+    /** Key of the Google Maps notification that has shown a real turn since it appeared. */
+    private var turnKey: String? = null
+
     override fun onListenerConnected() {
         app.diag.log("NAV", "Notification access connected")
         // Navigation may have ended (or moved on) while we were disconnected.
@@ -36,6 +39,8 @@ class PhoneNotificationListener : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         app.diag.log("NAV", "Notification access disconnected")
+        // No more updates will come: an old turn must not stay.
+        clearNavigation()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
@@ -52,11 +57,13 @@ class PhoneNotificationListener : NotificationListenerService() {
         val wasNavigation = sbn.key == navKey
         app.diag.log("NAV", "Google Maps notification removed (${if (wasNavigation) "navigation ended" else "not navigation"})")
         lastMapsLog = null
+        if (sbn.key == turnKey) turnKey = null
         if (wasNavigation) clearNavigation()
     }
 
     private fun clearNavigation() {
         navKey = null
+        turnKey = null
         lastSentManeuver = null
         NavigationState.update(null)
         dash.clearNavigation()
@@ -70,7 +77,10 @@ class PhoneNotificationListener : NotificationListenerService() {
         val lines = texts(n)
         val ongoing = n.flags and Notification.FLAG_ONGOING_EVENT != 0
         val maneuver = if (ongoing) ManeuverParser.parse(*lines.toTypedArray()) else null
-        logMaps(n, lines, ongoing, maneuver, followed = sbn.key == navKey)
+        // "Arriving at 10:42" under a friend's name reads as a destination, so that alone proves no navigation.
+        if (maneuver != null && maneuver.type != ManeuverType.DESTINATION && maneuver.type != ManeuverType.UNKNOWN) turnKey = sbn.key
+        val navigation = n.category == Notification.CATEGORY_NAVIGATION || sbn.key == turnKey
+        logMaps(n, lines, ongoing, maneuver, navigation)
 
         // Follow it if it reads as a turn, or if it's the navigation notification we already follow
         // (e.g. a "Rerouting…" update without a turn).
@@ -95,16 +105,15 @@ class PhoneNotificationListener : NotificationListenerService() {
     }
 
     /**
-     * Texts are logged only for navigation (read as a turn, already followed, or in the navigation
-     * category): other Maps notifications, ongoing ones too, can name people (location sharing).
+     * Texts (the road name too) are logged only for notifications known to be [navigation]: the navigation
+     * category, or one that has shown a real turn. Others, ongoing ones too, can name people (location sharing).
      */
-    private fun logMaps(n: Notification, lines: List<String?>, ongoing: Boolean, maneuver: Maneuver?, followed: Boolean) {
-        val navigation = maneuver != null || followed || n.category == Notification.CATEGORY_NAVIGATION
+    private fun logMaps(n: Notification, lines: List<String?>, ongoing: Boolean, maneuver: Maneuver?, navigation: Boolean) {
         fun q(s: String?) = if (!navigation) "(text not logged)" else s?.let { "\"$it\"" } ?: "-"
         val summary = "Maps: category=${n.category ?: "-"} ongoing=$ongoing channel=${n.channelId ?: "-"} " +
             "title=${q(lines[0])} text=${q(lines[1])} big=${q(lines[2])} sub=${q(lines[3])} " +
             "icon=${if (n.getLargeIcon() != null) "yes" else "no"} → " +
-            (maneuver?.let { "${it.type} ${it.distance?.display() ?: "-"} ${it.road.orEmpty()}".trim() } ?: "not a turn")
+            (maneuver?.let { "${it.type} ${it.distance?.display() ?: "-"} ${it.road.takeIf { navigation }.orEmpty()}".trim() } ?: "not a turn")
         if (summary != lastMapsLog) {
             lastMapsLog = summary
             app.diag.log("NAV", summary)
