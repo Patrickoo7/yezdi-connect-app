@@ -1,12 +1,16 @@
 package com.yezdiconnect.app.ui
 
 import android.Manifest
+import android.app.PendingIntent
+import android.content.Intent
 import android.location.Location
 import android.location.LocationManager
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.ConsoleMessage
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
@@ -25,10 +29,14 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.yezdiconnect.app.YezdiApp
+import com.yezdiconnect.app.nav.ManeuverParser
+import com.yezdiconnect.app.nav.NavigationState
 import com.yezdiconnect.app.rides.FillUp
 import com.yezdiconnect.app.web.Web
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -38,6 +46,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowSettings
 import java.io.IOException
 import java.time.Duration
 
@@ -55,6 +64,7 @@ class BikeRouteScreenTest {
         Web.Answer(200, javaClass.getResource("/google/${if ("autocomplete" in url) "suggestions" else if ("places" in url) "places" else "routes"}-answer.json")!!.readText())
 
     @Before fun outside() {
+        ShadowSettings.setCanDrawOverlays(true)
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         shadowOf(app.getSystemService(LocationManager::class.java)).setLastKnownLocation(
             LocationManager.GPS_PROVIDER,
@@ -100,12 +110,12 @@ class BikeRouteScreenTest {
         waitFor("Shaniwar Wada")
         shows("Shaniwar Peth, Pune", "Fastest", "40 min", "19.9 km", "1 min lost in traffic, about 0.57 l", "Saves fuel", "47 min", "15.4 km", "2 min lost in traffic, about 0.44 l", "Two-wheeler routes are in beta")
         assertNull("Google Maps opens only when I say so", sentToGoogleMaps())
-        compose.onNodeWithText("Start in Google Maps").performClick()
+        compose.onNodeWithText("Start").performClick()
         assertEquals(
             "https://www.google.com/maps/dir/?api=1&destination=shaniwar%20wada&destination_place_id=place-1&travelmode=two-wheeler&dir_action=navigate",
             sentToGoogleMaps(),
         )
-        assertTrue(compose.onAllNodesWithText("Start in Google Maps").fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodesWithText("Start").fetchSemanticsNodes().isEmpty())
         compose.onNodeWithText("Start ride").assertIsDisplayed()
     }
 
@@ -125,10 +135,10 @@ class BikeRouteScreenTest {
         shows("Shaniwar Wada", "Shaniwar Peth, Pune, Maharashtra, India", "2.4 km", "Shaniwar Peth", "Shaniwar Wada Road", "11.8 km")
         compose.onNode(isRoot()).captureRoboImage("build/screenshots/1i-suggestions.png")
         compose.onNodeWithText("Shaniwar Wada").performClick()
-        waitFor("Start in Google Maps")
+        waitFor("Start")
         gone("Shaniwar Wada Road")
         gone("shan")
-        compose.onNodeWithText("Start in Google Maps").performClick()
+        compose.onNodeWithText("Start").performClick()
         assertEquals(
             "https://www.google.com/maps/dir/?api=1&destination=Shaniwar%20Wada&destination_place_id=place-1&travelmode=two-wheeler&dir_action=navigate",
             sentToGoogleMaps(),
@@ -148,7 +158,7 @@ class BikeRouteScreenTest {
     @Test fun `a stop can be picked from the suggestions too`() {
         app.mapKey.save(KEY)
         go("mahabaleshwar")
-        waitFor("Start in Google Maps")
+        waitFor("Start")
         compose.onNodeWithText("Add a stop").performScrollTo().performClick()
         type("Stop on the way", "shan")
         compose.onNode(isDialog()).captureRoboImage("build/screenshots/1j-suggested-stop.png")
@@ -197,8 +207,8 @@ class BikeRouteScreenTest {
         waitFor("Shaniwar Wada")
         compose.onNodeWithText("Not this one?").performClick()
         compose.onNodeWithText("Shaniwar Wada Parking").performClick()
-        waitFor("Start in Google Maps")
-        compose.onNodeWithText("Start in Google Maps").performClick()
+        waitFor("Start")
+        compose.onNodeWithText("Start").performClick()
         assertTrue(sentToGoogleMaps()!!.contains("destination_place_id=place-2&"))
     }
 
@@ -216,7 +226,126 @@ class BikeRouteScreenTest {
         app.mapKey.save(KEY)
         go("shaniwar wada")
         waitFor("Shaniwar Wada")
-        compose.onNodeWithText("Start in Google Maps").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Start").performScrollTo().assertIsDisplayed()
         compose.onNode(isRoot()).captureRoboImage("build/screenshots/1f-routes-sideways.png")
+    }
+
+    // --- riding: Google Maps guides in the background, the rider looks at our map ---
+
+    @After fun nobodyNavigates() = NavigationState.update(null)
+
+    private fun googleMapsSays(distance: String, instruction: String, exit: PendingIntent? = null) {
+        compose.runOnUiThread { NavigationState.update(ManeuverParser.parse(distance, instruction, null, "21 min · 8.6 km · 9:15 pm ETA"), active = true, exit) }
+        compose.waitForIdle()
+    }
+
+    private fun pageLoaded() = compose.runOnUiThread { shadowOf(webView()!!).webViewClient.onPageFinished(webView(), "") }
+
+    private fun screenStaysOn(v: View = compose.activity.window.decorView): Boolean =
+        v.keepScreenOn || (v as? ViewGroup)?.let { g -> (0 until g.childCount).any { screenStaysOn(g.getChildAt(it)) } } == true
+
+    @Test fun `after Start I ride with our map, and Google Maps tells the next turn`() {
+        app.mapKey.save(KEY)
+        go("shaniwar wada")
+        waitFor("Start")
+        pageLoaded()
+        compose.waitForIdle()
+        assertFalse(screenStaysOn())
+        compose.onNodeWithText("Start").performClick()
+        sentToGoogleMaps()
+        googleMapsSays("350 m", "Turn left onto MG Road")
+        shows("350 m", "Left", "MG Road", "21 min · 8.6 km · 9:15 pm ETA", "Start ride")
+        compose.onNodeWithText("Go").assertDoesNotExist()
+        assertEquals("show([[[18.5204,73.8567],[18.56,73.84],[18.58,73.9]]],0,true)", lastScript())
+        assertTrue("nobody can tap a phone on the handlebar all the time", screenStaysOn())
+        compose.onNode(isRoot()).captureRoboImage("build/screenshots/1g-riding.png")
+
+        googleMapsSays("Rerouting…", "")
+        shows("Looking for a new way…", "End")
+        // The page says when the rider has left the line. A new one comes later, from where they are.
+        compose.runOnUiThread { shadowOf(webView()!!).webChromeClient!!.onConsoleMessage(ConsoleMessage("Map: left the way", "", 1, ConsoleMessage.MessageLevel.LOG)) }
+        assertEquals("hide()", lastScript())
+
+        compose.runOnUiThread { NavigationState.update(null) }
+        compose.waitForIdle()
+        compose.onNodeWithText("Go").assertIsDisplayed()
+        assertFalse(screenStaysOn())
+    }
+
+    @Test @Config(qualifiers = "w891dp-h411dp-land-420dpi")
+    fun `riding with the phone sideways`() {
+        compose.setContent { YezdiAppUi(app) }
+        googleMapsSays("1.2 km", "At the roundabout, take the 2nd exit onto Jangli Maharaj Road")
+        shows("1.2 km", "Roundabout, exit 2", "Jangli Maharaj Road", "End")
+        compose.onNode(isRoot()).captureRoboImage("build/screenshots/1h-riding-sideways.png")
+    }
+
+    @Test fun `every kind of turn has its symbol and its words`() {
+        compose.setContent { YezdiAppUi(app) }
+        for ((instruction, words) in listOf(
+            "Head south" to "Straight on", "Turn left" to "Left", "Turn right" to "Right", "Slight left" to "Slightly left", "Slight right" to "Slightly right",
+            "Sharp left" to "Sharp left", "Sharp right" to "Sharp right", "Keep left" to "Keep left at a fork", "Keep right" to "Keep right at a fork",
+            "Make a U-turn" to "U-turn", "At the roundabout, continue" to "Roundabout", "Merge" to "Roads joining", "Arriving at your destination" to "Destination",
+        )) {
+            googleMapsSays("350 m", instruction)
+            compose.onNodeWithText(words).assertIsDisplayed()
+        }
+        // A turn the app can't read: Google Maps' own words are better than none.
+        googleMapsSays("350 m", "Baen mudein")
+        shows("Baen mudein")
+    }
+
+    @Test fun `End presses Google Maps' own button, or opens Google Maps if there is none`() {
+        compose.setContent { YezdiAppUi(app) }
+        googleMapsSays("350 m", "Turn left", PendingIntent.getBroadcast(app, 0, Intent("exit"), PendingIntent.FLAG_IMMUTABLE))
+        compose.onNodeWithText("End").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("exit"), shadowOf(app).broadcastIntents.map { it.action }.filter { it == "exit" })
+        assertNull(shadowOf(compose.activity).nextStartedActivity)
+
+        googleMapsSays("350 m", "Turn left")
+        compose.onNodeWithText("End").performClick()
+        val opened = shadowOf(compose.activity).nextStartedActivity
+        assertEquals("com.google.android.apps.maps", opened.`package`)
+        assertEquals(Intent.ACTION_MAIN, opened.action)
+    }
+
+    @Test fun `the first Start asks whether the app may come back, and keeps the routes meanwhile`() {
+        ShadowSettings.setCanDrawOverlays(false)
+        app.mapKey.save(KEY)
+        go("shaniwar wada")
+        waitFor("Start")
+        compose.onNodeWithText("Start").performClick()
+        shows("Ride with this map?")
+        compose.onNode(isDialog()).captureRoboImage("build/screenshots/1k-come-back.png")
+        assertNull(sentToGoogleMaps())
+        compose.onNodeWithText("Allow").performClick()
+        assertEquals(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, shadowOf(compose.activity).nextStartedActivity.action)
+
+        ShadowSettings.setCanDrawOverlays(true)
+        compose.onNodeWithText("Start").performClick()
+        assertTrue("place-1" in sentToGoogleMaps()!!)
+        assertTrue(NavigationState.comeBack())
+    }
+
+    @Test fun `who would rather look at Google Maps isn't asked again`() {
+        ShadowSettings.setCanDrawOverlays(false)
+        app.mapKey.save(KEY)
+        go("shaniwar wada")
+        waitFor("Start")
+        compose.onNodeWithText("Start").performClick()
+        compose.onNodeWithText("Not now").performClick()
+        assertTrue("place-1" in sentToGoogleMaps()!!)
+        compose.onNodeWithText("Go").performClick()
+        waitFor("Start")
+        compose.onNodeWithText("Start").performClick()
+        assertTrue("place-1" in sentToGoogleMaps()!!)
+    }
+
+    @Test fun `Setup has the same switch`() {
+        ShadowSettings.setCanDrawOverlays(false)
+        compose.setContent { YezdiAppUi(app) }
+        compose.onNodeWithText("Setup").performClick()
+        compose.onNodeWithText("Come back to Yezdi Connect").performScrollTo().assertIsDisplayed()
     }
 }

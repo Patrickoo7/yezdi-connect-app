@@ -25,6 +25,7 @@ class RoutePlannerTest {
     private var position: Pair<Double, Double>? = 18.5204 to 73.8567
     private var ownKmPerLitre: Double? = null
     private val destinations = mutableListOf<String>()
+    private val origins = mutableListOf<Double>()
     private val searches = mutableListOf<String>()
     private val typed = mutableListOf<String>()
     private var key: String? = "key"
@@ -37,6 +38,7 @@ class RoutePlannerTest {
         BikeRoutes({ url, _, json ->
             json!!.optString("textQuery").ifEmpty { null }?.let { searches += it }
             json.optString("input").ifEmpty { null }?.let { typed += it }
+            json.optJSONObject("origin")?.optJSONObject("location")?.let { origins += it.getJSONObject("latLng").getDouble("latitude") }
             json.optJSONObject("destination")?.let {
                 val stops = json.optJSONArray("intermediates")
                 destinations += (List(stops?.length() ?: 0) { i -> stops!!.getJSONObject(i).getString("placeId") } + it.getString("placeId")).joinToString(" > ")
@@ -255,6 +257,83 @@ class RoutePlannerTest {
         planner.close()
         slow.complete(Unit)
         repeat(20) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(5) }
+        assertNull(planner.plan.value)
+    }
+
+    private fun RoutePlanner.lineKm() = line.value?.let { it.meters / 1000.0 }
+
+    @Test fun `after Start the chosen way is the line on the map`() {
+        val planner = planner().apply { find("a"); ready(); prefer(saveFuel = true) }
+        assertNull(planner.lineKm())
+        planner.ride()
+        assertNull("the choice is made", planner.plan.value)
+        assertEquals(15.4, planner.lineKm())
+        planner.arrived()
+        assertNull(planner.lineKm())
+    }
+
+    @Test fun `if Google Maps leads another way, its remaining distance shows which`() {
+        val planner = planner().apply { find("a"); ready(); ride() }
+        assertEquals(19.9, planner.lineKm())
+        planner.remaining(18_300.0) // the one that was neither the fastest nor the thrifty one
+        assertEquals(18.2, planner.lineKm())
+        planner.remaining(15_400.0) // only further on
+        assertEquals(18.2, planner.lineKm())
+    }
+
+    @Test fun `who leaves the line gets a new one from where they are, at most once a minute`() {
+        val planner = planner().apply { find("a"); ready(); ride(); remaining(19_800.0) }
+        planner.leftTheLine()
+        assertNull("no line is better than a wrong one", planner.lineKm())
+        pause(50_000)
+        assertEquals(1, destinations.size)
+        position = 18.56 to 73.84
+        planner.remaining(15_300.0)
+        pause(10_000)
+        assertEquals(listOf(18.5204, 18.56), origins)
+        assertEquals(listOf("place-1", "place-1"), destinations)
+        assertEquals("the one that fits what is left now", 15.4, planner.lineKm())
+        pause(300_000)
+        assertEquals("nothing more to ask", 2, destinations.size)
+        planner.leftTheLine()
+        pause()
+        assertEquals("the last question is long ago", 3, destinations.size)
+    }
+
+    @Test fun `without internet it tries for a new line again and again, until the ride is over`() {
+        val quick = google
+        val planner = planner().apply { find("a"); ready(); ride() }
+        google = { throw IOException() }
+        planner.leftTheLine()
+        pause(130_000)
+        assertEquals(3, destinations.size)
+        google = quick
+        pause(60_000)
+        assertEquals(19.9, planner.lineKm())
+        google = { throw IOException() }
+        planner.leftTheLine()
+        pause(60_000)
+        planner.arrived()
+        val asked = destinations.size
+        pause(300_000)
+        assertEquals(asked, destinations.size)
+    }
+
+    @Test fun `on a trip with stops nobody knows which ones are done, so the line goes when the rider leaves it`() {
+        val planner = planner().apply { start(Trip("Ghats", listOf(Stop("id-2", "lonavala"), Stop("id-3", "mahabaleshwar")))); ready(); ride() }
+        assertEquals("the one best way", 19.9, planner.lineKm())
+        planner.leftTheLine()
+        pause(300_000)
+        assertNull(planner.lineKm())
+        assertEquals(1, destinations.size)
+    }
+
+    @Test fun `a new Start takes the place of the old line, also one without a route`() {
+        val planner = planner().apply { find("a"); ready(); ride(); find("b"); ready(); ride() }
+        assertEquals(19.9, planner.lineKm())
+        google = { throw IOException() }
+        planner.apply { find("c"); settled(); ride() }
+        assertNull(planner.lineKm())
         assertNull(planner.plan.value)
     }
 

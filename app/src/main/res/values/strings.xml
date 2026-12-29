@@ -35,7 +35,13 @@
     <string name="route_in_traffic">%1$s lost in traffic</string>
     <string name="route_litres">about %1$s l</string>
     <string name="route_saver_hint">So that Google Maps also goes this way, switch on \"Prefer fuel-efficient routes\" once in its navigation settings.</string>
-    <string name="route_start">Start in Google Maps</string>
+    <string name="route_start">Start</string>
+    <string name="come_back_title">Ride with this map?</string>
+    <string name="come_back_body">Google Maps has to open for a moment. After that it guides you and talks in the background. If you allow Yezdi Connect to appear on top, it comes back by itself.\n\nPick Yezdi Connect in the next list and switch it on. Then tap Start again.</string>
+    <string name="not_now">Not now</string>
+    <string name="turn_end">End</string>
+    <string name="turn_exit">Roundabout, exit %1$d</string>
+    <string name="turn_rerouting">Looking for a new way…</string>
     <string name="route_open_anyway">Open in Google Maps</string>
     <string name="route_via">via %1$s</string>
     <string name="route_add_stop">Add a stop</string>
@@ -327,6 +333,8 @@
     <string name="perm_notifications_why">Shows the \"recording your ride\" notification.</string>
     <string name="perm_notification_access">Notification access</string>
     <string name="perm_notification_access_why">Reads Google Maps\' turns and shows them on your bike\'s dash. It also notices calls and messages, for a later version. Nothing else leaves your phone unless you share it.</string>
+    <string name="perm_come_back">Come back to Yezdi Connect</string>
+    <string name="perm_come_back_why">After Start, Google Maps opens for a few seconds. With this, the app comes back to the front by itself. Android calls it \"Appear on top\": pick Yezdi Connect in the list and switch it on.</string>
     <string name="perm_battery">Run in background</string>
     <string name="perm_battery_why">Turns off battery optimization so ride recording and turn instructions keep working with the screen off.</string>
     <string name="samsung_battery_title">Samsung: keep the app awake</string>

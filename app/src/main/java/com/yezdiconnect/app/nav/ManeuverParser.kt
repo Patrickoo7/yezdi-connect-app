@@ -61,12 +61,13 @@ object ManeuverParser {
 
         if (distance == null && instruction == null) return null
 
-        val instructionText = instruction ?: texts.first()
+        val instructionText = instruction ?: step.firstOrNull { parseDistance(it) == null } ?: texts.first()
         return Maneuver(
             type = type,
             distance = distance,
             road = instruction?.let(::parseRoad),
             remaining = trip.firstNotNullOfOrNull(::parseDistance),
+            trip = trip.firstOrNull(),
             roundaboutExit = if (type == ManeuverType.ROUNDABOUT) parseExit(instructionText) else null,
             instruction = instructionText,
         )

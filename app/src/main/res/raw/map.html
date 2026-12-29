@@ -25,7 +25,7 @@
   const button = document.getElementById('center');
   const route = [];
   let map, line, dot, here, follow = true;
-  let ways = [], goal, traffic, later;
+  let ways = [], riding = false, goal, traffic, later;
   let old = [], past, flag;
 
   const toPoints = pairs => pairs.map(([lat, lng]) => ({ lat, lng }));
@@ -69,9 +69,12 @@
     map.fitBounds(bounds, 32);
   }
 
-  /** Shows the ways to a destination, each as [[lat, lng], ...], with today's traffic and the picked one in front. */
-  function show(paths, picked) {
-    if (!map) { later = () => show(paths, picked); return; }
+  /**
+   * Shows the ways to a destination, each as [[lat, lng], ...], with today's traffic and the picked one in front.
+   * While [onTheWay], the map follows the rider instead and tells once when they have left the picked one.
+   */
+  function show(paths, picked, onTheWay = false) {
+    if (!map) { later = () => show(paths, picked, onTheWay); return; }
     hide();
     const all = paths.map(toPoints);
     ways = all.map(path => new google.maps.Polyline({ map, path, clickable: false }));
@@ -79,7 +82,9 @@
     goal.setMap(map);
     traffic.setMap(map);
     pick(picked);
-    follow = false;
+    riding = onTheWay;
+    if (riding && here) return center();
+    follow = riding;
     fit(all.flat());
   }
 
@@ -91,6 +96,7 @@
 
   function hide() {
     later = null;
+    riding = false;
     if (!ways.length) return;
     for (const way of ways) way.setMap(null);
     ways = [];
@@ -99,11 +105,17 @@
     if (here) center();
   }
 
-  function moveTo(position) {
+  /** [sure] is false for a position that may be far off. */
+  function moveTo(position, sure = true) {
     here = position;
     dot.setPosition(here);
     button.hidden = false;
     if (follow) center();
+    // 0.001 degrees are about 110 m: as far as a wide road and a bad position together.
+    if (riding && sure && !google.maps.geometry.poly.isLocationOnEdge(new google.maps.LatLng(here), ways[0], 0.001)) {
+      riding = false;
+      console.log('Map: left the way');
+    }
   }
 
   function center() {
@@ -147,7 +159,7 @@
     map.addListener('dragstart', () => { follow = false; });
     // While a ride is recorded, its own GPS moves the dot.
     navigator.geolocation.watchPosition(
-      p => { if (!route.length) moveTo({ lat: p.coords.latitude, lng: p.coords.longitude }); },
+      p => { if (!route.length) moveTo({ lat: p.coords.latitude, lng: p.coords.longitude }, p.coords.accuracy < 50); },
       () => {}, { enableHighAccuracy: true },
     );
   }
@@ -155,7 +167,7 @@
   /** Google calls this when it refuses the key. WebMap.kt reads the reason from Google's own line before it. */
   function gm_authFailure() { console.error('Map: key refused'); }
 </script>
-<script async src="https://maps.googleapis.com/maps/api/js?key=%KEY%&v=quarterly&loading=async&callback=start"
+<script async src="https://maps.googleapis.com/maps/api/js?key=%KEY%&v=quarterly&loading=async&libraries=geometry&callback=start"
   onerror="console.error('Map: offline')"></script>
 </body>
 </html>

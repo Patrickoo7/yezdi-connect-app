@@ -46,6 +46,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowSettings
 
 private const val KEY = "AIzaSyA0000000000000000000000000000000"
 
@@ -61,6 +62,7 @@ class SavedTripsScreenTest {
 
     /** Google knows every place but "xyzzy", with the search as its id. */
     @Before fun outside() {
+        ShadowSettings.setCanDrawOverlays(true)
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         shadowOf(app.getSystemService(LocationManager::class.java)).setLastKnownLocation(
             LocationManager.GPS_PROVIDER,
@@ -96,7 +98,7 @@ class SavedTripsScreenTest {
     private fun go(text: String) {
         compose.onNodeWithText("Where to?").performTextInput(text)
         tap("Go")
-        waitFor("Start in Google Maps")
+        waitFor("Start")
     }
 
     private fun tap(text: String) = compose.onNodeWithText(text).performClick()
@@ -109,7 +111,7 @@ class SavedTripsScreenTest {
         compose.onNodeWithText("Add a stop").performScrollTo().performClick()
         compose.onNodeWithText("Stop on the way").performTextInput(text)
         tap("Add")
-        waitFor("Start in Google Maps")
+        waitFor("Start")
     }
 
     private fun sentToGoogleMaps(): String? {
@@ -140,9 +142,9 @@ class SavedTripsScreenTest {
         compose.onNodeWithContentDescription("Close").performClick()
 
         tap("Home")
-        waitFor("Start in Google Maps")
+        waitFor("Start")
         assertEquals("Google isn't asked for the place again", listOf("my street 5"), searches)
-        tap("Start in Google Maps")
+        tap("Start")
         assertTrue(sentToGoogleMaps()!!.contains("destination_place_id=id-my%20street%205&"))
         compose.onNodeWithText("Home").assertIsDisplayed()
     }
@@ -159,10 +161,10 @@ class SavedTripsScreenTest {
         compose.onNodeWithText("Mahabaleshwar").assertIsDisplayed()
         compose.onAllNodes(isRoot()).onLast().captureRoboImage("build/screenshots/1g-trip.png")
         compose.onNodeWithContentDescription("Remove lonavala").performClick()
-        waitFor("Start in Google Maps")
+        waitFor("Start")
         assertTrue(!isThere("via lonavala"))
         addStop("wai")
-        compose.onNodeWithText("Start in Google Maps").performScrollTo().performClick()
+        compose.onNodeWithText("Start").performScrollTo().performClick()
         assertTrue(sentToGoogleMaps()!!.contains("destination_place_id=id-mahabaleshwar&waypoints=panchgani%7Cwai&waypoint_place_ids=id-panchgani%7Cid-wai&"))
     }
 
@@ -188,7 +190,7 @@ class SavedTripsScreenTest {
         app.savedTrips.save(Trip("Tour", List(9) { Stop("id-$it", "stop $it") }))
         open()
         tap("Tour")
-        waitFor("Start in Google Maps")
+        waitFor("Start")
         addStop("goa")
         assertEquals(10, (app.routePlanner.plan.value as Plan.Ready).stops.size)
         assertTrue(!isThere("Add a stop"))
@@ -223,7 +225,7 @@ class SavedTripsScreenTest {
         compose.onNodeWithText("Where to?").performTextInput("lon")
         compose.onNodeWithText("lon").assertIsFocused()
         tap("Home")
-        waitFor("Start in Google Maps")
+        waitFor("Start")
         compose.onNodeWithText("lon").assertIsNotFocused()
     }
 

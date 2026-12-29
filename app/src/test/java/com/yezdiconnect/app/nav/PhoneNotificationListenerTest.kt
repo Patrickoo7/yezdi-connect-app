@@ -1,11 +1,24 @@
 package com.yezdiconnect.app.nav
 
+import android.Manifest
 import android.app.Notification
+import android.app.PendingIntent
+import android.content.Intent
+import android.graphics.drawable.Icon
+import android.location.Location
+import android.location.LocationManager
+import android.os.Looper
 import android.os.Process
+import android.os.SystemClock
 import android.service.notification.StatusBarNotification
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.yezdiconnect.app.MainActivity
 import com.yezdiconnect.app.YezdiApp
+import com.yezdiconnect.app.map.Plan
+import com.yezdiconnect.app.map.Stop
+import com.yezdiconnect.app.map.Trip
+import com.yezdiconnect.app.web.Web
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -17,6 +30,9 @@ import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLog
+import org.robolectric.shadows.ShadowSettings
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35])
@@ -117,5 +133,84 @@ class PhoneNotificationListenerTest {
         service.onNotificationRemoved(maps("Rerouting…", ""))
         service.onNotificationPosted(maps("Sharing location", "With Asha Rao"))
         assertFalse(app.diag.lines().any { "Asha" in it })
+    }
+
+    /** Google Maps' notification while it navigates, as the rider's phone gets it. */
+    private fun navigation(title: String = "350 m", text: String = "Turn left onto MG Road", vararg buttons: Pair<String, PendingIntent>): StatusBarNotification {
+        val n = Notification.Builder(app, "c").setContentTitle(title).setContentText(text).setSubText("21 min · 8.6 km · 9:15 pm ETA")
+            .setCategory(Notification.CATEGORY_NAVIGATION).setOngoing(true)
+        for ((name, press) in buttons) n.addAction(Notification.Action.Builder(null as Icon?, name, press).build())
+        return posted(PhoneNotificationListener.GOOGLE_MAPS, n.build())
+    }
+
+    private fun startedApp(): Intent? = shadowOf(app).nextStartedActivity
+
+    @Test fun `after Start in this app, the first turn brings it back to the front, once`() {
+        ShadowSettings.setCanDrawOverlays(true)
+        NavigationState.startedHere()
+        service.onNotificationPosted(navigation("Starting navigation…", ""))
+        assertNull("not before Google Maps leads", startedApp())
+        service.onNotificationPosted(navigation())
+        val back = startedApp()!!
+        assertEquals(MainActivity::class.java.name, back.component!!.className)
+        // Without the second flag, Google Maps would shrink into a small window on top of our map.
+        assertEquals(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION, back.flags)
+        service.onNotificationPosted(navigation("300 m"))
+        assertNull("the rider may look at other apps", startedApp())
+    }
+
+    @Test fun `it stays away without the permission, without a start here, and long after one`() {
+        ShadowSettings.setCanDrawOverlays(false)
+        NavigationState.startedHere()
+        service.onNotificationPosted(navigation())
+        assertNull(startedApp())
+        ShadowSettings.setCanDrawOverlays(true)
+        service.onNotificationPosted(navigation("300 m"))
+        assertNull(startedApp())
+        NavigationState.startedHere()
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(6))
+        service.onNotificationPosted(navigation("200 m"))
+        assertNull(startedApp())
+    }
+
+    @Test fun `navigation goes on while Google Maps looks for a new way, and ends with its notification`() {
+        service.onNotificationPosted(navigation())
+        assertTrue(NavigationState.active.value)
+        service.onNotificationPosted(navigation("Rerouting…", ""))
+        assertTrue(NavigationState.active.value)
+        assertNull(NavigationState.maneuver.value)
+        service.onNotificationRemoved(navigation("Rerouting…", ""))
+        assertFalse(NavigationState.active.value)
+    }
+
+    @Test fun `finds Google Maps' own button to end the navigation, and no other one`() {
+        fun press(name: String) = PendingIntent.getBroadcast(app, 0, Intent(name), PendingIntent.FLAG_IMMUTABLE)
+        service.onNotificationPosted(navigation(buttons = arrayOf("Mute" to press("mute"), "Exit navigation" to press("exit"))))
+        assertEquals("exit", shadowOf(NavigationState.exit!!).savedIntent.action)
+        assertTrue("for the diagnostics", app.diag.lines().any { "buttons=Mute, Exit navigation" in it })
+        service.onNotificationPosted(navigation("300 m", buttons = arrayOf("Send ETA" to press("share"))))
+        assertNull(NavigationState.exit)
+    }
+
+    @Test fun `the line on the map gets Google Maps' remaining distance, and goes when the navigation ends`() {
+        val routes = javaClass.getResource("/google/routes-answer.json")!!.readText()
+        app.web = Web { _, _, _ -> Web.Answer(200, routes) }
+        app.mapKey.save("AIzaSyA0000000000000000000000000000000")
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+        shadowOf(app.getSystemService(LocationManager::class.java)).setLastKnownLocation(
+            LocationManager.GPS_PROVIDER, Location(LocationManager.GPS_PROVIDER).apply { elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos() },
+        )
+        app.routePlanner.start(Trip("Home", listOf(Stop("id", "home"))))
+        val end = System.currentTimeMillis() + 5_000
+        while (app.routePlanner.plan.value !is Plan.Ready && System.currentTimeMillis() < end) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+        }
+        app.routePlanner.ride()
+        assertEquals(19_900, app.routePlanner.line.value!!.meters)
+        service.onNotificationPosted(posted(PhoneNotificationListener.GOOGLE_MAPS, turn.also { it.extras.putCharSequence(Notification.EXTRA_SUB_TEXT, "30 min · 15.3 km · 9:15 pm ETA") }))
+        assertEquals(15_400, app.routePlanner.line.value!!.meters)
+        service.onNotificationRemoved(posted(PhoneNotificationListener.GOOGLE_MAPS, turn))
+        assertNull(app.routePlanner.line.value)
     }
 }

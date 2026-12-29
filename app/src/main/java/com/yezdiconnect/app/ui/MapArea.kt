@@ -47,17 +47,18 @@ import com.yezdiconnect.app.R
 import com.yezdiconnect.app.YezdiApp
 import com.yezdiconnect.app.map.MapProblem
 
-/** The ways to a destination, with number [picked] in front. */
-data class Ways(val paths: List<List<Pair<Double, Double>>>, val picked: Int)
+/** The ways to a destination, with number [picked] in front. While [riding] it, the map follows the rider. */
+data class Ways(val paths: List<List<Pair<Double, Double>>>, val picked: Int, val riding: Boolean = false)
 
 /**
  * Google's map with [route] on it, or what is still missing for it. A [live] map also shows the rider and follows them,
  * except while there are [ways] to choose from. [guide] is the line of an old ride, to ride it again.
+ * [onLeft] is called when the rider has left the way they ride.
  */
 @Composable
 fun MapArea(
     app: YezdiApp, route: List<Pair<Double, Double>>, live: Boolean, modifier: Modifier = Modifier,
-    ways: Ways? = null, guide: List<Pair<Double, Double>> = emptyList(),
+    ways: Ways? = null, guide: List<Pair<Double, Double>> = emptyList(), onLeft: () -> Unit = {},
 ) {
     val apiKey by app.mapKey.value.collectAsStateWithLifecycle()
     var problem by remember(apiKey) { mutableStateOf<MapProblem?>(null) }
@@ -67,6 +68,7 @@ fun MapArea(
     val reason = problem
     if (key != null && reason == null) {
         WebMap(key, route, guide, ways, live, modifier) { line ->
+            if (line == "Map: left the way") onLeft()
             // Google's own line has the reason. The page's line right behind it only says that there is one.
             val found = MapProblem.from(line)
             if (found != null && problem == null) {
@@ -97,8 +99,8 @@ fun MapArea(
 
 /** With the phone sideways there is no room above or below a map, only beside it. */
 @Composable
-fun MapBesideCards(map: @Composable (Modifier) -> Unit, cards: @Composable ColumnScope.() -> Unit) {
-    Row(Modifier.fillMaxSize().windowInsetsPadding(sideInsets())) {
+fun MapBesideCards(map: @Composable (Modifier) -> Unit, modifier: Modifier = Modifier, cards: @Composable ColumnScope.() -> Unit) {
+    Row(modifier.fillMaxSize().windowInsetsPadding(sideInsets())) {
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -195,8 +197,8 @@ private fun WebMap(
                     when {
                         ways == sent.ways -> {}
                         ways == null -> call("hide()")
-                        ways.paths == sent.ways?.paths -> call("pick(${ways.picked})")
-                        else -> call("show(${ways.paths.joinToString(",", "[", "]") { it.js() }},${ways.picked})")
+                        ways.copy(picked = 0) == sent.ways?.copy(picked = 0) -> call("pick(${ways.picked})")
+                        else -> call("show(${ways.paths.joinToString(",", "[", "]") { it.js() }},${ways.picked}${if (ways.riding) ",true" else ""})")
                     }
                     sent.ways = ways
                 }

@@ -67,10 +67,7 @@ fun RouteCard(plan: Plan, planner: RoutePlanner, saved: SavedTrips, onStart: (Ur
                 Header(plan.text, stringResource(plan.problem.text), planner::close)
                 SecondaryButton(
                     stringResource(R.string.route_open_anyway),
-                    onClick = {
-                        onStart(plan.link)
-                        planner.close()
-                    },
+                    onClick = { onStart(plan.link) },
                     Modifier.padding(top = 14.dp),
                 )
             }
@@ -92,10 +89,7 @@ fun RouteCard(plan: Plan, planner: RoutePlanner, saved: SavedTrips, onStart: (Ur
                 if (plan.chosen.savesFuel && plan.chosen !== plan.fastest) Detail(stringResource(R.string.route_saver_hint))
                 PrimaryButton(
                     stringResource(R.string.route_start),
-                    onClick = {
-                        onStart(googleMapsAlong(plan.stops))
-                        planner.close()
-                    },
+                    onClick = { onStart(googleMapsAlong(plan.stops)) },
                     Modifier.padding(top = 8.dp),
                 )
                 TripButtons(plan, saved, planner)

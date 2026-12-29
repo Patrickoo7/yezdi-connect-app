@@ -52,6 +52,7 @@ fun SetupScreen(app: YezdiApp) {
     val hasLocation = remember(refresh) { Permissions.hasLocation(context) }
     val hasPostNotifications = remember(refresh) { Permissions.hasPostNotifications(context) }
     val hasNotificationAccess = remember(refresh) { Permissions.hasNotificationAccess(context) }
+    val canComeBack = remember(refresh) { Permissions.canComeBack(context) }
     val ignoresBatteryLimits = remember(refresh) { Permissions.ignoresBatteryOptimizations(context) }
     val lastCrash = remember(refresh) { CrashReporter.lastCrash(app.filesDir) }
     Column(
@@ -88,6 +89,12 @@ fun SetupScreen(app: YezdiApp) {
             why = stringResource(R.string.perm_notification_access_why),
             granted = hasNotificationAccess,
         ) { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+
+        PermissionItem(
+            title = stringResource(R.string.perm_come_back),
+            why = stringResource(R.string.perm_come_back_why),
+            granted = canComeBack,
+        ) { context.startActivity(Permissions.comeBackSettings(context)) }
 
         PermissionItem(
             title = stringResource(R.string.perm_battery),

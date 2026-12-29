@@ -17,7 +17,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import com.yezdiconnect.app.nav.Maneuver
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -50,6 +49,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -92,7 +92,9 @@ fun MapScreen(app: YezdiApp) {
         else Toast.makeText(context, R.string.location_precise_needed, Toast.LENGTH_LONG).show()
     }
     val live by app.rideRecorder.live.collectAsStateWithLifecycle()
-    val maneuver by NavigationState.maneuver.collectAsStateWithLifecycle()
+    val navigating by NavigationState.active.collectAsStateWithLifecycle()
+    val turn by NavigationState.maneuver.collectAsStateWithLifecycle()
+    val line by app.routePlanner.line.collectAsStateWithLifecycle()
     val planned by app.routePlanner.plan.collectAsStateWithLifecycle()
     val plan = planned
     val hasKey = app.mapKey.value.collectAsStateWithLifecycle().value != null
@@ -100,25 +102,45 @@ fun MapScreen(app: YezdiApp) {
     var editPlaces by rememberSaveable { mutableStateOf(false) }
     val followed = app.followedRide.collectAsStateWithLifecycle().value.takeIf { plan == null }
 
+    var asking by rememberSaveable { mutableStateOf<Uri?>(null) }
+    val prefs = remember { context.getSharedPreferences("map", Context.MODE_PRIVATE) }
+    val start = { link: Uri ->
+        app.routePlanner.ride()
+        NavigationState.startedHere()
+        context.openGoogleMaps(link)
+    }
+    val navigate = { link: Uri -> if (Permissions.canComeBack(context) || prefs.getBoolean("stayInGoogleMaps", false)) start(link) else asking = link }
+
     val map = @Composable { modifier: Modifier ->
-        val ways = (plan as? Plan.Ready)?.run {
-            val shown = listOf(fastest, saver).distinct()
-            Ways(shown.map { it.path }, shown.indexOf(chosen))
+        val way = line
+        val ways = when {
+            plan is Plan.Ready -> {
+                val shown = listOf(plan.fastest, plan.saver).distinct()
+                Ways(shown.map { it.path }, shown.indexOf(plan.chosen))
+            }
+            plan == null && navigating && way != null -> Ways(listOf(way.path), 0, riding = true)
+            else -> null
         }
         // The page asks for the position when it loads, so it has to load again once that is allowed.
-        key(hasLocation) { MapArea(app, live?.path.orEmpty(), live = true, modifier, ways, followed?.path.orEmpty()) }
+        key(hasLocation) { MapArea(app, live?.path.orEmpty(), live = true, modifier, ways, followed?.path.orEmpty(), app.routePlanner::leftTheLine) }
     }
     val directions = @Composable {
-        // Google only gives bike routes to an app with a key. Without one, its own app does everything.
-        NavigateBar(app.routePlanner, onGo = { if (hasKey) app.routePlanner.find(it) else context.openGoogleMaps(googleMapsTo(it)) })
-        val turn = maneuver
-        if (turn != null) ManeuverCard(turn)
-        else if (plan == null && trips.isNotEmpty()) {
-            SavedRow(
-                trips,
-                onGo = { if (hasKey) app.routePlanner.start(it) else context.openGoogleMaps(googleMapsAlong(it.stops)) },
-                onEdit = { editPlaces = true },
-            )
+        if (navigating) {
+            TurnCard(turn, onEnd = {
+                // Google Maps may have ended by itself in the meantime. Then there is nothing left to press.
+                val pressed = NavigationState.exit?.let { runCatching(it::send).isSuccess } == true
+                if (!pressed) context.openGoogleMaps(null)
+            })
+        } else {
+            // Google only gives bike routes to an app with a key. Without one, its own app does everything.
+            NavigateBar(app.routePlanner, onGo = { if (hasKey) app.routePlanner.find(it) else navigate(googleMapsTo(it)) })
+            if (plan == null && trips.isNotEmpty()) {
+                SavedRow(
+                    trips,
+                    onGo = { if (hasKey) app.routePlanner.start(it) else navigate(googleMapsAlong(it.stops)) },
+                    onEdit = { editPlaces = true },
+                )
+            }
         }
     }
     val rideCard = @Composable {
@@ -154,7 +176,7 @@ fun MapScreen(app: YezdiApp) {
     }
 
     val cards = @Composable {
-        if (plan != null) RouteCard(plan, app.routePlanner, app.savedTrips, onStart = context::openGoogleMaps)
+        if (plan != null) RouteCard(plan, app.routePlanner, app.savedTrips, onStart = navigate)
         if (followed != null) {
             SurfaceCard {
                 Header(
@@ -167,15 +189,31 @@ fun MapScreen(app: YezdiApp) {
         if (plan == null || live != null) rideCard()
     }
 
+    asking?.let { link ->
+        ComeBackDialog(
+            onAllow = {
+                asking = null
+                context.startActivity(Permissions.comeBackSettings(context))
+            },
+            onNotNow = {
+                asking = null
+                prefs.edit().putBoolean("stayInGoogleMaps", true).apply()
+                start(link)
+            },
+            onDismiss = { asking = null },
+        )
+    }
     if (editPlaces) PlacesDialog(trips, app.savedTrips::remove, onDismiss = { editPlaces = false })
 
+    // Nobody can tap a phone on the handlebar all the time.
+    val awake = if (navigating) Modifier.keepScreenOn() else Modifier
     if (isSideways()) {
-        MapBesideCards(map) {
+        MapBesideCards(map, awake) {
             directions()
             cards()
         }
     } else {
-        BoxWithConstraints {
+        BoxWithConstraints(awake) {
             val atMost = maxHeight * 0.55f
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f)) {
@@ -191,6 +229,19 @@ fun MapScreen(app: YezdiApp) {
     }
 }
 
+/** Asked once: Google Maps has to open for its navigation, but the rider can look at this app meanwhile. */
+@Composable
+private fun ComeBackDialog(onAllow: () -> Unit, onNotNow: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = YezdiColors.Surface,
+        title = { Text(stringResource(R.string.come_back_title)) },
+        text = { Text(stringResource(R.string.come_back_body)) },
+        confirmButton = { TextButton(onAllow) { Text(stringResource(R.string.grant), color = YezdiColors.Accent) } },
+        dismissButton = { TextButton(onNotNow) { Text(stringResource(R.string.not_now), color = YezdiColors.Muted) } },
+    )
+}
+
 @Composable
 private fun StatValue(value: String, label: String, modifier: Modifier = Modifier) {
     Column(modifier) {
@@ -199,26 +250,11 @@ private fun StatValue(value: String, label: String, modifier: Modifier = Modifie
     }
 }
 
-/** Next turn from Google Maps: distance in accent, instruction and road below. */
-@Composable
-private fun ManeuverCard(m: Maneuver) {
-    SurfaceCard {
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(m.distance?.display() ?: "", style = MaterialTheme.typography.headlineMedium, color = YezdiColors.Accent)
-            Text(
-                "  " + m.type.name.replace('_', ' ').lowercase(),
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(bottom = 2.dp),
-            )
-        }
-        m.road?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = YezdiColors.Muted) }
-    }
-}
-
-/** Opens Google Maps with [link]. While it navigates, the notification listener forwards its turns to the dash. */
-fun Context.openGoogleMaps(link: Uri) {
+/** Opens Google Maps with [link], or as the rider left it. While it navigates, the notification listener forwards its turns. */
+fun Context.openGoogleMaps(link: Uri?) {
+    val intent = if (link == null) Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER) else Intent(Intent.ACTION_VIEW, link)
     try {
-        startActivity(Intent(Intent.ACTION_VIEW, link).setPackage(PhoneNotificationListener.GOOGLE_MAPS))
+        startActivity(intent.setPackage(PhoneNotificationListener.GOOGLE_MAPS))
     } catch (_: ActivityNotFoundException) {
         Toast.makeText(this, R.string.google_maps_missing, Toast.LENGTH_LONG).show()
     }

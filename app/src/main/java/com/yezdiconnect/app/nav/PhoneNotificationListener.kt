@@ -1,9 +1,12 @@
 package com.yezdiconnect.app.nav
 
 import android.app.Notification
+import android.content.Intent
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import com.yezdiconnect.app.MainActivity
 import com.yezdiconnect.app.YezdiApp
+import com.yezdiconnect.app.ui.Permissions
 
 /**
  * Reads two kinds of notifications once the user grants notification access:
@@ -33,6 +36,7 @@ class PhoneNotificationListener : NotificationListenerService() {
         runCatching { activeNotifications }.getOrNull()
             ?.filter { it.packageName == GOOGLE_MAPS }
             ?.forEach(::onNotificationPosted)
+        if (navKey == null) app.routePlanner.arrived()
     }
 
     override fun onListenerDisconnected() {
@@ -56,7 +60,10 @@ class PhoneNotificationListener : NotificationListenerService() {
         app.diag.log("NAV", "Google Maps notification removed (${if (wasNavigation) "navigation ended" else "not navigation"})")
         lastMapsLog = null
         if (sbn.key == turnKey) turnKey = null
-        if (wasNavigation) clearNavigation()
+        if (wasNavigation) {
+            clearNavigation()
+            app.routePlanner.arrived()
+        }
     }
 
     private fun clearNavigation() {
@@ -84,12 +91,23 @@ class PhoneNotificationListener : NotificationListenerService() {
         // (e.g. a "Rerouting…" update without a turn).
         if (maneuver == null && sbn.key != navKey) return
         navKey = sbn.key
-        NavigationState.update(maneuver)
+        NavigationState.update(maneuver, active = true, exit = exitButton(n))
+        maneuver?.remaining?.let { app.routePlanner.remaining(it.meters) }
+        if (maneuver != null && NavigationState.comeBack()) comeBack()
         // Google Maps reposts the notification often; only send real changes to the dash.
         if (maneuver == lastSentManeuver) return
         lastSentManeuver = maneuver
         if (maneuver != null) dash.showManeuver(maneuver) else dash.showRerouting()
     }
+
+    /** Google Maps only had to open for a moment: the rider looks at our map while it guides them in the background. */
+    private fun comeBack() {
+        if (!Permissions.canComeBack(this)) return
+        // Without the second flag, Google Maps believes that the rider left it, and shrinks into a small window on our map.
+        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION))
+    }
+
+    private fun exitButton(n: Notification) = n.actions.orEmpty().firstOrNull { EXIT.containsMatchIn(it.title ?: "") }?.actionIntent
 
     private fun texts(n: Notification): List<String?> {
         val e = n.extras
@@ -109,7 +127,7 @@ class PhoneNotificationListener : NotificationListenerService() {
         fun q(s: String?) = if (!navigation) "(text not logged)" else s?.let { "\"$it\"" } ?: "-"
         val summary = "Maps: category=${n.category ?: "-"} ongoing=$ongoing channel=${n.channelId ?: "-"} " +
             "title=${q(lines[0])} text=${q(lines[1])} big=${q(lines[2])} sub=${q(lines[3])} " +
-            "icon=${if (n.getLargeIcon() != null) "yes" else "no"} → " +
+            "icon=${if (n.getLargeIcon() != null) "yes" else "no"} buttons=${if (navigation) n.actions.orEmpty().joinToString { it.title ?: "" } else "-"} → " +
             (maneuver?.let { "${it.type} ${it.distance?.display() ?: "-"} ${it.road.takeIf { navigation }.orEmpty()}".trim() } ?: "not a turn")
         if (summary != lastMapsLog) {
             lastMapsLog = summary
@@ -127,6 +145,8 @@ class PhoneNotificationListener : NotificationListenerService() {
 
     companion object {
         const val GOOGLE_MAPS = "com.google.android.apps.maps"
+        /** English only, like the turns. In other languages, End opens Google Maps instead. */
+        private val EXIT = Regex("""\b(exit|end|stop|close|quit)\b""", RegexOption.IGNORE_CASE)
         private val DIALERS = setOf(
             "com.google.android.dialer",
             "com.android.dialer",

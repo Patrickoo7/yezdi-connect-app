@@ -3,7 +3,9 @@ package com.yezdiconnect.app.ui
 import android.Manifest
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
@@ -35,6 +37,11 @@ object Permissions {
     /** Whether Android's battery optimization is off for this app (needed to keep rides and the dash link alive). */
     fun ignoresBatteryOptimizations(c: Context): Boolean =
         c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName)
+
+    /** Whether this app may come back to the front after it has opened Google Maps. Android calls this "Appear on top". */
+    fun canComeBack(c: Context): Boolean = Settings.canDrawOverlays(c)
+
+    fun comeBackSettings(c: Context) = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${c.packageName}"))
 
     /** Notification access is a special permission granted in system settings, not by a dialog. */
     fun hasNotificationAccess(c: Context): Boolean {

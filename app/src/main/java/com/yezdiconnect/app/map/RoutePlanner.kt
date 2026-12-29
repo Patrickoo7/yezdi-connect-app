@@ -2,6 +2,7 @@ package com.yezdiconnect.app.map
 
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -12,6 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.abs
 
 /** What the rider sees between typing a destination and starting Google Maps. [text] is what they typed. */
 sealed interface Plan {
@@ -27,6 +29,8 @@ sealed interface Plan {
         /** What Google knows about them, by id. Not for storing. A saved trip has only the rider's own words. */
         val found: Map<String, Place>,
         val otherPlaces: List<Place>,
+        /** All that Google offers. The rider sees two of them. */
+        val ways: List<BikeRoute>,
         val fastest: BikeRoute,
         /** Google's fuel-saving way, or else the shortest. Often it is the fastest one as well. */
         val saver: BikeRoute,
@@ -130,6 +134,76 @@ class RoutePlanner(
         _plan.value = null
     }
 
+    private suspend fun ways(key: String, from: Pair<Double, Double>, stops: List<Stop>): List<BikeRoute> {
+        asked = SystemClock.elapsedRealtime()
+        return routes.routes(key, from, stops.map { it.placeId })
+    }
+
+    // --- while Google Maps navigates ---
+
+    private val _line = MutableStateFlow<BikeRoute?>(null)
+    /** The way that Google Maps leads, as far as this app can tell. */
+    val line: StateFlow<BikeRoute?> = _line.asStateFlow()
+    private var goingTo = emptyList<Stop>()
+    /** The ways that Google Maps may have taken; empty once its remaining distance has told which one it is. */
+    private var candidates = emptyList<BikeRoute>()
+    /** Metres to go, according to Google Maps. */
+    private var left: Double? = null
+    private var asked = 0L
+    private var renewal: Job? = null
+
+    /** Google Maps starts to navigate the plan. The chosen way becomes the line on the map. */
+    fun ride() {
+        val now = plan.value as? Plan.Ready
+        close()
+        arrived()
+        if (now == null) return
+        goingTo = now.stops
+        candidates = now.ways
+        _line.value = now.chosen
+    }
+
+    /** Google Maps has [meters] left to go. The first time, that shows which way it has taken. */
+    fun remaining(meters: Double) {
+        left = meters
+        if (candidates.isNotEmpty()) _line.value = candidates.closestTo(meters)
+        candidates = emptyList()
+    }
+
+    private fun List<BikeRoute>.closestTo(meters: Double) = minBy { abs(it.meters - meters) }
+
+    /**
+     * The rider is on another way than the line. A new line starts where they are, at most once a minute.
+     * shortcut: not with stops, because the app doesn't know which ones are done; ask Google for each leg if riders miss it.
+     */
+    fun leftTheLine() {
+        _line.value = null // no line is better than a wrong one
+        renewal?.cancel()
+        if (goingTo.size != 1) return
+        renewal = scope.launch(Dispatchers.Main.immediate) {
+            while (_line.value == null) {
+                delay(asked + 60_000 - SystemClock.elapsedRealtime())
+                try {
+                    val key = key() ?: return@launch
+                    val ways = ways(key, position() ?: throw RouteException(RouteProblem.NoPosition), goingTo)
+                    _line.value = left?.let { ways.closestTo(it) } ?: ways.minBy { it.seconds }
+                } catch (e: RouteException) {
+                    if (e.problem != RouteProblem.Offline && e.problem != RouteProblem.NoPosition && e.problem != RouteProblem.NoAnswer) return@launch
+                    asked = SystemClock.elapsedRealtime()
+                }
+            }
+        }
+    }
+
+    /** Google Maps has ended the navigation. */
+    fun arrived() {
+        renewal?.cancel()
+        goingTo = emptyList()
+        candidates = emptyList()
+        left = null
+        _line.value = null
+    }
+
     private class Goal(val text: String, val stops: List<Stop>, val found: Map<String, Place> = emptyMap(), val otherPlaces: List<Place> = emptyList())
 
     /** A change to the trip. If it fails, the trip stays as it was. */
@@ -148,9 +222,9 @@ class RoutePlanner(
                 val key = key() ?: throw RouteException(RouteProblem.WrongKey)
                 val from = position() ?: throw RouteException(RouteProblem.NoPosition)
                 val to = goal(key, from)
-                val ways = routes.routes(key, from, to.stops.map { it.placeId })
+                val ways = ways(key, from, to.stops)
                 Plan.Ready(
-                    to.text, to.stops, to.found, to.otherPlaces,
+                    to.text, to.stops, to.found, to.otherPlaces, ways,
                     fastest = ways.minBy { it.seconds },
                     saver = ways.firstOrNull { it.savesFuel } ?: ways.minBy { it.meters },
                     saveFuel = prefs.getBoolean("saveFuel", false),

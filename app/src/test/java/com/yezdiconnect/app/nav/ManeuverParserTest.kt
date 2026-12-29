@@ -19,6 +19,11 @@ class ManeuverParserTest {
         assertNull(m.distance)
     }
 
+    @Test fun `keeps what Google Maps says about the whole trip, in its own words`() {
+        assertEquals("21 min · 8.6 km · 9:15 pm ETA", ManeuverParser.parse("350 m", "Turn left onto MG Road", null, "21 min · 8.6 km · 9:15 pm ETA")!!.trip)
+        assertNull(ManeuverParser.parse("350 m", "Turn left onto MG Road")!!.trip)
+    }
+
     /** In the form Google Maps uses on the rider's phone. */
     @Test fun `the trip summary tells the remaining distance`() {
         val far = ManeuverParser.parse("7.4 km", "Stay on NH 48", null, "21 min · 8.6 km · 9:15\u202fpm ETA")!!

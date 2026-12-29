@@ -24,6 +24,9 @@
     <!-- Asks once to be exempt from battery optimization, so rides and the dash link survive screen-off. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
+    <!-- Only to come back to the front after opening Google Maps, which then guides in the background. Nothing is drawn over other apps. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
     <!-- Lets the app open Google Maps navigation (package visibility, Android 11+). -->
     <queries>
         <package android:name="com.google.android.apps.maps" />
