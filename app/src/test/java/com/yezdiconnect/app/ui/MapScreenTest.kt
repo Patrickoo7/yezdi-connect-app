@@ -82,6 +82,8 @@ class MapScreenTest {
 
     @Test fun `Stop ride works a moment after Start ride`() = assertNotNull(sentByStopAfterStart(1_500)).let {}
 
+    @Test fun `Stop ride works after the phone set its clock back`() = assertNotNull(sentByStopAfterStart(-300_000)).let {}
+
     @Test fun `allowing location goes on to start the ride`() {
         shadowOf(app).denyPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         shadowOf(app.getSystemService(LocationManager::class.java)).setLocationEnabled(true)
