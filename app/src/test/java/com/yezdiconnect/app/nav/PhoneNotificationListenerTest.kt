@@ -19,6 +19,7 @@ import com.yezdiconnect.app.map.Plan
 import com.yezdiconnect.app.map.Stop
 import com.yezdiconnect.app.map.Trip
 import com.yezdiconnect.app.web.Web
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -50,8 +51,8 @@ class PhoneNotificationListenerTest {
 
     private val turn get() = notification("350 m", "Turn left onto MG Road", ongoing = true)
 
-    // NavigationState is a process-wide object: don't inherit another test's turn.
-    @Before fun noTurn() = NavigationState.update(null)
+    // NavigationState is a process-wide object: neither inherit another test's turn nor leave one behind.
+    @Before @After fun noTurn() = NavigationState.update(null)
 
     @Test fun `reconnecting drops a turn whose navigation has ended`() {
         service.onNotificationPosted(posted(PhoneNotificationListener.GOOGLE_MAPS, turn))

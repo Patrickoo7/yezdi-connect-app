@@ -17,6 +17,7 @@ import com.yezdiconnect.app.bike.CharacteristicStat
 import com.yezdiconnect.app.bike.RecorderState
 import com.yezdiconnect.app.rides.Ride
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,6 +36,9 @@ class ScreensScreenshotTest {
     @get:Rule val compose = createComposeRule()
 
     private val app get() = ApplicationProvider.getApplicationContext<YezdiApp>()
+
+    // A process-wide object: other tests must not find a navigation running.
+    @After fun nobodyNavigates() = NavigationState.update(null)
 
     private fun shot(name: String) = compose.onRoot().captureRoboImage("build/screenshots/$name.png")
 

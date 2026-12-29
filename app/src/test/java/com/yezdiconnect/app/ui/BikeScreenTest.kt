@@ -1346,7 +1346,7 @@ class BikeScreenTest {
 
     @Test fun `text on orange buttons is readable`() {
         openBike()
-        assertReadable("Find adapter")
+        assertReadable("Allow Bluetooth")
         tab("Map").performClick()
         assertReadable("Go")
         assertReadable("Start ride")
