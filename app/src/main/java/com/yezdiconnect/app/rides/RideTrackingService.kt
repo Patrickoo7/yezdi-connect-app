@@ -8,18 +8,14 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.os.Looper
+import android.location.LocationManager
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationListenerCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
-import com.google.android.gms.location.LocationCallback
-import com.google.android.gms.location.LocationRequest
-import com.google.android.gms.location.LocationResult
-import com.google.android.gms.location.LocationServices
-import com.google.android.gms.location.Priority
 import com.yezdiconnect.app.MainActivity
 import com.yezdiconnect.app.R
 import com.yezdiconnect.app.YezdiApp
@@ -31,23 +27,18 @@ import kotlinx.coroutines.launch
 class RideTrackingService : LifecycleService() {
 
     private val recorder get() = (application as YezdiApp).rideRecorder
-    private val fused by lazy { LocationServices.getFusedLocationProviderClient(this) }
+    private val gps by lazy { getSystemService(LocationManager::class.java) }
 
     private var signalWatch: Job? = null
 
-    private val callback = object : LocationCallback() {
-        override fun onLocationResult(result: LocationResult) {
-            val locations = result.locations
-            signalWatch?.cancel()
-            signalWatch = lifecycleScope.launch {
-                delay(SIGNAL_LOST_MS)
-                recorder.onSignalLost()
-            }
-            lifecycleScope.launch {
-                for (l in locations) {
-                    recorder.onLocation(l.time, l.latitude, l.longitude, if (l.hasSpeed()) l.speed * 3.6 else null, l.accuracy)
-                }
-            }
+    private val listener = LocationListenerCompat { l ->
+        signalWatch?.cancel()
+        signalWatch = lifecycleScope.launch {
+            delay(SIGNAL_LOST_MS)
+            recorder.onSignalLost()
+        }
+        lifecycleScope.launch {
+            recorder.onLocation(l.time, l.latitude, l.longitude, if (l.hasSpeed()) l.speed * 3.6 else null, l.accuracy)
         }
     }
 
@@ -76,13 +67,13 @@ class RideTrackingService : LifecycleService() {
         )
         (application as YezdiApp).diag.log("RIDE", "Ride recording started")
         lifecycleScope.launch { recorder.start(System.currentTimeMillis()) }
-        // No minimum distance: standing still must still report speed 0.
-        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1_000L).build()
-        fused.requestLocationUpdates(request, callback, Looper.getMainLooper())
+        // The phone's own GPS, about once a second. With Google's fused location, asked for the same, the speed stood still
+        // for 5 s and more on a Galaxy M31. No minimum time or distance: every fix counts, and standing still must report 0.
+        gps.requestLocationUpdates(LocationManager.GPS_PROVIDER, 0L, 0f, listener, mainLooper)
     }
 
     override fun onDestroy() {
-        fused.removeLocationUpdates(callback)
+        gps.removeUpdates(listener)
         super.onDestroy()
     }
 

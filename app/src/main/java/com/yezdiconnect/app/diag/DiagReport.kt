@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.PowerManager
 import androidx.core.content.FileProvider
 import com.yezdiconnect.app.BuildConfig
 import com.yezdiconnect.app.YezdiApp
@@ -29,6 +30,8 @@ object DiagReport {
         appendLine("Phone:          ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
         appendLine("Google Maps:    ${googleMapsVersion(app) ?: "not installed"}")
         appendLine("Maps key built in: ${if (BuildConfig.MAPS_API_KEY_SET) "yes" else "no"}")
+        appendLine("Power saving:   ${yesNo(app.getSystemService(PowerManager::class.java).isPowerSaveMode)}")
+        appendLine("GPS, last ride: ${app.rideRecorder.gpsPace}")
         appendLine()
         appendLine("Permissions")
         appendLine("  Location:            ${yesNo(Permissions.hasLocation(app))}")

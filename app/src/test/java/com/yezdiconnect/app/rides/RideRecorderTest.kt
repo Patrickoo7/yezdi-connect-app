@@ -115,6 +115,28 @@ class RideRecorderTest {
         assertEquals(listOf(40.0, 0.0), dao.points(live.rideId).first().map { it.speedKmh })
     }
 
+    /** Twenty seconds in which the position jumps 5.6 m to and fro. */
+    private suspend fun wander(speedKmh: Double) {
+        for (i in 0..20) recorder.onLocation(time(0) + i * 1_000L, lat(0) + (i % 2) * 0.00005, 73.85, speedKmh, 5f)
+    }
+
+    @Test fun wanderingGpsAtATrafficLightAddsNoDistance() = runBlocking {
+        recorder.start(time(0))
+        wander(speedKmh = 0.7)
+        val live = recorder.live.value!!
+        assertEquals(0.0, live.distanceMeters, 0.0)
+        assertEquals(1, live.path.size)
+        // Nothing is lost: once the bike moves, the distance counts from the last point.
+        fix(3, 30.0)
+        assertEquals(300.0, recorder.live.value!!.distanceMeters, 1.0)
+    }
+
+    @Test fun slowWalkingStillCounts() = runBlocking {
+        recorder.start(time(0))
+        wander(speedKmh = 3.0)
+        assertEquals(111.0, recorder.live.value!!.distanceMeters, 1.0)
+    }
+
     @Test fun lostSignalClearsOnlyTheSpeed() = runBlocking {
         recorder.start(time(0))
         fix(0, 40.0)

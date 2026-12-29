@@ -18,12 +18,30 @@ data class LiveRide(
     val path: List<Pair<Double, Double>>,
 )
 
+/** How regularly GPS reports, for the diagnostics file. [first] and [last] are the times of the fixes. */
+data class GpsPace(val fixes: Int = 0, val withSpeed: Int = 0, val first: Long = 0, val last: Long = 0, val longestGap: Long = 0) {
+    fun plus(time: Long, hasSpeed: Boolean) = GpsPace(
+        fixes = fixes + 1,
+        withSpeed = if (hasSpeed) withSpeed + 1 else withSpeed,
+        first = if (fixes == 0) time else first,
+        last = time,
+        longestGap = if (fixes == 0) 0 else maxOf(longestGap, time - last),
+    )
+
+    override fun toString() = if (fixes == 0) "no position yet" else
+        "$fixes positions in ${(last - first) / 1000} s, longest gap ${longestGap / 1000}.${longestGap % 1000 / 100} s, $withSpeed with speed"
+}
+
 /** Accumulates GPS fixes into a ride and saves them. Used by [RideTrackingService]. */
 class RideRecorder(private val dao: RideDao) {
     private val _live = MutableStateFlow<LiveRide?>(null)
     val live: StateFlow<LiveRide?> = _live.asStateFlow()
 
     private var lastAccepted: RidePoint? = null
+
+    /** Of the ride being recorded, or else of the last one. */
+    var gpsPace = GpsPace()
+        private set
 
     // Start, stop and recovery suspend on the database; they must not interleave.
     private val mutex = Mutex()
@@ -33,13 +51,17 @@ class RideRecorder(private val dao: RideDao) {
         rebuildUnfinished()
         val id = dao.insert(Ride(startedAt = now))
         lastAccepted = null
+        gpsPace = GpsPace()
         _live.value = LiveRide(id, now, 0.0, null, 0.0, emptyList())
     }
 
     suspend fun onLocation(time: Long, lat: Double, lng: Double, speedKmh: Double?, accuracyMeters: Float) {
         val live = _live.value ?: return
+        gpsPace = gpsPace.plus(time, hasSpeed = speedKmh != null)
         val prev = lastAccepted
-        val step = if (prev == null) 0.0 else RideMath.usableStep(prev.lat, prev.lng, prev.time, lat, lng, time, accuracyMeters)
+        // GPS wanders by some metres at a traffic light. Such steps aren't lost: the next fix on the move measures from [prev].
+        val standing = speedKmh != null && speedKmh < STANDING_KMH
+        val step = if (prev == null || standing) 0.0 else RideMath.usableStep(prev.lat, prev.lng, prev.time, lat, lng, time, accuracyMeters)
         val accept = prev == null && accuracyMeters <= RideMath.MAX_ACCURACY_M || step > 0.0
 
         _live.value = live.copy(
@@ -92,5 +114,8 @@ class RideRecorder(private val dao: RideDao) {
         return keep
     }
 
-    companion object { const val MIN_RIDE_METERS = 100.0 }
+    companion object {
+        const val MIN_RIDE_METERS = 100.0
+        private const val STANDING_KMH = 2.0
+    }
 }
