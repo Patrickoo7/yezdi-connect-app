@@ -44,18 +44,19 @@ class ObdManagerOverTimeTest {
 
     // --- fault codes ---
 
-    @Test fun `a light that comes on during the ride is found once the engine is off`() = runTest {
+    @Test fun `a light that comes on while the engine runs is found within seconds`() = runTest {
         bike.ride()
         val manager = connect()
         assertEquals(emptyList<String>(), manager.shown)
         bike.lightOn()
-        delay(10_000)
-        assertEquals("not asked while the engine runs", 1, reads)
-        bike.stop()
-        delay(3_000)
+        delay(4_000)
         assertEquals(listOf("P0301"), manager.shown)
+        assertTrue("the engine still runs", BikeCheck.isRunning(manager.live.value))
         delay(30_000)
         assertEquals("one more read is enough", 2, reads)
+        bike.stop() // pending codes don't show in the light, so they are still asked for once the engine is off
+        delay(3_000)
+        assertEquals(3, reads)
     }
 
     @Test fun `codes are read again when the ignition comes back`() = runTest {
@@ -167,5 +168,83 @@ class ObdManagerOverTimeTest {
         timeout.complete(Unit)
         delay(1_000)
         assertEquals("always fresh", setOf(false), stale)
+    }
+
+    // --- one reading that stops ---
+
+    /** A bike that answers everything, except that the speed gets NO DATA [misses] times. */
+    private class SpeedGone(val bike: SimBike) : ElmTransport by bike {
+        var misses = 0
+        override suspend fun request(command: String, timeoutMs: Long): String {
+            if (command != "010D" || misses == 0) return bike.request(command, timeoutMs)
+            misses--
+            delay(200)
+            return "NO DATA\r\r>"
+        }
+    }
+
+    @Test fun `a speed the bike no longer gives leaves the screen to the GPS`() = runTest {
+        bike.ride()
+        val adapter = SpeedGone(bike)
+        val manager = connect(adapter)
+        adapter.misses = Int.MAX_VALUE
+        delay(3_000)
+        assertEquals(20.0, BikeCheck.speed(manager.live.value, 20.0)!!, 0.0)
+        assertFalse(manager.live.value!!.stale)
+        assertEquals(4_200.0, BikeCheck.fresh(manager.live.value, ObdPid.RPM)!!, 0.0)
+        val litres = manager.live.value!!.tripLitres
+        delay(10_000)
+        assertEquals("fuel without a distance would spoil the trip's km per litre", litres, manager.live.value!!.tripLitres, 0.0)
+    }
+
+    @Test fun `one or two missed speeds change nothing`() = runTest {
+        bike.ride()
+        val adapter = SpeedGone(bike)
+        val manager = connect(adapter)
+        val seen = mutableSetOf<Double?>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { manager.live.collect { seen += it?.values?.get(ObdPid.SPEED) } }
+        repeat(3) {
+            adapter.misses = 2
+            delay(3_000)
+        }
+        assertEquals(setOf<Double?>(62.0), seen)
+    }
+
+    @Test fun `with the ignition off the last readings stay, marked old`() = runTest {
+        bike.ride()
+        val manager = connect()
+        bike.ignition = false
+        delay(30_000)
+        val live = manager.live.value!!
+        assertTrue(live.stale)
+        assertEquals(62.0, live.values[ObdPid.SPEED]!!, 0.0)
+        assertEquals(4_200.0, live.values[ObdPid.RPM]!!, 0.0)
+    }
+
+    // --- a bike that goes quiet ---
+
+    /** With the ignition off it searches for longer than the app waits, and any character stops it. */
+    private class SearchingAdapter(val bike: SimBike) : ElmTransport by bike {
+        private var searching = false
+        override suspend fun request(command: String, timeoutMs: Long): String {
+            if (!bike.ignition && !command.startsWith("AT")) {
+                searching = true
+                delay(timeoutMs)
+                throw ObdTimeoutException("searching")
+            }
+            if (searching) { searching = false; delay(30); return "STOPPED\r\r>" }
+            return bike.request(command, timeoutMs)
+        }
+    }
+
+    @Test fun `an adapter that still answers is not called silent`() = runTest {
+        bike.ride()
+        val manager = connect(SearchingAdapter(bike))
+        bike.ignition = false
+        delay(30_000)
+        assertEquals(
+            "The bike stopped answering. Turn the ignition on, then tap Try again.",
+            (manager.state.value as ObdState.Failed).message,
+        )
     }
 }

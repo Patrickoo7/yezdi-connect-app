@@ -99,7 +99,10 @@ class ObdManager(
     @SuppressLint("MissingPermission") // the UI asks for Bluetooth permissions before connecting
     fun connect(device: BluetoothDevice, ble: Boolean) {
         lastAttempt = device to ble
-        val name = runCatching { device.name }.getOrNull() ?: device.address
+        // After Bluetooth was off, Android no longer knows the name of an adapter that isn't paired.
+        val name = runCatching { device.name }.getOrNull()
+            ?: savedAdapter?.takeIf { it.address == device.address }?.name
+            ?: device.address
         start(name, device.address, ble) { log ->
             // Before any link: over classic Bluetooth the first thing sent would already be a command.
             if (BikeRecorder.looksLikeBike(name, device.uuids.orEmpty().map { it.uuid })) throw ObdException(BIKE_REFUSED)
@@ -264,19 +267,33 @@ class ObdManager(
         var cycle = 0
         var wasStale = false
         var readAgain = false
+        var faultStatus: Int? = null
+        val missed = mutableMapOf<ObdPid, Int>() // turns in a row without a value the bike did give before
         var last = SystemClock.elapsedRealtime()
 
         while (currentCoroutineContext().isActive && gen == generation) {
             val slowTurn = cycle % SLOW_EVERY == 0
             var answers = 0
             val asked = if (slowTurn) fast + slow else fast
+            val unanswered = mutableListOf<ObdPid>()
             for (pid in asked) {
                 val value = tolerant(s, health) { s.read(pid) }
                 if (value != null) {
                     values[pid] = value
+                    missed -= pid
                     answers++
+                } else {
+                    unanswered += pid
                 }
             }
+            // A value that stops while the others come must not stay on screen. A silent bike keeps them all, marked old.
+            if (answers > 0) {
+                for (pid in unanswered) {
+                    missed[pid] = (missed[pid] ?: 0) + 1
+                    if (missed.getValue(pid) >= MISSES_TO_DROP) values -= pid
+                }
+            }
+            val status = if (slowTurn && 0x01 in info.supportedPids) tolerant(s, health) { s.faultStatus() } else null
             if (slowTurn) battery = tolerant(s, health) { s.batteryVoltage() } ?: battery
             // A turn with nothing to ask says nothing about the bike.
             if (asked.isNotEmpty()) health.onCycle(answers, expectAnswers = true)
@@ -291,7 +308,9 @@ class ObdManager(
             last = now
             val speed = values[ObdPid.SPEED] ?: 0.0
             val rate = if (stale) null else estimateFuel(values, speed)
-            if (cycle > 0 && !stale && seconds in 0.0..MAX_GAP_S) {
+            // Fuel without a distance would spoil the trip's km per litre.
+            val distanceKnown = ObdPid.SPEED in values || ObdPid.SPEED !in fast
+            if (cycle > 0 && !stale && distanceKnown && seconds in 0.0..MAX_GAP_S) {
                 tripKm += speed * seconds / 3600
                 if (rate != null) tripLitres += rate.litresPerHour * seconds / 3600
             }
@@ -299,8 +318,14 @@ class ObdManager(
             val running = BikeCheck.isRunning(live)
             synchronized(this) {
                 if (gen == generation) {
-                    // The check-engine light may have come on. Asked first, so that the old result never shows with the engine off.
-                    if (readAgain && !running && !stale) readFaultCodes(shown = _faultCodes.value)
+                    // Pending codes don't show in the status, so they are asked for once the engine is off. Asked first,
+                    // so that the old result never shows with the engine off.
+                    val engineOff = readAgain && !running && !stale
+                    // The check-engine light may have come on. The first status is only the starting point.
+                    val changed = status != null && faultStatus != null && status != faultStatus
+                    if (engineOff || changed) readFaultCodes(shown = _faultCodes.value)
+                    // A status from before this read must not set off a second one.
+                    faultStatus = status ?: faultStatus.takeUnless { engineOff }
                     _live.value = live
                 }
             }
@@ -317,12 +342,14 @@ class ObdManager(
         } catch (e: ObdTimeoutException) {
             val giveUp = health.onTimeout()
             diag.log("OBD", "Timeout (${health.consecutiveTimeouts} in a row)")
-            if (giveUp) throw ObdException(ElmSession.ADAPTER_SILENT)
+            // The adapter answered in between (or the resync would have ended the connection): it is the bike.
+            if (giveUp) throw ObdException(ElmSession.BIKE_SILENT)
             null
         }
 
     companion object {
         private const val SLOW_EVERY = 5
+        private const val MISSES_TO_DROP = 3
         private const val POLL_PAUSE_MS = 150L
         private const val STALE_PAUSE_MS = 1_000L
         private const val MAX_GAP_S = 10.0

@@ -141,6 +141,14 @@ class ElmSession(
         return ElmResponse.payload(lines, 0x01, pid.pid)?.let(pid.decode)
     }
 
+    /** The check-engine light and the number of stored codes (mode 01 PID 01, first byte); null when the bike didn't say. */
+    suspend fun faultStatus(): Int? = faultStatus(cmd("0101"))
+
+    // "41 01 A …": A = 0 means no stored codes and check-engine light off. Several computers may answer.
+    private fun faultStatus(lines: List<String>): Int? = ElmResponse.frames(lines)
+        .filter { it.size > 2 && it[0] == 0x41 && it[1] == 0x01 }
+        .maxOfOrNull { it[2] }
+
     /**
      * Stored (mode 03) and pending (mode 07) fault codes. An empty list means the bike said it has none;
      * when it didn't answer, or reports a fault (mode 01 PID 01) that can't be read, this throws.
@@ -152,10 +160,7 @@ class ElmSession(
         } catch (e: ObdTimeoutException) {
             emptyList()
         }
-        // "41 01 A …": A = 0 means no stored codes and check-engine light off. Several computers may answer.
-        val status = ElmResponse.frames(ask("0101"))
-            .filter { it.size > 2 && it[0] == 0x41 && it[1] == 0x01 }
-            .maxOfOrNull { it[2] }
+        val status = faultStatus(ask("0101"))
         val reply = ask("03")
         val stored = DtcDecoder.decode(reply, 0x03)
         val pending = DtcDecoder.decode(ask("07"), 0x07)
@@ -214,6 +219,7 @@ class ElmSession(
 
     companion object {
         const val ADAPTER_SILENT = "The adapter stopped answering. Is it still plugged in and powered?"
+        const val BIKE_SILENT = "The bike stopped answering. Turn the ignition on, then tap Try again."
 
         private val PROTOCOL_ATTEMPTS = listOf(
             Attempt("0", "Looking for the bike's protocol (can take 25 s)…", 25_000),

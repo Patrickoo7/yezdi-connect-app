@@ -1,5 +1,6 @@
 package com.yezdiconnect.app.obd
 
+import org.junit.Assert.assertNull
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -96,5 +97,10 @@ class FaultCodeReadingTest {
         for (reply in listOf("7F 03 11", "43 01")) {
             assertEquals(reply, ElmSession.explain("UNREADABLE REPLY"), failure("0101" to "NO DATA", "03" to reply))
         }
+    }
+
+    @Test fun `the light and the number of stored codes, the highest if several computers answer`() = runBlocking {
+        assertEquals(0x81, ElmSession(FakeElm(mapOf("0101" to "41 01 00 07 E5 00\n41 01 81 07 E5 00"))).faultStatus())
+        assertNull(ElmSession(FakeElm(mapOf("0101" to "NO DATA"))).faultStatus())
     }
 }

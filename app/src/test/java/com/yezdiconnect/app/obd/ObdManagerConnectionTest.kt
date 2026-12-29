@@ -1,5 +1,7 @@
 package com.yezdiconnect.app.obd
 
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.cancelAndJoin
 import android.bluetooth.BluetoothAdapter
 import android.content.Context
 import android.os.ParcelUuid
@@ -206,5 +208,27 @@ class ObdManagerConnectionTest {
         val throttle = adapter.fake.sent.count { it == "0111" }
         assertTrue("$rpm x 010C, $throttle x 0111", rpm >= 10 && throttle > 0 && rpm >= 3 * throttle)
         assertNull(manager.live.value)
+    }
+
+    @Test fun `cancelling lets go of a classic adapter at once`() = runBlocking {
+        val device = BluetoothAdapter.getDefaultAdapter().getRemoteDevice("00:11:22:33:44:88")
+        val transport = ClassicElmTransport.connect(device)
+        val job = scope.launch { transport.request("0100", 6_000) }
+        delay(300)
+        val start = System.currentTimeMillis()
+        job.cancelAndJoin()
+        val took = System.currentTimeMillis() - start
+        transport.close()
+        assertTrue("let go after $took ms", took < 500)
+    }
+
+    @Test fun `the saved name is used when Android no longer knows it`() = runBlocking {
+        context.getSharedPreferences("obd", Context.MODE_PRIVATE).edit()
+            .putString("address", "00:11:22:33:44:99").putString("name", "OBDLink CX").putBoolean("ble", true).commit()
+        val seen = CompletableDeferred<ObdState.Connecting>()
+        scope.launch(Dispatchers.Unconfined) { manager.state.collect { if (it is ObdState.Connecting) seen.complete(it) } }
+        manager.reconnect()
+        assertEquals("OBDLink CX", withTimeout(10_000) { seen.await() }.adapterName)
+        manager.disconnect()
     }
 }

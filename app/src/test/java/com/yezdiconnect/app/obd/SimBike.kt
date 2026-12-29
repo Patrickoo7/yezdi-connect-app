@@ -44,6 +44,8 @@ class SimBike(private val pidMs: Long = 80, private val noDataMs: Long = 200) : 
             else -> {
                 delay(pidMs)
                 when (command) {
+                    // Lists PID 01 (the check-engine light) on top of what FakeElm's bike lists.
+                    "0100" -> "41 00 98 3A 80 00"
                     "0101" -> status
                     "03" -> codes
                     "07" -> "47 00"

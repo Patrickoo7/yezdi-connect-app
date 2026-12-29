@@ -18,6 +18,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -272,7 +273,7 @@ class ClassicElmTransport private constructor(private val socket: BluetoothSocke
                         sb.append(c.toChar())
                     } else {
                         if (System.currentTimeMillis() > deadline) throw ObdTimeoutException("The adapter didn't answer \"$command\" in time.")
-                        Thread.sleep(10)
+                        delay(10) // unlike a sleep, ends at once when the rider cancels
                     }
                 }
                 sb.toString()
