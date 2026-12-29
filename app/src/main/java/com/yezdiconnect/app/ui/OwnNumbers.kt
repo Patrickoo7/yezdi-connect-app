@@ -58,15 +58,15 @@ private fun Numbers(bike: BikeLive, riding: Boolean) {
         ReadingRow(Reading(stringResource(R.string.stat_bike_average), number(bike.kmPerLitre?.toDouble()), "km/l"))
         // Cut off, not rounded, like the one on the dash.
         ReadingRow(Reading(stringResource(R.string.stat_odometer), number(bike.odometerKm?.let(::floor)), "km"))
+        ReadingRow(battery(bike))
     }
-    if (!riding) bike.volts?.let { BatteryRange(it) }
-    val lamps = bike.lamps ?: return
-    val names = lamps.map { stringResource(name(it)) }
+    val names = bike.lamps.orEmpty().map { stringResource(name(it)) }
+    if (names.isEmpty() && !bike.allLampsKnown) return
     Text(
         if (names.isEmpty()) stringResource(R.string.own_no_lamps) else stringResource(R.string.own_lamps, names.joinToString()),
         Modifier.padding(top = 24.dp), style = MaterialTheme.typography.bodyLarge,
     )
-    // shortcut: the app only names them. They can be 100 seconds old, so judging them needs the engine's state from back then.
+    // shortcut: the app only names them, and doesn't judge the battery either. Both can be 100 seconds old, so that needs the engine's state from back then.
     if (names.isNotEmpty()) Text(stringResource(R.string.own_lamps_hint), style = MaterialTheme.typography.bodyMedium, color = YezdiColors.Muted)
 }
 
@@ -75,6 +75,9 @@ fun fuel(bike: BikeLive) = Reading(stringResource(R.string.stat_fuel), number(bi
 
 @Composable
 fun range(bike: BikeLive) = Reading(stringResource(R.string.stat_range), number(bike.rangeKm?.toDouble()), "km")
+
+@Composable
+fun battery(bike: BikeLive) = Reading(stringResource(R.string.stat_battery), number(bike.volts, 1), "V")
 
 private fun name(lamp: Lamp): Int = when (lamp) {
     Lamp.Battery -> R.string.lamp_battery

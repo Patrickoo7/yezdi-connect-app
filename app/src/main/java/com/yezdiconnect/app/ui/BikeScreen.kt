@@ -88,8 +88,10 @@ fun BikeScreen(app: YezdiApp, onOpenRecorder: () -> Unit = {}) {
     val adapter by app.obd.live.collectAsStateWithLifecycle()
     val dash by app.dash.state.collectAsStateWithLifecycle()
     val bike by app.dash.live.collectAsStateWithLifecycle()
-    // An adapter asks the engine computer itself, several times a second.
-    val live = adapter ?: bike?.asObd()
+    // An adapter asks the engine computer itself, several times a second. While it is silent, the bike may still tell its speed and revs.
+    val own = bike?.asObd()
+    val live = adapter ?: own
+    val moving = listOfNotNull(adapter, own).firstOrNull { !it.stale } ?: live
     val codes by app.obd.faultCodes.collectAsStateWithLifecycle()
     val ride by app.rideRecorder.live.collectAsStateWithLifecycle()
     var showPicker by remember { mutableStateOf(false) }
@@ -102,8 +104,8 @@ fun BikeScreen(app: YezdiApp, onOpenRecorder: () -> Unit = {}) {
     }
     val allow = withBluetooth { allowed = true }
     // The engine runs or the bike moves. One late reply must not end the riding view, so silence only does so after 5 s.
-    val active = BikeCheck.isRiding(live, recording = false)
-    val silent = live?.stale == true
+    val active = BikeCheck.isRiding(moving, recording = false)
+    val silent = moving?.stale == true
     var wasActive by remember { mutableStateOf(false) }
     LaunchedEffect(active, silent) {
         if (silent) delay(5_000)
@@ -119,20 +121,27 @@ fun BikeScreen(app: YezdiApp, onOpenRecorder: () -> Unit = {}) {
         // Back at the top whenever the view switches, so the riding view is there without a tap.
         val scroll = rememberSaveable(riding, saver = ScrollState.Saver) { ScrollState(0) }
         Column(Modifier.fillMaxSize().verticalScroll(scroll), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (riding) RidingView(state, live, bike, ride, Modifier.fillMaxWidth().heightIn(min = visible))
+            if (riding) RidingView(state, live, moving, bike, ride, Modifier.fillMaxWidth().heightIn(min = visible))
             Column(Modifier.windowInsetsPadding(sideInsets()).widthIn(max = 600.dp).padding(horizontal = 16.dp, vertical = 24.dp)) {
-                when (val s = state) {
-                    ObdState.Idle -> OwnNumbers(bike, dash, riding, onAllow = allow.takeUnless { allowed })
-                    is ObdState.Connecting -> Connecting(s, onCancel = app.obd::disconnect)
-                    is ObdState.Connected -> CheckUp(adapter, codes, showRanges = !riding, onRead = app.obd::readFaultCodes)
-                    is ObdState.Failed -> AdapterFailed(app, s, codes, riding, onFind = { showPicker = true }, onHelp = { showGuide = true })
+                if (bike != null || state == ObdState.Idle) OwnNumbers(bike, dash, riding, onAllow = allow.takeUnless { allowed })
+                val withAdapter = @Composable {
+                    when (val s = state) {
+                        ObdState.Idle -> {}
+                        is ObdState.Connecting -> Connecting(s, onCancel = app.obd::disconnect)
+                        is ObdState.Connected -> CheckUp(adapter, codes, showRanges = !riding, onRead = app.obd::readFaultCodes)
+                        is ObdState.Failed -> AdapterFailed(app, s, codes, riding, onFind = { showPicker = true }, onHelp = { showGuide = true })
+                    }
                 }
+                // Without the bike's own numbers, the adapter's check-up is what the rider came for.
+                if (bike != null && state != ObdState.Idle) Section(stringResource(R.string.section_codes)) { withAdapter() } else withAdapter()
                 Fuel(app)
                 LastRide(app)
                 if (state == ObdState.Idle) AdapterForCodes(app, codes, onFind = { showPicker = true }, onHelp = { showGuide = true })
                 (state as? ObdState.Connected)?.let { Adapter(it, adapter, onDisconnect = app.obd::disconnect) }
                 Section(stringResource(R.string.section_bike_bluetooth)) {
                     Dash(app, bikeFound = dash != DashState.NoBike)
+                    // Without an adapter in use, the top of the tab says so.
+                    if (dash == DashState.NoBike && state != ObdState.Idle) Text(stringResource(R.string.own_no_bike), Modifier.padding(top = 16.dp))
                     SecondaryButton(stringResource(R.string.rec_open), onOpenRecorder, Modifier.padding(top = 16.dp))
                 }
             }
@@ -163,7 +172,7 @@ private fun BikeLive.asObd() = ObdLive(
 )
 
 @Composable
-private fun RidingView(state: ObdState, live: ObdLive?, bike: BikeLive?, ride: LiveRide?, modifier: Modifier) {
+private fun RidingView(state: ObdState, live: ObdLive?, moving: ObdLive?, bike: BikeLive?, ride: LiveRide?, modifier: Modifier) {
     // The clock goes on while GPS is silent.
     val now by produceState(System.currentTimeMillis()) {
         while (true) {
@@ -180,14 +189,14 @@ private fun RidingView(state: ObdState, live: ObdLive?, bike: BikeLive?, ride: L
             batteryLasts = true
         }
     }
-    val verdict = BikeCheck.ridingWarning(live, batteryLasts)
+    val verdict = BikeCheck.ridingWarning(live, batteryLasts).takeUnless { it == Verdict.NoAnswer && moving?.stale == false }
     // With the engine off, the lamps only show that they work.
-    val lamps = bike?.lamps.orEmpty().takeIf { BikeCheck.isRunning(live) }.orEmpty()
+    val lamps = bike?.lamps.orEmpty().takeIf { BikeCheck.isRunning(moving) }.orEmpty()
     val warning = when {
         verdict == Verdict.EngineTooHot || Lamp.Heat in lamps -> RidingWarning(stringResource(R.string.health_too_hot_riding), stop = true)
         verdict != null -> RidingWarning(headlineFor(verdict), stop = false)
-        ride != null && state is ObdState.Failed -> RidingWarning(stringResource(R.string.banner_obd_failed), stop = false)
         Lamp.Fuel in lamps -> RidingWarning(stringResource(R.string.own_low_fuel), stop = false)
+        ride != null && state is ObdState.Failed -> RidingWarning(stringResource(R.string.banner_obd_failed), stop = false)
         else -> null
     }
     val given = live?.values.orEmpty()
@@ -195,11 +204,12 @@ private fun RidingView(state: ObdState, live: ObdLive?, bike: BikeLive?, ride: L
         // An old reading keeps its row, with a dash, so that one late reply moves nothing.
         if (ObdPid.COOLANT_TEMP in given) add(Reading(stringResource(R.string.stat_engine), number(BikeCheck.fresh(live, ObdPid.COOLANT_TEMP)), "°C"))
         if (bike != null) {
-            bike.gear?.let { add(Reading(stringResource(R.string.stat_gear), if (it == 0) "N" else "$it", "")) }
+            if (bike.tellsGear) add(Reading(stringResource(R.string.stat_gear), bike.gear?.let { if (it == 0) "N" else "$it" } ?: "–", ""))
             add(fuel(bike))
             add(range(bike))
         }
-        if (live?.volts != null || ObdPid.MODULE_VOLTAGE in given) add(Reading(stringResource(R.string.stat_battery), number(live?.volts, 1), "V"))
+        val adapterHasVolts = live?.volts != null || ObdPid.MODULE_VOLTAGE in given
+        if (adapterHasVolts) add(Reading(stringResource(R.string.stat_battery), number(live?.volts, 1), "V"))
         live?.tripKmPerLitre?.let { add(Reading(stringResource(R.string.stat_trip_economy), number(it), "km/l")) }
         ride?.let {
             add(distance(it.distanceMeters))
@@ -208,13 +218,13 @@ private fun RidingView(state: ObdState, live: ObdLive?, bike: BikeLive?, ride: L
                 add(Reading(stringResource(R.string.stat_max_speed), number(it.maxSpeedKmh), "km/h"))
             }
         }
-        if (bike != null) add(Reading(stringResource(R.string.stat_battery), number(bike.volts, 1), "V"))
+        if (bike != null && !adapterHasVolts) add(battery(bike))
     }.take(4) // more would push the warning or the speed off the screen
     RidingPanel(
-        speedKmh = BikeCheck.speed(live, ride?.speedKmh),
-        rpm = BikeCheck.fresh(live, ObdPid.RPM),
-        hasRevs = ObdPid.RPM in given,
-        fromGps = ride != null && BikeCheck.fresh(live, ObdPid.SPEED) == null,
+        speedKmh = BikeCheck.speed(moving, ride?.speedKmh),
+        rpm = BikeCheck.fresh(moving, ObdPid.RPM),
+        hasRevs = ObdPid.RPM in moving?.values.orEmpty(),
+        fromGps = ride != null && BikeCheck.fresh(moving, ObdPid.SPEED) == null,
         warning = warning,
         readings = readings,
         sideways = isSideways(),

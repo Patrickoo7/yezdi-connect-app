@@ -84,6 +84,9 @@ class RideTrackingServiceTest {
         val notes = app.diag.lines().filter { " BIKE" in it }
         assertEquals("every 5 seconds: $notes", 3, notes.size)
         assertTrue(notes[0], "GPS 40 km/h, 0.00 km. Bike 41 km/h, - rpm" in notes[0])
+        gps.simulateLocation(Location(LocationManager.GPS_PROVIDER).apply { latitude = 18.52; longitude = 73.85; time = 1_800_000_020_000; accuracy = 5f })
+        settle { app.rideRecorder.gpsPace.fixes == 13 }
+        assertTrue("no speed is not 0 km/h", "GPS - km/h" in app.diag.lines().last { " BIKE" in it })
         controller.destroy()
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
         assertEquals(DashState.Off, app.dash.state.value)

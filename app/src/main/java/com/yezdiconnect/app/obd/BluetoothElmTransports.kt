@@ -9,9 +9,7 @@ import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothGattService
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothSocket
-import android.bluetooth.BluetoothStatusCodes
 import android.content.Context
-import android.os.Build
 import com.yezdiconnect.app.ble.GattText
 import com.yezdiconnect.app.ble.subscribe
 import com.yezdiconnect.app.ble.write

@@ -23,6 +23,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,6 +39,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalTime
 import java.util.UUID
@@ -64,7 +66,7 @@ class BikeDash(
     val state: StateFlow<DashState> = _state.asStateFlow()
 
     private val _live = MutableStateFlow<BikeLive?>(null)
-    /** What the bike says about itself. Null while it isn't connected or nobody watches. */
+    /** What the bike says about itself. Null while it isn't connected, or as long as nobody has watched. */
     val live: StateFlow<BikeLive?> = _live.asStateFlow()
 
     private val _wanted = MutableStateFlow<DashFrame?>(null)
@@ -73,6 +75,8 @@ class BikeDash(
 
     private val watchers = MutableStateFlow(emptySet<Watcher>())
     private val needed get() = _wanted.value != null || watchers.value.isNotEmpty()
+    /** Nobody looks at the bike's numbers. Then the phone's battery counts more than a quick connection. */
+    private val patient get() = _wanted.value == null && watchers.value == setOf(Watcher.Ride)
     private var job: Job? = null
     private var lastNote: String? = null
     /** False while a turn may be left on the dash from a connection that broke. */
@@ -128,14 +132,17 @@ class BikeDash(
                 connectOnce(bike)
                 _state.value = DashState.Searching
             }
-            withTimeoutOrNull(if (bike == null) LOOK_MS else RETRY_MS) { combine(_wanted, watchers) { _, _ -> !needed }.first { it } }
+            val wasPatient = patient
+            withTimeoutOrNull(if (bike == null) LOOK_MS else if (wasPatient) PATIENT_MS else RETRY_MS) {
+                combine(_wanted, watchers) { _, _ -> !needed || wasPatient && !patient }.first { it }
+            }
         }
         _state.value = DashState.Off
     }
 
     /** Returns when the connection fails or breaks, or when nobody has needed it for a while. */
     private suspend fun connectOnce(bike: BluetoothDevice) {
-        val link = Link()
+        val link = Link(::heard)
         val gatt = bike.connectGatt(context, false, link, BluetoothDevice.TRANSPORT_LE) ?: return
         try {
             withTimeoutOrNull(CONNECT_MS) { combine(_wanted, watchers, link.up) { _, _, up -> !needed || up != null }.first { it } }
@@ -146,7 +153,13 @@ class BikeDash(
             _state.value = DashState.Connected
             coroutineScope {
                 val listening = launch {
-                    watchers.map { it.isNotEmpty() }.distinctUntilChanged().collectLatest { if (it) listen(gatt, link) else _live.value = null }
+                    launch {
+                        while (true) {
+                            delay(1_000)
+                            _live.update { it?.aged(SystemClock.elapsedRealtime()) }
+                        }
+                    }
+                    watchers.map { it.isNotEmpty() }.distinctUntilChanged().collectLatest { if (it) listen(gatt, link) }
                 }
                 showTurns(gatt, link)
                 listening.cancel()
@@ -166,13 +179,16 @@ class BikeDash(
             if (frame != shown) {
                 clean = false
                 // In one piece: a turn waits for one open question at most, not for one before each of its messages.
-                link.requests.withLock {
+                link.alone {
                     if (!clockSet) now().run { write(gatt, link, BikeUuids.CLOCK, byteArrayOf(hour.toByte(), minute.toByte(), second.toByte())) }
                     clockSet = true
                     for ((address, value) in frame.messages()) write(gatt, link, address, value)
                 }
-                shown = frame
-                clean = frame == arrows.nothing && link.up.value == true
+                // On a broken connection it may not have arrived. The next one shows it again.
+                if (link.up.value == true) {
+                    shown = frame
+                    clean = frame == arrows.nothing
+                }
                 continue
             }
             val wasNeeded = needed
@@ -180,49 +196,47 @@ class BikeDash(
                 combine(_wanted, watchers, link.up) { next, _, up -> up != true || (next ?: arrows.nothing) != shown || needed != wasNeeded }.first { it }
             } ?: return
         }
-        note("Connection lost: ${GattText.status(link.status)}")
+        note("Connection lost: ${if (link.silent) "No answer" else GattText.status(link.status)}")
     }
 
-    /** Hears the bike's messages and reads what they leave out, until it is cancelled. */
-    private suspend fun listen(gatt: BluetoothGatt, link: Link): Unit = coroutineScope {
-        _live.value = BikeLive(heardAt = SystemClock.elapsedRealtime())
-        link.onMessage = { address, value -> heard(address, value, whole = false) }
-        launch {
-            while (true) {
-                delay(1_000)
-                _live.update { it?.aged(SystemClock.elapsedRealtime()) }
-            }
-        }
-        for (address in listOf(BikeUuids.SPEED, BikeUuids.REVS) + SLOW) {
-            gatt.find(address)?.let { link.requests.withLock { link.ask(address) { gatt.subscribe(it) == true } } }
-        }
+    /** Turns on the bike's messages, and reads what they leave out, until it is cancelled. */
+    private suspend fun listen(gatt: BluetoothGatt, link: Link) {
+        _live.update { it ?: BikeLive(heardAt = SystemClock.elapsedRealtime()) }
         var round = 0
-        while (true) {
-            // The gear every second, in case the bike tells it that fast, and the others in turn.
+        while (link.up.value == true) {
+            for (address in listOf(BikeUuids.SPEED, BikeUuids.REVS) + SLOW - link.subscribed) {
+                val characteristic = gatt.find(address, BluetoothGattCharacteristic.PROPERTY_INDICATE or BluetoothGattCharacteristic.PROPERTY_NOTIFY) ?: continue
+                val status = link.alone { ask(address) { gatt.subscribe(characteristic) } }?.status ?: continue
+                if (status == BluetoothGatt.GATT_SUCCESS) link.subscribed += address
+                else if (link.complaints.add(address)) diag.log("BIKE", "${RecordingWriter.shortId(address)} doesn't start: ${GattText.status(status)}")
+            }
+            // The gear every second, in case the bike has a new one that fast, and the others in turn.
             for (address in listOf(SLOW[0], SLOW[1 + round++ % (SLOW.size - 1)])) {
-                val value = gatt.find(address)?.let { link.requests.withLock { link.ask(address) { gatt.readCharacteristic(it) } } }?.value
-                if (value != null) heard(address, value, whole = true)
+                val characteristic = gatt.find(address, BluetoothGattCharacteristic.PROPERTY_READ) ?: continue
+                link.alone { ask(address) { gatt.readCharacteristic(characteristic) } }
             }
             delay(1_000)
         }
     }
 
+    /** Called on Bluetooth's threads, so that everything is taken in the order in which it came. */
     private fun heard(address: UUID, value: ByteArray, whole: Boolean) {
         val before = _live.getAndUpdate { live -> live?.with(address, value.map { it.toInt() and 0xFF }, whole, SystemClock.elapsedRealtime()) } ?: return
-        // How the slow values come shows whether a read gives newer ones than the messages do. The odometer changes too often.
-        if (address in SLOW && address != BikeUuids.ODOMETER && _live.value?.get(address) != before[address]) {
+        // How the slow values come shows whether a read gives newer ones than the messages do. Odometer and voltage change too often.
+        val lamps = Lamp.entries.size
+        if (address in SLOW && address != BikeUuids.ODOMETER && _live.value?.get(address)?.take(lamps) != before[address]?.take(lamps)) {
             diag.log("BIKE", "${RecordingWriter.shortId(address)} ${GattText.hex(value)} (${if (whole) "read" else "sent"})")
         }
     }
 
-    private fun BluetoothGatt.find(address: UUID): BluetoothGattCharacteristic? = services.firstNotNullOfOrNull { it.getCharacteristic(address) }
+    /** With one of the [properties]: asking for more than a characteristic can do would look like a broken connection. */
+    private fun BluetoothGatt.find(address: UUID, properties: Int): BluetoothGattCharacteristic? =
+        services.firstNotNullOfOrNull { it.getCharacteristic(address) }?.takeIf { it.properties and properties != 0 }
 
     private suspend fun write(gatt: BluetoothGatt, link: Link, address: UUID, value: ByteArray) {
-        val target = gatt.find(address) ?: return note("This bike doesn't have $address")
-        val answer = link.ask(address) { gatt.write(target, value, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) }
-        if (link.up.value == true && answer?.status != BluetoothGatt.GATT_SUCCESS) {
-            note("The bike didn't take a message: ${answer?.status?.let(GattText::status) ?: "no answer"}")
-        }
+        val target = gatt.find(address, BluetoothGattCharacteristic.PROPERTY_WRITE) ?: return note("This bike doesn't take $address")
+        val status = link.ask(address) { gatt.write(target, value, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) }?.status ?: return
+        if (status != BluetoothGatt.GATT_SUCCESS) note("The bike didn't take a message: ${GattText.status(status)}")
     }
 
     /** Logs [text] unless it is what was logged last: a bike that's out of reach would fill the diagnostics. */
@@ -236,27 +250,45 @@ class BikeDash(
         _live.value = live
     }
 
-    private class Answer(val status: Int, val value: ByteArray? = null)
+    private class Answer(val status: Int)
 
-    private class Link : BluetoothGattCallback() {
+    private class Link(private val heard: (address: UUID, value: ByteArray, whole: Boolean) -> Unit) : BluetoothGattCallback() {
         /** Null until Android has an answer, false once the connection has failed or broken. */
         val up = MutableStateFlow<Boolean?>(null)
         @Volatile var status = 0
+        /** Whether it broke because the bike left a request without an answer. */
+        @Volatile var silent = false
         val discovered = CompletableDeferred<Boolean>()
-        @Volatile var onMessage: (UUID, ByteArray) -> Unit = { _, _ -> }
-        /** Android takes one request at a time: whoever asks holds this. */
-        val requests = Mutex()
+        val subscribed = mutableSetOf<UUID>()
+        /** Addresses whose failure is in the diagnostics already. */
+        val complaints = mutableSetOf<UUID>()
+        private val requests = Mutex()
         @Volatile private var asked: Pair<UUID, CompletableDeferred<Answer>>? = null
 
-        /** Null when the request couldn't start, or when no answer came. */
-        suspend fun ask(address: UUID, request: () -> Boolean): Answer? {
+        /** Android refuses a request while another one is open, also one that nobody waits for any more. So [block] is never cut short. */
+        suspend fun <T> alone(block: suspend Link.() -> T): T = requests.withLock { withContext(NonCancellable) { block() } }
+
+        /**
+         * Only for use in [alone]. [request] tells whether Android took it, or null when no answer will come.
+         * A bike that leaves one open for 5 seconds is gone, and nothing else would get through. Then this gives null and the connection ends.
+         */
+        suspend fun ask(address: UUID, request: () -> Boolean?): Answer? {
+            if (up.value != true) return null
             val waiting = CompletableDeferred<Answer>()
             asked = address to waiting
-            return if (up.value == true && request()) withTimeoutOrNull(ANSWER_MS) { waiting.await() } else null
+            val answer = when (request()) {
+                true -> withTimeoutOrNull(ANSWER_MS) { waiting.await() }
+                false -> null
+                null -> Answer(BluetoothGatt.GATT_SUCCESS)
+            }
+            if (answer == null) {
+                silent = true
+                up.value = false
+            }
+            return answer
         }
 
         private fun answer(address: UUID, answer: Answer) {
-            // A late answer to an earlier question is none to this one.
             asked?.let { (about, waiting) -> if (about == address) waiting.complete(answer) }
         }
 
@@ -281,23 +313,24 @@ class BikeDash(
             answer(descriptor.characteristic.uuid, Answer(status))
 
         // Android 13 and newer
-        override fun onCharacteristicRead(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray, status: Int) =
-            answer(characteristic.uuid, Answer(status, value.takeIf { status == BluetoothGatt.GATT_SUCCESS }))
+        override fun onCharacteristicRead(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray, status: Int) {
+            if (status == BluetoothGatt.GATT_SUCCESS) heard(characteristic.uuid, value, true)
+            answer(characteristic.uuid, Answer(status))
+        }
 
         override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray) =
-            onMessage(characteristic.uuid, value)
+            heard(characteristic.uuid, value, false)
 
         // Android 12 and older
         @Suppress("DEPRECATION")
         @Deprecated("Deprecated in Java")
         override fun onCharacteristicRead(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) =
-            answer(characteristic.uuid, Answer(status, characteristic.value.takeIf { status == BluetoothGatt.GATT_SUCCESS }))
+            onCharacteristicRead(gatt, characteristic, characteristic.value ?: ByteArray(0), status)
 
         @Suppress("DEPRECATION")
         @Deprecated("Deprecated in Java")
-        override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
-            onMessage(characteristic.uuid, characteristic.value ?: return)
-        }
+        override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic) =
+            onCharacteristicChanged(gatt, characteristic, characteristic.value ?: ByteArray(0))
     }
 
     private companion object {
@@ -306,6 +339,7 @@ class BikeDash(
         const val CONNECT_MS = 30_000L
         const val ANSWER_MS = 5_000L
         const val RETRY_MS = 5_000L
+        const val PATIENT_MS = 60_000L
         /** For Bluetooth to be switched on or allowed. It only looks at Android's list of paired devices. */
         const val LOOK_MS = 1_000L
         /** Google Maps often starts anew right after it has ended, and after connecting the bike needs 100 seconds for its slow values. */

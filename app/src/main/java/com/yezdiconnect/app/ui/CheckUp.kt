@@ -165,7 +165,7 @@ private fun CodeList(codes: List<Dtc>) {
 
 /** Only seen while parked, so the engine is off. */
 @Composable
-fun BatteryRange(volts: Double) {
+private fun BatteryRange(volts: Double) {
     val (words, color) = when (BikeCheck.battery(volts, running = false)) {
         Level.Low -> R.string.range_battery_low to YezdiColors.Warn
         Level.Normal -> R.string.range_battery_off to null

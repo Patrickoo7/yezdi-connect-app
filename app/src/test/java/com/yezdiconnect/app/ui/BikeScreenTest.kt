@@ -899,13 +899,16 @@ class BikeScreenTest {
     @Test fun `the bike's own numbers while parked`() {
         app.dash.showSample(ignitionOn)
         openBike()
-        shows("Bike connected", "bars", "Normal with the engine off", "Warning lamps on: engine, ABS.")
+        shows("Bike connected", "bars", "Warning lamps on: engine, ABS.")
         row("Fuel", "5"); row("Range", "112"); row("Bike's average", "22"); row("Odometer", "1601"); row("Battery", "12.6")
         for (text in listOf("Not connected", "Looks fine")) compose.onNodeWithText(text).assertDoesNotExist()
         shot("3l-own-numbers")
         app.dash.showSample(bikeSays(BikeUuids.LAMPS to "00 00 00 00 00 7E"))
         compose.waitForIdle()
         shows("No warning lamp is on.")
+        app.dash.showSample(bikeSays(BikeUuids.LAMPS to "00 00"))
+        compose.waitForIdle()
+        compose.onNodeWithText("No warning lamp is on.").assertDoesNotExist()
     }
 
     @Test fun `for the first two minutes some of them are missing`() {
@@ -950,6 +953,11 @@ class BikeScreenTest {
         openBike()
         compose.onNodeWithText("Gear").assertDoesNotExist()
         compose.onAllNodesWithText("Battery").onFirst().assertIsDisplayed()
+        // One that was proven keeps its row, with a dash while the bike doesn't tell it.
+        app.dash.showSample(bikeSays(*rolling, *inThird, *slow).aged(60_000))
+        recordRide(kmh = 44.0)
+        compose.waitForIdle()
+        row("Gear", "–")
         app.dash.showSample(bikeSays(*rolling, *inThird, BikeUuids.FUEL_AND_GEAR to "05 00 01", *slow))
         compose.waitForIdle()
         row("Gear", "N")
@@ -969,6 +977,50 @@ class BikeScreenTest {
         compose.waitForIdle()
         assertEquals(nothing, warnings())
         compose.onNodeWithText("Fuel is low").assertDoesNotExist()
+    }
+
+    @Test fun `parked with an adapter, the bike's own numbers come first and the codes have their section`() {
+        app.obd.showSample(adapter, engineOff, noCodes)
+        app.dash.showSample(ignitionOn)
+        openBike()
+        fun top(text: String) = compose.onAllNodesWithText(text).onFirst().fetchSemanticsNode().positionInRoot.y
+        row("Range", "112")
+        val order = listOf("Bike connected", "Range", "Fault codes", "Looks fine", "Fuel economy")
+        assertEquals(order, order.sortedBy(::top))
+        app.obd.showSample(adapterFailed, null, noCodes)
+        compose.waitForIdle()
+        row("Range", "112")
+        shows("Try again")
+        app.dash.showSample(null)
+        compose.waitForIdle()
+        compose.onNodeWithText("Fault codes").assertDoesNotExist()
+        shows("Adapter not connected")
+    }
+
+    @Test fun `a silent adapter doesn't silence the bike`() {
+        app.obd.showSample(adapter, cruising.copy(stale = true), noCodes)
+        app.dash.showSample(bikeSays(*rolling, *inThird, BikeUuids.LAMPS to "00 01 00 00 01 8A"))
+        openBike()
+        speed("42 kilometres per hour").assertIsDisplayed()
+        compose.onNodeWithContentDescription("3,700 rpm").assertIsDisplayed()
+        assertEquals(listOf("Engine too hot. Stop and let it cool."), warnings())
+    }
+
+    @Test fun `without an adapter's battery voltage there is one battery, not two`() {
+        val noCoolant = cruising.copy(values = cruising.values - ObdPid.COOLANT_TEMP, tripKm = 0.0, tripLitres = 0.0)
+        app.obd.showSample(adapter, noCoolant, noCodes)
+        app.dash.showSample(bikeSays(*rolling, BikeUuids.LAMPS to "00 01 00 00 00 8A"))
+        openBike()
+        assertEquals("one in the riding view, one below it", 2, compose.onAllNodesWithText("Battery").fetchSemanticsNodes().size)
+        row("Battery", "13.8")
+    }
+
+    @Test fun `low fuel is said also when the adapter has failed`() {
+        app.obd.showSample(adapterFailed, null, FaultCodes.NotRead)
+        app.dash.showSample(bikeSays(*rolling, BikeUuids.LAMPS to "00 01 01 00 00 8A"))
+        recordRide(kmh = 44.0)
+        openBike()
+        compose.onNodeWithText("Fuel is low").assertIsDisplayed()
     }
 
     @Test fun `an adapter comes first, and the bike adds what it can't tell`() {

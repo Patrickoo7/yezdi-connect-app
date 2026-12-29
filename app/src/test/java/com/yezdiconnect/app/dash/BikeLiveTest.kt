@@ -56,9 +56,18 @@ class BikeLiveTest {
         assertEquals(1_601.3, known.message(ODOMETER, "00 3E").odometerKm!!, 0.001)
         assertNull(known.message(ODOMETER, "00 3F").odometerKm)
         assertEquals(5, BikeLive().message(FUEL_AND_GEAR, "05 02").fuelBars)
-        val lampOff = known.message(LAMPS, "00 00")
-        assertEquals(emptyList<Lamp>(), lampOff.lamps)
-        assertNull(lampOff.volts)
+        assertEquals("a new average says nothing about the range", 112, known.message(RANGE, "17 00").rangeKm)
+        assertNull(known.message(RANGE, "17 01").rangeKm)
+    }
+
+    @Test fun `each lamp stands alone, so a message about two of them leaves the others as they were`() {
+        val hot = known.read(LAMPS, "00 00 00 00 01 7E").message(LAMPS, "00 01")
+        assertEquals(listOf(Lamp.Engine, Lamp.Heat), hot.lamps)
+        assertEquals(12.6, hot.volts!!, 0.001)
+        assertTrue(hot.allLampsKnown)
+        val twoOnly = BikeLive().message(LAMPS, "00 00")
+        assertEquals(emptyList<Lamp>(), twoOnly.lamps)
+        assertFalse("three of them may be on", twoOnly.allLampsKnown)
     }
 
     @Test fun `the gear counts only once the bike has shown that it reports it at once`() {
@@ -66,8 +75,11 @@ class BikeLiveTest {
         // The recording: a new one only every 100 seconds. That would be wrong most of the time.
         for ((second, gear) in listOf(1 to 0, 101 to 0, 201 to 1, 301 to 2, 401 to 3)) {
             now = second * 1_000L
-            live = live.message(FUEL_AND_GEAR, "05 0$gear")
-            assertNull(live.gear)
+            // The answer to a question can come after the message that is newer. Such a back and forth proves nothing.
+            val before = live[FUEL_AND_GEAR]?.get(1) ?: 0
+            live = live.message(FUEL_AND_GEAR, "05 0$gear").read(FUEL_AND_GEAR, "05 0$before 01").message(FUEL_AND_GEAR, "05 0$gear").read(FUEL_AND_GEAR, "05 0$gear 01")
+            assertNull("after $second s", live.gear)
+            assertFalse(live.tellsGear)
         }
         // Riding off, on a bike that answers at once.
         live = BikeLive()
@@ -76,6 +88,21 @@ class BikeLiveTest {
             live = live.read(FUEL_AND_GEAR, "05 0$gear 01")
             assertEquals("after $second s", shown, live.gear)
         }
+    }
+
+    @Test fun `a proven gear is unknown again after three seconds without news, but its row stays`() {
+        var live = BikeLive()
+        for ((second, gear) in listOf(1 to 1, 5 to 2, 9 to 3)) {
+            now = second * 1_000L
+            live = live.message(SPEED, "1B 00").read(FUEL_AND_GEAR, "05 0$gear 01")
+        }
+        assertEquals(3, live.aged(12_000).gear)
+        now = 12_500
+        val silentAboutGear = live.message(SPEED, "1C 00").aged(12_500)
+        assertNull(silentAboutGear.gear)
+        assertTrue(silentAboutGear.tellsGear)
+        assertFalse("speed still comes", silentAboutGear.stale)
+        assertEquals(4, silentAboutGear.read(FUEL_AND_GEAR, "05 04 01").gear)
     }
 
     @Test fun `three seconds without a message make the numbers old`() {
@@ -90,5 +117,6 @@ class BikeLiveTest {
     @Test fun `all of it in one line, for the diagnostics and the picture of the dash`() {
         assertEquals("27 km/h, - rpm, gear 3 (may be old), fuel 5, 22 km/l, range 112 km, odometer 1601.3 km, 12.6 V, lamps: Engine", known.message(SPEED, "1B 00").toString())
         assertEquals("- km/h, - rpm, gear - (may be old), fuel -, - km/l, range - km, odometer - km, - V, lamps: -", BikeLive().toString())
+        assertTrue("an old speed next to a new one from GPS would look wrong", known.message(SPEED, "1B 00").aged(9_000).toString().startsWith("silent, 27 km/h"))
     }
 }

@@ -54,7 +54,8 @@ class RideTrackingService : LifecycleService() {
         val ride = recorder.live.value ?: return
         if (l.time - comparedAt < 5_000) return
         comparedAt = l.time
-        app.diag.log("BIKE", String.format(Locale.ROOT, "GPS %.0f km/h, %.2f km. Bike %s", l.speed * 3.6, ride.distanceMeters / 1000, bike))
+        val speed = if (l.hasSpeed()) String.format(Locale.ROOT, "%.0f", l.speed * 3.6) else "-"
+        app.diag.log("BIKE", String.format(Locale.ROOT, "GPS %s km/h, %.2f km. Bike %s", speed, ride.distanceMeters / 1000, bike))
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
