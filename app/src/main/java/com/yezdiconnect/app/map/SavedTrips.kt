@@ -10,7 +10,8 @@ import org.json.JSONException
 import org.json.JSONObject
 
 /**
- * A place to go to. [label] is the rider's own word for it: of all that Google knows, only the id may be stored.
+ * A place to go to. [label] is the rider's word for it: what they typed, or the suggestion they picked. Of what else Google
+ * knows about it, only the id may be stored.
  * shortcut: Google can replace an id after a year or so; look one up anew if saved places start to fail.
  */
 data class Stop(val placeId: String, val label: String)

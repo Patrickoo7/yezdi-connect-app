@@ -1,6 +1,8 @@
 package com.yezdiconnect.app.ui
 
 import android.net.Uri
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -96,7 +98,7 @@ fun RouteCard(plan: Plan, planner: RoutePlanner, saved: SavedTrips, onStart: (Ur
                     },
                     Modifier.padding(top = 8.dp),
                 )
-                TripButtons(plan, saved, planner::addStop)
+                TripButtons(plan, saved, planner)
                 for (warning in plan.chosen.warnings) Detail(warning)
             }
         }
@@ -121,15 +123,28 @@ private fun OtherPlaces(plan: Plan.Ready, onPick: (Place) -> Unit) {
     if (plan.otherPlaces.isEmpty()) return
     var open by remember(plan.place) { mutableStateOf(false) }
     if (open) {
-        for (place in plan.otherPlaces) {
-            HorizontalDivider(color = YezdiColors.Outline)
-            Column(Modifier.fillMaxWidth().selectable(selected = false, role = Role.Button) { onPick(place) }.padding(vertical = 10.dp)) {
-                Text(place.name, style = MaterialTheme.typography.bodyLarge)
-                Detail(place.address)
-            }
-        }
+        HorizontalDivider(color = YezdiColors.Outline)
+        Places(plan.otherPlaces, onPick)
     } else {
         LinkButton(stringResource(R.string.route_other_place), Modifier.offset(x = (-12).dp)) { open = true }
+    }
+}
+
+/** Places to pick from, each one tap away. */
+@Composable
+fun Places(places: List<Place>, onPick: (Place) -> Unit) {
+    places.forEachIndexed { i, place ->
+        if (i > 0) HorizontalDivider(color = YezdiColors.Outline)
+        Row(
+            Modifier.fillMaxWidth().selectable(selected = false, role = Role.Button) { onPick(place) }.padding(vertical = 10.dp),
+            Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(place.name, style = MaterialTheme.typography.bodyLarge, color = YezdiColors.Text)
+                if (place.address.isNotEmpty()) Detail(place.address)
+            }
+            place.meters?.let { Detail(formatKm(it.toDouble())) }
+        }
     }
 }
 
@@ -152,7 +167,7 @@ private fun StopsOnTheWay(plan: Plan.Ready, onRemove: (Int) -> Unit) {
 
 /** To add a stop, and to save the trip. */
 @Composable
-private fun TripButtons(plan: Plan.Ready, saved: SavedTrips, onAddStop: (String) -> Unit) {
+private fun TripButtons(plan: Plan.Ready, saved: SavedTrips, planner: RoutePlanner) {
     val trips by saved.trips.collectAsStateWithLifecycle()
     val same = trips.find { it.stops == plan.stops }
     var adding by rememberSaveable { mutableStateOf(false) }
@@ -163,9 +178,23 @@ private fun TripButtons(plan: Plan.Ready, saved: SavedTrips, onAddStop: (String)
         else Detail(stringResource(R.string.route_saved, same.name))
     }
     if (adding) {
-        AskDialog(stringResource(R.string.route_add_stop), stringResource(R.string.route_stop_label), stringResource(R.string.route_add), onDismiss = { adding = false }) {
+        val suggestions by planner.suggestions.collectAsStateWithLifecycle()
+        AskDialog(
+            stringResource(R.string.route_add_stop), stringResource(R.string.route_stop_label), stringResource(R.string.route_add),
+            onType = planner::typed,
+            below = {
+                Places(suggestions) {
+                    adding = false
+                    planner.addStop(it)
+                }
+            },
+            onDismiss = {
+                adding = false
+                planner.typed("")
+            },
+        ) {
             adding = false
-            onAddStop(it)
+            planner.addStop(it)
         }
     }
     if (naming) {
@@ -185,11 +214,11 @@ private fun LinkButton(text: String, modifier: Modifier = Modifier, onClick: () 
     TextButton(onClick, modifier) { Text(text, style = MaterialTheme.typography.labelLarge, color = YezdiColors.Accent) }
 }
 
-/** Asks for one line; typing replaces the one from [before]. A dialog, because the keyboard would cover a field in the card. */
+/** Asks for one line; typing replaces the one from [before], and [below] the field there is room for more. A dialog, because the keyboard would cover a field in the card. */
 @Composable
 private fun AskDialog(
     title: String, label: String, button: String, before: String = "", hint: @Composable (String) -> String? = { null },
-    onDismiss: () -> Unit, onDone: (String) -> Unit,
+    onType: (String) -> Unit = {}, below: @Composable () -> Unit = {}, onDismiss: () -> Unit, onDone: (String) -> Unit,
 ) {
     var text by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(before, TextRange(0, before.length))) }
     val answer = text.text.trim()
@@ -203,14 +232,22 @@ private fun AskDialog(
         containerColor = YezdiColors.Surface,
         title = { Text(title) },
         text = {
-            OutlinedTextField(
-                text, { text = it }, Modifier.fillMaxWidth().focusRequester(field),
-                label = { Text(label) },
-                singleLine = true,
-                supportingText = hint(answer)?.let { { Text(it, color = YezdiColors.Warn) } },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { if (answer.isNotEmpty()) onDone(answer) }),
-            )
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                OutlinedTextField(
+                    text,
+                    {
+                        if (it.text != text.text) onType(it.text) // moving the cursor isn't typing
+                        text = it
+                    },
+                    Modifier.fillMaxWidth().focusRequester(field),
+                    label = { Text(label) },
+                    singleLine = true,
+                    supportingText = hint(answer)?.let { { Text(it, color = YezdiColors.Warn) } },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { if (answer.isNotEmpty()) onDone(answer) }),
+                )
+                below()
+            }
         },
         confirmButton = {
             TextButton({ onDone(answer) }, enabled = answer.isNotEmpty()) {

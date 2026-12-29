@@ -79,15 +79,44 @@ class BikeRoutesTest {
         assertEquals(JSONObject(expected).toString(), asked.single().json.toString())
     }
 
+    @Test fun `suggestions are asked for near me, and come with their distance`() = runBlocking {
+        val places = routes(Web.Answer(200, google("suggestions-answer"))).suggest(KEY, "shani", me)
+        val question = asked.single()
+        assertEquals("https://places.googleapis.com/v1/places:autocomplete", question.url)
+        assertEquals(KEY, question.headers["X-Goog-Api-Key"])
+        assertEquals(
+            "suggestions.placePrediction.placeId,suggestions.placePrediction.structuredFormat,suggestions.placePrediction.distanceMeters",
+            question.headers["X-Goog-FieldMask"],
+        )
+        val expected = """{"input":"shani","locationBias":{"circle":{"center":{"latitude":18.5204,"longitude":73.8567},"radius":50000.0}},
+            "origin":{"latitude":18.5204,"longitude":73.8567}}"""
+        assertEquals(JSONObject(expected).toString(), question.json.toString())
+        assertEquals(
+            listOf(
+                Place("place-1", "Shaniwar Wada", "Shaniwar Peth, Pune, Maharashtra, India", 2_400),
+                Place("place-2", "Shaniwar Peth", "Pune, Maharashtra, India"),
+                Place("place-3", "Shaniwar Wada Road", "", 11_800),
+            ),
+            places,
+        )
+    }
+
+    @Test fun `suggestions work without a position, and there may be none`() = runBlocking {
+        assertEquals(emptyList<Place>(), routes(Web.Answer(200, "{}")).suggest(KEY, "xyzzy", near = null))
+        assertEquals("""{"input":"xyzzy"}""", asked.single().json.toString())
+    }
+
     @Test fun `where I go never gets into the diagnostics, even if Google repeats it`() = runBlocking {
         fun refusal(text: String) = Web.Answer(400, """{"error":{"code":400,"message":"$text"}}""")
         val gone = refusal("No longer valid: id-lonavala, id-home.")
         runCatching { routes(gone, gone).routes(KEY, me, listOf("id-lonavala", "id-home")) }
         asked.clear()
         runCatching { routes(refusal("Nothing found for my street 5.")).places(KEY, "my street 5", me) }
+        asked.clear()
+        runCatching { routes(refusal("Not for: my stree.")).suggest(KEY, "my stree", me) }
         val log = diag.lines().joinToString("\n")
-        assertTrue(log, "No longer valid" in log && "Nothing found" in log)
-        for (secret in listOf("id-lonavala", "id-home", "my street 5")) assertFalse(log, secret in log)
+        assertTrue(log, "No longer valid" in log && "Nothing found" in log && "Not for" in log)
+        for (secret in listOf("id-lonavala", "id-home", "my stree")) assertFalse(log, secret in log)
     }
 
     @Test fun `reads the answer`() = runBlocking {

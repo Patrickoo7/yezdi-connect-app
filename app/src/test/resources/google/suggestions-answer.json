@@ -1,0 +1,52 @@
+{
+ "suggestions": [
+  {
+   "placePrediction": {
+    "place": "places/place-1",
+    "placeId": "place-1",
+    "structuredFormat": {
+     "mainText": {
+      "text": "Shaniwar Wada"
+     },
+     "secondaryText": {
+      "text": "Shaniwar Peth, Pune, Maharashtra, India"
+     }
+    },
+    "distanceMeters": 2400
+   }
+  },
+  {
+   "placePrediction": {
+    "place": "places/place-2",
+    "placeId": "place-2",
+    "structuredFormat": {
+     "mainText": {
+      "text": "Shaniwar Peth"
+     },
+     "secondaryText": {
+      "text": "Pune, Maharashtra, India"
+     }
+    }
+   }
+  },
+  {
+   "placePrediction": {
+    "place": "places/place-3",
+    "placeId": "place-3",
+    "structuredFormat": {
+     "mainText": {
+      "text": "Shaniwar Wada Road"
+     }
+    },
+    "distanceMeters": 11800
+   }
+  },
+  {
+   "queryPrediction": {
+    "text": {
+     "text": "shaniwar wada timings"
+    }
+   }
+  }
+ ]
+}

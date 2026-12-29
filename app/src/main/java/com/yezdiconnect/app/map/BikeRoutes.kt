@@ -9,7 +9,8 @@ import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
 
-data class Place(val id: String, val name: String, val address: String)
+/** [meters] is how far away it is as the crow flies, when Google says so. */
+data class Place(val id: String, val name: String, val address: String, val meters: Int? = null)
 
 /** One way to the destination. [seconds] is with the traffic of this moment, [trafficSeconds] is the part that the traffic costs. */
 class BikeRoute(
@@ -45,14 +46,30 @@ class BikeRoutes(private val web: Web, private val diag: DiagLog) {
 
     /** Places that fit [text], the most likely one first. Google prefers those within 50 km of the rider, but finds others too. */
     suspend fun places(key: String, text: String, near: Pair<Double, Double>): List<Place> {
-        val circle = JSONObject().put("center", point(near)).put("radius", 50_000.0)
-        val question = JSONObject().put("textQuery", text).put("pageSize", 5).put("locationBias", JSONObject().put("circle", circle))
+        val question = JSONObject().put("textQuery", text).put("pageSize", 5).put("locationBias", around(near))
         val answer = ask(key, "https://places.googleapis.com/v1/places:searchText", "places.id,places.displayName,places.formattedAddress", question, listOf(text))
         return read {
             answer.optJSONArray("places").objects().map {
                 Place(it.getString("id"), it.optJSONObject("displayName")?.optString("text").orEmpty(), it.optString("formattedAddress"))
             }
         }.ifEmpty { throw RouteException(RouteProblem.UnknownPlace) }
+    }
+
+    /** Places that fit the beginning [text] of what the rider is typing, the most likely one first. Without [near], Google goes by the internet address. */
+    suspend fun suggest(key: String, text: String, near: Pair<Double, Double>?): List<Place> {
+        val question = JSONObject().put("input", text)
+        if (near != null) question.put("locationBias", around(near)).put("origin", point(near))
+        val place = "suggestions.placePrediction"
+        val answer = ask(key, "https://places.googleapis.com/v1/places:autocomplete", "$place.placeId,$place.structuredFormat,$place.distanceMeters", question, listOf(text))
+        return read {
+            answer.optJSONArray("suggestions").objects().mapNotNull { it.optJSONObject("placePrediction") }.map {
+                val words = it.getJSONObject("structuredFormat")
+                Place(
+                    it.getString("placeId"), words.getJSONObject("mainText").getString("text"),
+                    words.optJSONObject("secondaryText")?.optString("text").orEmpty(), it.optInt("distanceMeters").takeIf { m -> m > 0 },
+                )
+            }
+        }
     }
 
     /** The ways to the last of [placeIds], through the others in their order, with live traffic. */
@@ -130,6 +147,8 @@ class BikeRoutes(private val web: Web, private val diag: DiagLog) {
             },
         )
     }
+
+    private fun around(p: Pair<Double, Double>) = JSONObject().put("circle", JSONObject().put("center", point(p)).put("radius", 50_000.0))
 
     private fun point(p: Pair<Double, Double>) = JSONObject().put("latitude", p.first).put("longitude", p.second)
 

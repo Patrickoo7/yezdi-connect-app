@@ -3,6 +3,7 @@ package com.yezdiconnect.app.ui
 import android.Manifest
 import android.location.Location
 import android.location.LocationManager
+import android.os.Looper
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
@@ -10,6 +11,7 @@ import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -37,6 +39,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.IOException
+import java.time.Duration
 
 private const val KEY = "AIzaSyA0000000000000000000000000000000"
 
@@ -49,7 +52,7 @@ class BikeRouteScreenTest {
     private val app get() = ApplicationProvider.getApplicationContext<YezdiApp>()
 
     private fun google(url: String) =
-        Web.Answer(200, javaClass.getResource(if ("places" in url) "/google/places-answer.json" else "/google/routes-answer.json")!!.readText())
+        Web.Answer(200, javaClass.getResource("/google/${if ("autocomplete" in url) "suggestions" else if ("places" in url) "places" else "routes"}-answer.json")!!.readText())
 
     @Before fun outside() {
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -104,6 +107,59 @@ class BikeRouteScreenTest {
         )
         assertTrue(compose.onAllNodesWithText("Start in Google Maps").fetchSemanticsNodes().isEmpty())
         compose.onNodeWithText("Start ride").assertIsDisplayed()
+    }
+
+    private fun type(field: String, text: String) {
+        compose.onNodeWithText(field).performTextInput(text)
+        compose.waitForIdle()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+        waitFor("Shaniwar Wada Road")
+    }
+
+    private fun gone(text: String) = assertTrue("$text is still there", compose.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty())
+
+    @Test fun `places show up while I type, one tap shows the bike routes to one of them`() {
+        app.mapKey.save(KEY)
+        compose.setContent { YezdiAppUi(app) }
+        type("Where to?", "shan")
+        shows("Shaniwar Wada", "Shaniwar Peth, Pune, Maharashtra, India", "2.4 km", "Shaniwar Peth", "Shaniwar Wada Road", "11.8 km")
+        compose.onNode(isRoot()).captureRoboImage("build/screenshots/1i-suggestions.png")
+        compose.onNodeWithText("Shaniwar Wada").performClick()
+        waitFor("Start in Google Maps")
+        gone("Shaniwar Wada Road")
+        gone("shan")
+        compose.onNodeWithText("Start in Google Maps").performClick()
+        assertEquals(
+            "https://www.google.com/maps/dir/?api=1&destination=Shaniwar%20Wada&destination_place_id=place-1&travelmode=two-wheeler&dir_action=navigate",
+            sentToGoogleMaps(),
+        )
+    }
+
+    @Test fun `one tap empties the search field`() {
+        app.mapKey.save(KEY)
+        compose.setContent { YezdiAppUi(app) }
+        compose.onNodeWithContentDescription("Clear").assertDoesNotExist()
+        type("Where to?", "shan")
+        compose.onNodeWithContentDescription("Clear").performClick()
+        compose.onNodeWithText("Where to?").assertIsDisplayed()
+        gone("Shaniwar Wada Road")
+    }
+
+    @Test fun `a stop can be picked from the suggestions too`() {
+        app.mapKey.save(KEY)
+        go("mahabaleshwar")
+        waitFor("Start in Google Maps")
+        compose.onNodeWithText("Add a stop").performScrollTo().performClick()
+        type("Stop on the way", "shan")
+        compose.onNode(isDialog()).captureRoboImage("build/screenshots/1j-suggested-stop.png")
+        compose.onNodeWithText("Shaniwar Wada Road").performClick()
+        waitFor("via Shaniwar Wada Road")
+        // Closed without a stop, the dialog leaves nothing behind.
+        compose.onNodeWithText("Add a stop").performScrollTo().performClick()
+        type("Stop on the way", "shan")
+        compose.onNodeWithText("Cancel").performClick()
+        gone("Shaniwar Peth")
+        assertTrue(app.routePlanner.suggestions.value.isEmpty())
     }
 
     @Test fun `the map shows both ways and follows my choice`() {

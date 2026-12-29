@@ -8,6 +8,7 @@ import com.yezdiconnect.app.diag.DiagLog
 import com.yezdiconnect.app.web.Web
 import kotlinx.coroutines.CompletableDeferred
 import java.io.IOException
+import java.time.Duration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -25,7 +26,9 @@ class RoutePlannerTest {
     private var ownKmPerLitre: Double? = null
     private val destinations = mutableListOf<String>()
     private val searches = mutableListOf<String>()
-    private var google: suspend (String) -> Web.Answer = { url -> Web.Answer(200, answer(if ("places" in url) "places-answer" else "routes-answer")) }
+    private val typed = mutableListOf<String>()
+    private var key: String? = "key"
+    private var google: suspend (String) -> Web.Answer = { url -> Web.Answer(200, answer(if ("autocomplete" in url) "suggestions-answer" else if ("places" in url) "places-answer" else "routes-answer")) }
 
     private fun answer(name: String) = javaClass.getResource("/google/$name.json")!!.readText()
 
@@ -33,13 +36,14 @@ class RoutePlannerTest {
         app, app.appScope,
         BikeRoutes({ url, _, json ->
             json!!.optString("textQuery").ifEmpty { null }?.let { searches += it }
+            json.optString("input").ifEmpty { null }?.let { typed += it }
             json.optJSONObject("destination")?.let {
                 val stops = json.optJSONArray("intermediates")
                 destinations += (List(stops?.length() ?: 0) { i -> stops!!.getJSONObject(i).getString("placeId") } + it.getString("placeId")).joinToString(" > ")
             }
             google(url)
         }, DiagLog()),
-        key = { "key" }, position = { position }, kmPerLitre = { ownKmPerLitre },
+        key = { key }, position = { position }, kmPerLitre = { ownKmPerLitre },
     )
 
     private fun RoutePlanner.settled(): Plan? {
@@ -52,6 +56,95 @@ class RoutePlannerTest {
     }
 
     private fun RoutePlanner.ready() = settled() as Plan.Ready
+
+    private fun pause(millis: Long = 400) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(millis))
+
+    private fun RoutePlanner.names() = suggestions.value.map { it.name }
+
+    @Test fun `suggests places once I pause, and asks only for what I've typed by then`() {
+        val planner = planner()
+        for (text in listOf("s", "sh", "sha", "shan", "shani ")) {
+            planner.typed(text)
+            pause(100)
+        }
+        assertTrue("not while I type", typed.isEmpty())
+        pause()
+        assertEquals(listOf("shani"), typed)
+        assertEquals(listOf("Shaniwar Wada", "Shaniwar Peth", "Shaniwar Wada Road"), planner.names())
+
+        planner.typed("shaniw")
+        assertEquals("the old ones stay until there are new ones", 3, planner.names().size)
+        planner.typed("sh")
+        assertEquals(emptyList<String>(), planner.names())
+        pause(1_000)
+        assertEquals("two letters are too few to ask for", listOf("shani"), typed)
+    }
+
+    @Test fun `suggestions that come late don't show up over the routes`() {
+        val slow = CompletableDeferred<Unit>()
+        val quick = google
+        google = { url -> if ("autocomplete" in url) slow.await(); quick(url) }
+        val planner = planner().apply { typed("shani"); pause(); find("shani") }
+        planner.ready()
+        slow.complete(Unit)
+        pause()
+        assertEquals(emptyList<String>(), planner.names())
+    }
+
+    @Test fun `a key that Google refuses for suggestions isn't asked again, another one is`() {
+        val quick = google
+        google = { url -> if ("autocomplete" in url && key == "key") Web.Answer(403, """{"error":{"code":403,"details":[{"reason":"API_KEY_SERVICE_BLOCKED"}]}}""") else quick(url) }
+        val planner = planner().apply { typed("shani"); pause(); typed("shaniw"); pause() }
+        assertEquals(listOf("shani"), typed)
+        assertNull("no complaint while I type", planner.plan.value)
+        assertEquals("Shaniwar Wada", planner.apply { find("shaniwar wada") }.ready().place!!.name)
+        key = "another"
+        planner.apply { typed("shaniwa"); pause() }
+        assertEquals(3, planner.names().size)
+    }
+
+    @Test fun `without internet the next letters try again, without a key nothing is asked`() {
+        val quick = google
+        google = { throw IOException() }
+        val planner = planner().apply { typed("shani"); pause() }
+        assertEquals(emptyList<String>(), planner.names())
+        google = quick
+        planner.apply { typed("shaniw"); pause() }
+        assertEquals(3, planner.names().size)
+        key = null
+        planner.apply { typed("shaniwa"); pause() }
+        assertEquals(listOf("shani", "shaniw"), typed)
+        assertEquals(emptyList<String>(), planner.names())
+    }
+
+    @Test fun `a phone that doesn't know where it is suggests places all the same`() {
+        position = null
+        assertEquals(3, planner().apply { typed("shani"); pause() }.names().size)
+    }
+
+    @Test fun `a suggested place needs no search any more`() {
+        val planner = planner().apply { typed("shani"); pause() }
+        planner.go(planner.suggestions.value.first())
+        val plan = planner.ready()
+        assertEquals("Shaniwar Wada", plan.text)
+        assertEquals("Shaniwar Peth, Pune, Maharashtra, India", plan.place!!.address)
+        assertEquals(listOf(Stop("place-1", "Shaniwar Wada")), plan.stops)
+        assertEquals(listOf("place-1"), destinations)
+        assertTrue(searches.isEmpty() && plan.otherPlaces.isEmpty() && planner.names().isEmpty())
+
+        google = { throw IOException() }
+        planner.go(Place("place-3", "Shaniwar Wada Road", ""))
+        assertEquals(Plan.Failed("Shaniwar Wada Road", RouteProblem.Offline, googleMapsAlong(listOf(Stop("place-3", "Shaniwar Wada Road")))), planner.settled())
+    }
+
+    @Test fun `a suggested stop joins the trip without a search`() {
+        val planner = planner().apply { start(Trip("Ghats", listOf(Stop("id-3", "mahabaleshwar")))); ready() }
+        planner.addStop(Place("place-1", "Shaniwar Wada", "Pune", 2_400))
+        val plan = planner.ready()
+        assertEquals(listOf(Stop("place-1", "Shaniwar Wada"), Stop("id-3", "mahabaleshwar")), plan.stops)
+        assertEquals("Pune", plan.found["place-1"]!!.address)
+        assertTrue(searches.isEmpty())
+    }
 
     @Test fun `offers the really fastest way and the one that saves fuel`() {
         val plan = planner().apply { find("shaniwar wada") }.ready()

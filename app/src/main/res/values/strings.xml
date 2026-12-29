@@ -271,6 +271,7 @@
     <string name="save">Save</string>
     <string name="cancel">Cancel</string>
     <string name="close">Close</string>
+    <string name="clear">Clear</string>
     <string name="done">Done</string>
     <string name="stat_rpm">RPM</string>
     <string name="stat_battery">Battery</string>

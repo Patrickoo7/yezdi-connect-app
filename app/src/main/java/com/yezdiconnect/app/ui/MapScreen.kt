@@ -62,6 +62,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yezdiconnect.app.R
 import com.yezdiconnect.app.YezdiApp
 import com.yezdiconnect.app.map.Plan
+import com.yezdiconnect.app.map.RoutePlanner
 import com.yezdiconnect.app.map.Trip
 import com.yezdiconnect.app.map.googleMapsAlong
 import com.yezdiconnect.app.map.googleMapsTo
@@ -109,7 +110,7 @@ fun MapScreen(app: YezdiApp) {
     }
     val directions = @Composable {
         // Google only gives bike routes to an app with a key. Without one, its own app does everything.
-        NavigateBar(onGo = { if (hasKey) app.routePlanner.find(it) else context.openGoogleMaps(googleMapsTo(it)) })
+        NavigateBar(app.routePlanner, onGo = { if (hasKey) app.routePlanner.find(it) else context.openGoogleMaps(googleMapsTo(it)) })
         val turn = maneuver
         if (turn != null) ManeuverCard(turn)
         else if (plan == null && trips.isNotEmpty()) {
@@ -279,13 +280,26 @@ private fun PlacesDialog(trips: List<Trip>, onRemove: (Trip) -> Unit, onDismiss:
     )
 }
 
+/** The search field: suggests places while the rider types. Go looks for what they typed. */
 @Composable
-private fun NavigateBar(onGo: (String) -> Unit) {
+private fun NavigateBar(planner: RoutePlanner, onGo: (String) -> Unit) {
     val focus = LocalFocusManager.current
+    val suggestions by planner.suggestions.collectAsStateWithLifecycle()
     var destination by rememberSaveable { mutableStateOf("") }
+    // The dialog for a stop asks for suggestions too. Those don't belong here.
+    var typing by rememberSaveable { mutableStateOf(false) }
+    fun type(text: String) {
+        destination = text
+        typing = true
+        planner.typed(text)
+    }
+    fun done() {
+        typing = false
+        focus.clearFocus() // puts the keyboard away
+    }
     val go = {
         if (destination.isNotBlank()) {
-            focus.clearFocus() // puts the keyboard away
+            done()
             onGo(destination.trim())
         }
     }
@@ -299,11 +313,14 @@ private fun NavigateBar(onGo: (String) -> Unit) {
     ) {
         OutlinedTextField(
             value = destination,
-            onValueChange = { destination = it },
+            onValueChange = ::type,
             modifier = Modifier.weight(1f),
             singleLine = true,
             shape = MaterialTheme.shapes.small,
             placeholder = { Text(stringResource(R.string.where_to), color = YezdiColors.Muted) },
+            trailingIcon = if (destination.isEmpty()) null else {
+                { IconButton({ type("") }) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.clear), tint = YezdiColors.Muted) } }
+            },
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = YezdiColors.SurfaceHigh,
                 unfocusedContainerColor = YezdiColors.SurfaceHigh,
@@ -320,5 +337,14 @@ private fun NavigateBar(onGo: (String) -> Unit) {
             shape = MaterialTheme.shapes.small,
             colors = ButtonDefaults.buttonColors(containerColor = YezdiColors.Accent, contentColor = YezdiColors.OnAccent),
         ) { Text(stringResource(R.string.navigate), style = MaterialTheme.typography.labelLarge) }
+    }
+    if (typing && suggestions.isNotEmpty()) {
+        SurfaceCard {
+            Places(suggestions) {
+                destination = it.name
+                done()
+                planner.go(it)
+            }
+        }
     }
 }

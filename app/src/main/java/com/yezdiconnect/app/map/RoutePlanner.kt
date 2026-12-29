@@ -5,11 +5,13 @@ import android.net.Uri
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** What the rider sees between typing a destination and starting Google Maps. [text] is what they typed. */
 sealed interface Plan {
@@ -63,9 +65,42 @@ class RoutePlanner(
     val plan: StateFlow<Plan?> = _plan.asStateFlow()
     private var search: Job? = null
 
+    private val _suggestions = MutableStateFlow<List<Place>>(emptyList())
+    /** Places that fit what the rider is typing. */
+    val suggestions: StateFlow<List<Place>> = _suggestions.asStateFlow()
+    private var typing: Job? = null
+    /** A key that Google doesn't suggest places for. */
+    private var refused: String? = null
+
+    /** [text] is all that the rider has typed so far. Asks Google once they pause: its free key is good for 100 questions a day. */
+    fun typed(text: String) {
+        typing?.cancel()
+        val start = text.trim()
+        val key = key()
+        if (start.length < 3 || key == null || key == refused) {
+            _suggestions.value = emptyList()
+            return
+        }
+        typing = scope.launch(Dispatchers.Main.immediate) {
+            delay(400)
+            _suggestions.value = try {
+                routes.suggest(key, start, withTimeoutOrNull(1_000) { position() })
+            } catch (e: RouteException) {
+                // Says nothing while the rider types: Go still works, and shows what is wrong.
+                if (e.problem != RouteProblem.Offline && e.problem != RouteProblem.NoAnswer) refused = key
+                emptyList()
+            }
+        }
+    }
+
     fun find(text: String) = search(text, { Plan.Failed(text, it, googleMapsTo(text)) }) { key, from ->
         val places = routes.places(key, text, from)
         Goal(text, listOf(Stop(places.first().id, text)), places.associateBy { it.id }, places.drop(1))
+    }
+
+    /** To a suggested [place], which needs no search any more. */
+    fun go(place: Place) = Stop(place.id, place.name).let { stop ->
+        search(place.name, { Plan.Failed(place.name, it, googleMapsAlong(listOf(stop))) }) { _, _ -> Goal(place.name, listOf(stop), mapOf(place.id to place)) }
     }
 
     fun start(trip: Trip) = search(trip.name, { Plan.Failed(trip.name, it, googleMapsAlong(trip.stops)) }) { _, _ -> Goal(trip.name, trip.stops) }
@@ -76,10 +111,12 @@ class RoutePlanner(
     }
 
     /** Adds what the rider typed as the last stop before the destination. */
-    fun addStop(text: String) = change { now, key, from ->
-        val place = routes.places(key, text, from).first()
-        Goal(now.text, now.stops.dropLast(1) + Stop(place.id, text) + now.stops.last(), now.found + (place.id to place), now.otherPlaces)
-    }
+    fun addStop(text: String) = change { now, key, from -> now.through(routes.places(key, text, from).first(), text) }
+
+    fun addStop(place: Place) = change { now, _, _ -> now.through(place, place.name) }
+
+    private fun Plan.Ready.through(place: Place, label: String) =
+        Goal(text, stops.dropLast(1) + Stop(place.id, label) + stops.last(), found + (place.id to place), otherPlaces)
 
     fun removeStop(index: Int) = change { now, _, _ -> Goal(now.text, now.stops.filterIndexed { n, _ -> n != index }, now.found, now.otherPlaces) }
 
@@ -103,6 +140,7 @@ class RoutePlanner(
 
     private fun search(text: String, failed: (RouteProblem) -> Plan, goal: suspend (String, Pair<Double, Double>) -> Goal) {
         search?.cancel()
+        typed("")
         _plan.value = Plan.Searching(text)
         // On the main thread, so that the answer to an old search can't slip in after a new one.
         search = scope.launch(Dispatchers.Main.immediate) {
