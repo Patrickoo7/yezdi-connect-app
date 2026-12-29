@@ -66,15 +66,18 @@ object DiagReport {
         val file = File(dir, "yezdi-diagnostics-${stamp(System.currentTimeMillis(), "yyyyMMdd-HHmmss")}.txt")
         file.writeText(build(app))
         app.diag.log("APP", "Shared diagnostics (${file.length()} bytes)")
-        shareFile(context, file, "Yezdi Connect diagnostics")
+        shareFiles(context, listOf(file), "Yezdi Connect diagnostics")
     }
 
-    /** Opens the share sheet for one of the app's own files (diagnostics or a bike recording). */
-    fun shareFile(context: Context, file: File, title: String) {
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-        val send = Intent(Intent.ACTION_SEND)
-            .setType("text/plain")
-            .putExtra(Intent.EXTRA_STREAM, uri)
+    /** Opens the share sheet for the app's own files (diagnostics or bike recordings). */
+    fun shareFiles(context: Context, files: List<File>, title: String) {
+        val uris = files.map { FileProvider.getUriForFile(context, "${context.packageName}.files", it) }
+        val send = if (uris.size == 1) {
+            Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris.single())
+        } else {
+            Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+        }
+        send.setType("text/plain")
             .putExtra(Intent.EXTRA_SUBJECT, title)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         val chooser = Intent.createChooser(send, title)

@@ -86,6 +86,9 @@ class BikeRecorder(private val context: Context, private val scope: CoroutineSco
     @Volatile private var generation = 0L
     private var pairingRequested = false
 
+    /** The saved recording files, newest first. */
+    fun recordings(): List<File> = File(context.filesDir, "recordings").listFiles().orEmpty().sortedByDescending { it.lastModified() }
+
     fun start(device: BluetoothDevice) {
         stop("Restarted")
         val gen = ++generation
@@ -296,8 +299,8 @@ class BikeRecorder(private val context: Context, private val scope: CoroutineSco
     /** Opens the recording file, unless this recording ([gen]) was already stopped. */
     private fun openFile(now: Long, device: BluetoothDevice, name: String, gen: Long): File? {
         val dir = File(context.filesDir, "recordings").apply { mkdirs() }
-        // Keep the 5 newest recordings.
-        dir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(4)?.forEach { it.delete() }
+        // Keep the 20 newest recordings, this one included: every failed try makes one too.
+        recordings().drop(19).forEach { it.delete() }
         val f = File(dir, "bike-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date(now))}.txt")
         synchronized(lock) {
             if (gen != generation) return null

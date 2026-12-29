@@ -67,7 +67,7 @@ fun RecorderScreen(app: YezdiApp) {
     val needsPairing by rec.needsPairing.collectAsStateWithLifecycle()
     val lastMarker by rec.lastMarker.collectAsStateWithLifecycle()
     var picking by remember { mutableStateOf(false) }
-    val share = { file: File -> DiagReport.shareFile(context, file, "Yezdi bike recording") }
+    val share = { files: List<File> -> DiagReport.shareFiles(context, files, "Yezdi bike recording") }
 
     val busy = state is RecorderState.Recording || state is RecorderState.Connecting
     val awake = if (busy) Modifier.keepScreenOn() else Modifier
@@ -100,7 +100,7 @@ fun RecorderScreen(app: YezdiApp) {
                 MarkerGrid(onMark = rec::mark)
                 PrimaryButton(stringResource(R.string.rec_stop_share), onClick = {
                     rec.stop()
-                    share(s.file)
+                    share(listOf(s.file))
                 })
             }
             is RecorderState.Finished -> {
@@ -110,7 +110,7 @@ fun RecorderScreen(app: YezdiApp) {
                         stringResource(R.string.rec_saved_detail, s.notifications, s.reason),
                         style = MaterialTheme.typography.bodySmall, color = YezdiColors.Muted,
                     )
-                    PrimaryButton(stringResource(R.string.rec_share), onClick = { share(s.file) }, modifier = Modifier.padding(top = 14.dp))
+                    PrimaryButton(stringResource(R.string.rec_share), onClick = { share(listOf(s.file)) }, modifier = Modifier.padding(top = 14.dp))
                     TextButton(onClick = { picking = true }, modifier = Modifier.padding(top = 4.dp)) {
                         Text(stringResource(R.string.rec_again), color = YezdiColors.Accent)
                     }
@@ -122,13 +122,24 @@ fun RecorderScreen(app: YezdiApp) {
                     Text(s.message, style = MaterialTheme.typography.bodyMedium, color = YezdiColors.Error, modifier = Modifier.padding(top = 4.dp))
                     PrimaryButton(stringResource(R.string.obd_try_again), onClick = { picking = true }, modifier = Modifier.padding(top = 14.dp))
                     s.file?.let { f ->
-                        TextButton(onClick = { share(f) }, modifier = Modifier.padding(top = 4.dp)) {
+                        TextButton(onClick = { share(listOf(f)) }, modifier = Modifier.padding(top = 4.dp)) {
                             Text(stringResource(R.string.rec_share), color = YezdiColors.Accent)
                         }
                     }
                 }
                 StepsCard()
             }
+        }
+
+        // Earlier recordings stay reachable, also after "Record again" or once Android has closed the app.
+        if (state !is RecorderState.Recording && state !is RecorderState.Connecting) {
+            val saved = remember(state) { rec.recordings() }
+            val current = when (val s = state) {
+                is RecorderState.Finished -> s.file
+                is RecorderState.Failed -> s.file
+                else -> null
+            }
+            if (saved.any { it != current }) SecondaryButton(stringResource(R.string.rec_share_all), onClick = { share(saved) })
         }
 
         if (needsPairing) NoticeBox(stringResource(R.string.rec_needs_pairing))

@@ -169,6 +169,7 @@
     <string name="rec_saved">Recording saved</string>
     <string name="rec_saved_detail">%1$d messages recorded. %2$s.</string>
     <string name="rec_share">Share recording</string>
+    <string name="rec_share_all">Share all saved recordings</string>
     <string name="rec_again">Record again</string>
     <string name="rec_needs_pairing">The bike asked to be paired. Accept the pairing request (enter the PIN if asked; it may show on the bike\'s display), then start the recording again. Please note where you found the PIN.</string>
     <string name="rec_what_bike_sends">What the bike sends</string>
