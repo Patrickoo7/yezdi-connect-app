@@ -121,8 +121,11 @@ to a project that has billing turned on.
 
 1. On a computer, open console.cloud.google.com and sign in.
 2. Project list (top bar) -> New project -> name it "Yezdi Connect" -> Create.
-3. Menu -> Billing -> link a billing account. A credit card is safest: many
-   Indian debit cards are refused, and UPI only works for companies.
+3. Menu -> Billing -> link a billing account (country India, Individual).
+   A credit card is safest: debit cards often don't work, and UPI is only
+   for companies. Google also asks you to verify your identity.
+   If it says Google Maps isn't available for this account, stop and send
+   me a screenshot.
    For peace of mind: Billing -> Budgets & alerts -> create a small budget
    (e.g. Rs 100) with email alerts.
 4. Menu -> APIs & Services -> Library -> search "Maps SDK for Android" ->
