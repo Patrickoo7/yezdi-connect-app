@@ -4,6 +4,7 @@ import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothGattService
 import android.bluetooth.BluetoothProfile
 import android.os.Looper
@@ -32,6 +33,7 @@ import org.robolectric.annotation.RealObject
 import org.robolectric.shadows.ShadowBluetoothGatt
 import java.time.Duration
 import java.time.LocalTime
+import java.util.UUID
 
 /** The bike's side of the connection: notes every write and confirms it, as the bike does. */
 @Implements(BluetoothGatt::class)
@@ -46,18 +48,57 @@ class BikeGatt : ShadowBluetoothGatt() {
         return true
     }
 
+    @Suppress("DEPRECATION")
+    @Implementation
+    override fun readCharacteristic(characteristic: BluetoothGattCharacteristic): Boolean {
+        val id = characteristic.uuid.toString().takeLast(4)
+        read += id
+        if (silent) return true
+        characteristic.value = bytes(values[id] ?: "00 00 00 00")
+        gattCallback.onCharacteristicRead(gatt, characteristic, BluetoothGatt.GATT_SUCCESS)
+        return true
+    }
+
+    @Suppress("DEPRECATION")
+    @Implementation
+    override fun writeDescriptor(descriptor: BluetoothGattDescriptor): Boolean {
+        subscribed += "${descriptor.characteristic.uuid.toString().takeLast(4)}: ${GattText.hex(descriptor.value)}"
+        gattCallback.onDescriptorWrite(gatt, descriptor, BluetoothGatt.GATT_SUCCESS)
+        return true
+    }
+
     companion object {
         val written = mutableListOf<String>()
         var answer = BluetoothGatt.GATT_SUCCESS
+        val read = mutableListOf<String>()
+        val subscribed = mutableListOf<String>()
+        /** What the bike answers when it is read. */
+        val values = mutableMapOf<String, String>()
+        /** Whether it leaves every read without an answer. */
+        var silent = false
 
-        /** Every service and characteristic that the rider's bike lists and that can be written. */
+        fun reset() {
+            listOf(written, read, subscribed).forEach { it.clear() }
+            values.clear()
+            silent = false
+            answer = BluetoothGatt.GATT_SUCCESS
+        }
+
+        fun bytes(hex: String) = hex.split(' ').map { it.toInt(16).toByte() }.toByteArray()
+
+        /** Every service and characteristic that the rider's bike lists. */
         fun services(): List<BluetoothGattService> = mapOf(
-            0x8100 to listOf(0x8110), 0x8200 to listOf(0x8210, 0x8220, 0x8230), 0x8300 to listOf(0x8310), 0x8500 to listOf(0x8510),
-            0x8600 to listOf(0x8620), 0x9000 to listOf(0x9100, 0x9200, 0x9300),
+            0x8100 to listOf(0x8110), 0x8200 to listOf(0x8210, 0x8220, 0x8230), 0x8300 to listOf(0x8310),
+            0x8400 to listOf(0x8410, 0x8420, 0x8430, 0x8440, 0x8450, 0x8460, 0x8470, 0x8480), 0x8500 to listOf(0x8510),
+            0x8600 to listOf(0x8610, 0x8620), 0x9000 to listOf(0x9100, 0x9200, 0x9300),
         ).map { (service, characteristics) ->
             BluetoothGattService(BikeUuids.of(service), BluetoothGattService.SERVICE_TYPE_PRIMARY).apply {
                 for (c in characteristics) {
-                    addCharacteristic(BluetoothGattCharacteristic(BikeUuids.of(c), BluetoothGattCharacteristic.PROPERTY_WRITE, BluetoothGattCharacteristic.PERMISSION_WRITE))
+                    val speaks = service == 0x8400 || c == 0x8610
+                    val properties = if (speaks) BluetoothGattCharacteristic.PROPERTY_READ or BluetoothGattCharacteristic.PROPERTY_INDICATE else BluetoothGattCharacteristic.PROPERTY_WRITE
+                    val characteristic = BluetoothGattCharacteristic(BikeUuids.of(c), properties, BluetoothGattCharacteristic.PERMISSION_WRITE)
+                    if (speaks) characteristic.addDescriptor(BluetoothGattDescriptor(UUID.fromString("00002902-0000-1000-8000-00805f9b34fb"), BluetoothGattDescriptor.PERMISSION_WRITE))
+                    addCharacteristic(characteristic)
                 }
             }
         }
@@ -82,8 +123,7 @@ class BikeDashTest {
         shadowOf(bike).setName("MY YEZDI")
         val headset = adapter.getRemoteDevice("00:11:22:33:44:66").also { shadowOf(it).setName("Headset") }
         shadowOf(adapter).setBondedDevices(linkedSetOf(headset, bike))
-        BikeGatt.written.clear()
-        BikeGatt.answer = BluetoothGatt.GATT_SUCCESS
+        BikeGatt.reset()
     }
 
     @After fun `nothing else on the bike is ever written`() {
@@ -155,11 +195,11 @@ class BikeDashTest {
         assertEquals(leftOnDash, written().drop(1))
     }
 
-    @Test fun `when navigation ends the arrow goes at once, the connection 10 seconds later`() {
+    @Test fun `when navigation ends the arrow goes at once, the connection a minute later`() {
         dash.showManeuver(left); bikeAnswers(); written()
         dash.clear(); pass()
         assertEquals(nothingOnDash, written())
-        pass(9)
+        pass(59)
         assertFalse(closed(connections[0]))
         pass(2)
         assertTrue(closed(connections[0]))
@@ -207,10 +247,139 @@ class BikeDashTest {
         shadowOf(adapter).setBondedDevices(emptySet())
         dash.showManeuver(left); pass(60)
         assertEquals(0, connections.size)
-        assertEquals(DashState.Off, dash.state.value)
+        assertEquals(DashState.NoBike, dash.state.value)
         shadowOf(adapter).setBondedDevices(setOf(bike)) // Bluetooth was only just switched on
-        dash.showManeuver(leftNearer)
+        pass(5)
         assertEquals(1, connections.size)
+        assertEquals(DashState.Searching, dash.state.value)
+    }
+
+    // --- the bike's own numbers ---
+
+    private fun watch(on: Boolean = true, who: Watcher = Watcher.BikeTab) {
+        dash.watch(who, on)
+        pass()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun says(address: Int, hex: String) {
+        val gatt = connections.last()
+        val characteristic = gatt.getService(BikeUuids.of(0x8400)).getCharacteristic(BikeUuids.of(address))
+        characteristic.value = BikeGatt.bytes(hex)
+        shadowOf(gatt).gattCallback.onCharacteristicChanged(gatt, characteristic)
+        pass()
+    }
+
+    private val live get() = dash.live.value
+
+    @Test fun `with the Bike tab open it listens to the bike, reads the rest, and writes nothing`() {
+        watch()
+        assertEquals(1, connections.size)
+        assertNull(live)
+        bikeAnswers()
+        assertEquals(DashState.Connected, dash.state.value)
+        assertEquals("02 00 asks for messages that Android confirms", listOf("8410", "8420", "8430", "8440", "8460", "8470").map { "$it: 02 00" }, BikeGatt.subscribed)
+        says(0x8410, "1B 00")
+        says(0x8420, "0E C5")
+        assertEquals(27 to 3_781, live!!.speedKmh to live!!.rpm)
+        assertNull("zeros so far", live!!.fuelBars)
+        BikeGatt.values += mapOf("8430" to "05 03 01", "8440" to "00 3E 8D 00", "8460" to "00 01 00 00 00 7E", "8470" to "16 00 70")
+        pass(4)
+        assertEquals("27 km/h, 3781 rpm, gear 3 (may be old), fuel 5, 22 km/l, range 112 km, odometer 1601.3 km, 12.6 V, lamps: Engine", live.toString())
+        assertEquals(emptyList<String>(), written())
+    }
+
+    @Test fun `it asks for the gear every second, and for the others in turn`() {
+        watch(); bikeAnswers(); BikeGatt.read.clear()
+        pass(6)
+        assertEquals(6, BikeGatt.read.count { it == "8430" })
+        assertEquals(listOf(2, 2, 2), listOf("8440", "8460", "8470").map { id -> BikeGatt.read.count { it == id } })
+    }
+
+    @Test fun `turns and numbers share one connection`() {
+        watch(); bikeAnswers()
+        dash.showManeuver(left); pass()
+        assertEquals(listOf("8510: 12 05 31") + leftOnDash, written())
+        dash.clear(); pass()
+        assertEquals(nothingOnDash, written())
+        pass(300)
+        assertEquals("the tab is still open", 1, connections.size)
+        assertFalse(closed(connections[0]))
+    }
+
+    @Test fun `the bike is only asked while someone wants to know`() {
+        dash.showManeuver(left); bikeAnswers(); pass(10)
+        assertEquals(emptyList<String>(), BikeGatt.read + BikeGatt.subscribed)
+        assertNull(live)
+        watch(who = Watcher.Ride)
+        watch()
+        says(0x8410, "1B 00")
+        watch(false)
+        assertEquals("the ride goes on", 27, live!!.speedKmh)
+        watch(false, Watcher.Ride)
+        BikeGatt.read.clear()
+        pass(10)
+        assertNull(live)
+        assertEquals(emptyList<String>(), BikeGatt.read)
+        assertFalse("there are still turns to show", closed(connections[0]))
+        assertEquals(1, connections.size)
+    }
+
+    @Test fun `silence makes the numbers old, the next message new again`() {
+        watch(); bikeAnswers()
+        says(0x8410, "1B 00")
+        pass(3)
+        assertFalse(live!!.stale)
+        pass(2)
+        assertTrue(live!!.stale)
+        says(0x8410, "1C 00")
+        assertFalse(live!!.stale)
+    }
+
+    @Test fun `who looks at another tab for less than a minute keeps the connection`() {
+        watch(); bikeAnswers()
+        watch(false); pass(50)
+        watch(); pass(120)
+        assertEquals(1, connections.size)
+        assertEquals(DashState.Connected, dash.state.value)
+        watch(false); pass(61)
+        assertTrue(closed(connections[0]))
+        assertEquals(DashState.Off, dash.state.value)
+    }
+
+    @Test fun `a lost connection takes the numbers with it, and comes back by itself`() {
+        watch(); bikeAnswers()
+        says(0x8410, "1B 00")
+        answer(8, BluetoothProfile.STATE_DISCONNECTED)
+        assertNull(live)
+        pass(5)
+        bikeAnswers()
+        says(0x8410, "1C 00")
+        assertEquals(28, live!!.speedKmh)
+    }
+
+    @Test fun `a turn left over from a broken connection goes when the bike is there again`() {
+        dash.showManeuver(left); bikeAnswers()
+        answer(8, BluetoothProfile.STATE_DISCONNECTED)
+        dash.clear(); written()
+        watch(); pass(5); bikeAnswers()
+        assertEquals(nothingOnDash, written().drop(1))
+    }
+
+    @Test fun `a turn reaches the dash also when the bike leaves a question open`() {
+        BikeGatt.silent = true
+        watch(); bikeAnswers()
+        dash.showManeuver(left); pass(5)
+        assertEquals(leftOnDash, written().drop(1))
+    }
+
+    @Test fun `the diagnostics show each new slow value once, and how it came`() {
+        watch(); bikeAnswers()
+        BikeGatt.values["8430"] = "05 03 01"
+        pass(10)
+        says(0x8430, "05 04")
+        says(0x8410, "1B 00")
+        assertEquals(listOf("8430 05 03 01 (read)", "8430 05 04 (sent)"), app.diag.lines().filter { " BIKE" in it }.map { it.substringAfter("BIKE").trim() })
     }
 
     @Test fun `a refused message doesn't stop the next turn, and the reason is in the diagnostics once`() {

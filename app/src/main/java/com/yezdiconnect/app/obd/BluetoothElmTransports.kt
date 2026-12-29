@@ -13,6 +13,7 @@ import android.bluetooth.BluetoothStatusCodes
 import android.content.Context
 import android.os.Build
 import com.yezdiconnect.app.ble.GattText
+import com.yezdiconnect.app.ble.subscribe
 import com.yezdiconnect.app.ble.write
 import com.yezdiconnect.app.protocol.BikeUuids
 import kotlinx.coroutines.CompletableDeferred
@@ -149,22 +150,9 @@ class BleElmTransport private constructor(
                 ?: throw ObdTimeoutException("The adapter didn't confirm a write in time.")
         }
 
-        @Suppress("DEPRECATION")
         suspend fun enableNotifications(gatt: BluetoothGatt, ch: BluetoothGattCharacteristic) {
-            gatt.setCharacteristicNotification(ch, true)
-            val cccd = ch.getDescriptor(CCCD) ?: return
-            val value = if (ch.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY != 0) {
-                BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
-            } else {
-                BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
-            }
             descriptorWritten = CompletableDeferred()
-            val started = if (Build.VERSION.SDK_INT >= 33) {
-                gatt.writeDescriptor(cccd, value) == BluetoothStatusCodes.SUCCESS
-            } else {
-                cccd.value = value
-                gatt.writeDescriptor(cccd)
-            }
+            val started = gatt.subscribe(ch) ?: return
             if (!started) throw ObdException("Couldn't turn on the adapter's replies.")
             val status = withTimeoutOrNull(3_000) { descriptorWritten.await() }
                 // Android repeats the write while its pairing question is open, so this can end first.
@@ -179,7 +167,6 @@ class BleElmTransport private constructor(
     }
 
     companion object {
-        private val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
         /** Generic Access, Generic Attribute, Device Information, Battery: never the data channel. */
         private val standardServices = setOf("1800", "1801", "180a", "180f")
 

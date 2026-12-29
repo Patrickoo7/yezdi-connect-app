@@ -1,7 +1,5 @@
 package com.yezdiconnect.app.ui
 
-import android.content.Intent
-import android.provider.Settings
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -63,6 +61,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yezdiconnect.app.R
 import com.yezdiconnect.app.YezdiApp
 import com.yezdiconnect.app.ble.DeviceScanner
+import com.yezdiconnect.app.dash.BikeLive
+import com.yezdiconnect.app.dash.DashState
+import com.yezdiconnect.app.dash.Lamp
+import com.yezdiconnect.app.dash.Watcher
 import com.yezdiconnect.app.diag.DiagReport
 import com.yezdiconnect.app.obd.BikeCheck
 import com.yezdiconnect.app.obd.FaultCodes
@@ -81,12 +83,24 @@ import kotlinx.coroutines.launch
 /** While riding, the riding panel fills the screen and the check-up is below it. Otherwise the check-up comes first. */
 @Composable
 fun BikeScreen(app: YezdiApp, onOpenRecorder: () -> Unit = {}) {
+    val context = LocalContext.current
     val state by app.obd.state.collectAsStateWithLifecycle()
-    val live by app.obd.live.collectAsStateWithLifecycle()
+    val adapter by app.obd.live.collectAsStateWithLifecycle()
+    val dash by app.dash.state.collectAsStateWithLifecycle()
+    val bike by app.dash.live.collectAsStateWithLifecycle()
+    // An adapter asks the engine computer itself, several times a second.
+    val live = adapter ?: bike?.asObd()
     val codes by app.obd.faultCodes.collectAsStateWithLifecycle()
     val ride by app.rideRecorder.live.collectAsStateWithLifecycle()
     var showPicker by remember { mutableStateOf(false) }
     var showGuide by remember { mutableStateOf(false) }
+    var allowed by remember { mutableStateOf(Permissions.hasBluetooth(context)) }
+    LifecycleResumeEffect(Unit) {
+        allowed = Permissions.hasBluetooth(context)
+        app.dash.watch(Watcher.BikeTab, true)
+        onPauseOrDispose { app.dash.watch(Watcher.BikeTab, false) }
+    }
+    val allow = withBluetooth { allowed = true }
     // The engine runs or the bike moves. One late reply must not end the riding view, so silence only does so after 5 s.
     val active = BikeCheck.isRiding(live, recording = false)
     val silent = live?.stale == true
@@ -105,20 +119,20 @@ fun BikeScreen(app: YezdiApp, onOpenRecorder: () -> Unit = {}) {
         // Back at the top whenever the view switches, so the riding view is there without a tap.
         val scroll = rememberSaveable(riding, saver = ScrollState.Saver) { ScrollState(0) }
         Column(Modifier.fillMaxSize().verticalScroll(scroll), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (riding) RidingView(state, live, ride, Modifier.fillMaxWidth().heightIn(min = visible))
+            if (riding) RidingView(state, live, bike, ride, Modifier.fillMaxWidth().heightIn(min = visible))
             Column(Modifier.windowInsetsPadding(sideInsets()).widthIn(max = 600.dp).padding(horizontal = 16.dp, vertical = 24.dp)) {
                 when (val s = state) {
-                    ObdState.Idle -> NotConnected(app, codes, riding, onFind = { showPicker = true }, onHelp = { showGuide = true })
+                    ObdState.Idle -> OwnNumbers(bike, dash, riding, onAllow = allow.takeUnless { allowed })
                     is ObdState.Connecting -> Connecting(s, onCancel = app.obd::disconnect)
-                    is ObdState.Connected -> CheckUp(live, codes, showRanges = !riding, onRead = app.obd::readFaultCodes)
+                    is ObdState.Connected -> CheckUp(adapter, codes, showRanges = !riding, onRead = app.obd::readFaultCodes)
                     is ObdState.Failed -> AdapterFailed(app, s, codes, riding, onFind = { showPicker = true }, onHelp = { showGuide = true })
                 }
                 Fuel(app)
                 LastRide(app)
-                (state as? ObdState.Connected)?.let { Adapter(it, live, onDisconnect = app.obd::disconnect) }
+                if (state == ObdState.Idle) AdapterForCodes(app, codes, onFind = { showPicker = true }, onHelp = { showGuide = true })
+                (state as? ObdState.Connected)?.let { Adapter(it, adapter, onDisconnect = app.obd::disconnect) }
                 Section(stringResource(R.string.section_bike_bluetooth)) {
-                    Dash(app)
-                    Text(stringResource(R.string.bike_not_shown_yet), Modifier.padding(top = 24.dp), style = MaterialTheme.typography.bodyMedium, color = YezdiColors.Muted)
+                    Dash(app, bikeFound = dash != DashState.NoBike)
                     SecondaryButton(stringResource(R.string.rec_open), onOpenRecorder, Modifier.padding(top = 16.dp))
                 }
             }
@@ -129,32 +143,27 @@ fun BikeScreen(app: YezdiApp, onOpenRecorder: () -> Unit = {}) {
     if (showGuide) ObdGuideSheet(onDismiss = { showGuide = false })
 }
 
-/** Google Maps' turns on the bike's dash: how it works, and what is still missing for it. */
+/** Google Maps' turns on the bike's dash: how it works, and the test for its arrows. */
 @Composable
-private fun Dash(app: YezdiApp) {
-    val context = LocalContext.current
+private fun Dash(app: YezdiApp, bikeFound: Boolean) {
     var testing by rememberSaveable { mutableStateOf(false) }
-    val test = withBluetooth { testing = true }
     val tested by app.dash.arrows.tested.collectAsStateWithLifecycle()
-    // Looked up again after coming back from the phone's Bluetooth settings.
-    var unpaired by remember { mutableStateOf(false) }
-    LifecycleResumeEffect(Unit) {
-        unpaired = Permissions.hasBluetooth(context) && app.dash.bike() == null
-        onPauseOrDispose {}
-    }
-    val how = if (unpaired) R.string.dash_unpaired else if (tested) R.string.dash_how else R.string.dash_how_untested
-    Text(stringResource(how), style = MaterialTheme.typography.bodyMedium, color = YezdiColors.Muted)
-    val button = Modifier.padding(top = 16.dp)
-    if (unpaired) {
-        SecondaryButton(stringResource(R.string.dash_open_bluetooth), { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }, button)
-    } else {
-        SecondaryButton(stringResource(R.string.dash_test), test, button)
-    }
+    Text(
+        stringResource(if (tested) R.string.dash_how else R.string.dash_how_untested),
+        style = MaterialTheme.typography.bodyMedium, color = YezdiColors.Muted,
+    )
+    if (bikeFound) SecondaryButton(stringResource(R.string.dash_test), { testing = true }, Modifier.padding(top = 16.dp))
     if (testing) ArrowTestSheet(app, onDismiss = { testing = false })
 }
 
+/** Speed and revs from the bike's own Bluetooth, in the form of an adapter's. */
+private fun BikeLive.asObd() = ObdLive(
+    listOfNotNull(speedKmh?.let { ObdPid.SPEED to it.toDouble() }, rpm?.let { ObdPid.RPM to it.toDouble() }).toMap(),
+    batteryVolts = null, fuelRate = null, tripKm = 0.0, tripLitres = 0.0, stale = stale,
+)
+
 @Composable
-private fun RidingView(state: ObdState, live: ObdLive?, ride: LiveRide?, modifier: Modifier) {
+private fun RidingView(state: ObdState, live: ObdLive?, bike: BikeLive?, ride: LiveRide?, modifier: Modifier) {
     // The clock goes on while GPS is silent.
     val now by produceState(System.currentTimeMillis()) {
         while (true) {
@@ -172,16 +181,24 @@ private fun RidingView(state: ObdState, live: ObdLive?, ride: LiveRide?, modifie
         }
     }
     val verdict = BikeCheck.ridingWarning(live, batteryLasts)
+    // With the engine off, the lamps only show that they work.
+    val lamps = bike?.lamps.orEmpty().takeIf { BikeCheck.isRunning(live) }.orEmpty()
     val warning = when {
-        verdict == Verdict.EngineTooHot -> RidingWarning(stringResource(R.string.health_too_hot_riding), stop = true)
+        verdict == Verdict.EngineTooHot || Lamp.Heat in lamps -> RidingWarning(stringResource(R.string.health_too_hot_riding), stop = true)
         verdict != null -> RidingWarning(headlineFor(verdict), stop = false)
         ride != null && state is ObdState.Failed -> RidingWarning(stringResource(R.string.banner_obd_failed), stop = false)
+        Lamp.Fuel in lamps -> RidingWarning(stringResource(R.string.own_low_fuel), stop = false)
         else -> null
     }
     val given = live?.values.orEmpty()
     val readings = buildList {
         // An old reading keeps its row, with a dash, so that one late reply moves nothing.
         if (ObdPid.COOLANT_TEMP in given) add(Reading(stringResource(R.string.stat_engine), number(BikeCheck.fresh(live, ObdPid.COOLANT_TEMP)), "°C"))
+        if (bike != null) {
+            bike.gear?.let { add(Reading(stringResource(R.string.stat_gear), if (it == 0) "N" else "$it", "")) }
+            add(fuel(bike))
+            add(range(bike))
+        }
         if (live?.volts != null || ObdPid.MODULE_VOLTAGE in given) add(Reading(stringResource(R.string.stat_battery), number(live?.volts, 1), "V"))
         live?.tripKmPerLitre?.let { add(Reading(stringResource(R.string.stat_trip_economy), number(it), "km/l")) }
         ride?.let {
@@ -191,7 +208,8 @@ private fun RidingView(state: ObdState, live: ObdLive?, ride: LiveRide?, modifie
                 add(Reading(stringResource(R.string.stat_max_speed), number(it.maxSpeedKmh), "km/h"))
             }
         }
-    }
+        if (bike != null) add(Reading(stringResource(R.string.stat_battery), number(bike.volts, 1), "V"))
+    }.take(4) // more would push the warning or the speed off the screen
     RidingPanel(
         speedKmh = BikeCheck.speed(live, ride?.speedKmh),
         rpm = BikeCheck.fresh(live, ObdPid.RPM),
@@ -215,22 +233,6 @@ private fun duration(millis: Long): Reading {
 }
 
 // --- the adapter, when there is nothing to check yet ---
-
-@Composable
-private fun NotConnected(app: YezdiApp, codes: FaultCodes, riding: Boolean, onFind: () -> Unit, onHelp: () -> Unit) {
-    val saved = app.obd.savedAdapter
-    val reconnect = withBluetooth(app.obd::reconnect)
-    Headline(stringResource(R.string.obd_not_connected), lamp = null, stringResource(R.string.obd_not_connected_body))
-    val find = stringResource(R.string.obd_find_adapter)
-    val first = Modifier.padding(top = 20.dp)
-    if (saved == null) PrimaryButton(find, onFind, first) else PrimaryButton(stringResource(R.string.obd_reconnect, saved.name), reconnect, first)
-    if (saved != null) QuietButton(find, onFind)
-    QuietButton(stringResource(R.string.guide_link), onHelp)
-    if (saved == null && !riding) {
-        Text(stringResource(R.string.obd_gps_hint), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyLarge, color = YezdiColors.Muted)
-    }
-    LastCheck(codes)
-}
 
 @Composable
 private fun Connecting(state: ObdState.Connecting, onCancel: () -> Unit) {
@@ -284,6 +286,22 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
     Column(Modifier.padding(top = 40.dp)) {
         Text(title, Modifier.padding(bottom = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
         content()
+    }
+}
+
+/** Only an adapter can ask the engine computer why its lamp is on. */
+@Composable
+private fun AdapterForCodes(app: YezdiApp, codes: FaultCodes, onFind: () -> Unit, onHelp: () -> Unit) {
+    val saved = app.obd.savedAdapter
+    val reconnect = withBluetooth(app.obd::reconnect)
+    Section(stringResource(R.string.section_codes)) {
+        Text(stringResource(R.string.codes_how), style = MaterialTheme.typography.bodyMedium, color = YezdiColors.Muted)
+        val find = stringResource(R.string.obd_find_adapter)
+        val first = Modifier.padding(top = 16.dp)
+        if (saved == null) SecondaryButton(find, onFind, first) else SecondaryButton(stringResource(R.string.obd_reconnect, saved.name), reconnect, first)
+        if (saved != null) QuietButton(find, onFind)
+        QuietButton(stringResource(R.string.guide_link), onHelp)
+        LastCheck(codes)
     }
 }
 

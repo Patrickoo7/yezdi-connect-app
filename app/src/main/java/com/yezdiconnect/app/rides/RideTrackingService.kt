@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.location.Location
 import android.location.LocationManager
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
@@ -19,17 +20,21 @@ import androidx.lifecycle.lifecycleScope
 import com.yezdiconnect.app.MainActivity
 import com.yezdiconnect.app.R
 import com.yezdiconnect.app.YezdiApp
+import com.yezdiconnect.app.dash.Watcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 /** Records GPS while a ride is active, also with the screen off. Started from the map screen. */
 class RideTrackingService : LifecycleService() {
 
-    private val recorder get() = (application as YezdiApp).rideRecorder
+    private val app get() = application as YezdiApp
+    private val recorder get() = app.rideRecorder
     private val gps by lazy { getSystemService(LocationManager::class.java) }
 
     private var signalWatch: Job? = null
+    private var comparedAt = 0L
 
     private val listener = LocationListenerCompat { l ->
         signalWatch?.cancel()
@@ -39,14 +44,24 @@ class RideTrackingService : LifecycleService() {
         }
         lifecycleScope.launch {
             recorder.onLocation(l.time, l.latitude, l.longitude, if (l.hasSpeed()) l.speed * 3.6 else null, l.accuracy)
+            compareWithBike(l)
         }
+    }
+
+    /** Notes the bike's own numbers next to those of GPS. shortcut: only until they have proven right on the road. */
+    private fun compareWithBike(l: Location) {
+        val bike = app.dash.live.value ?: return
+        val ride = recorder.live.value ?: return
+        if (l.time - comparedAt < 5_000) return
+        comparedAt = l.time
+        app.diag.log("BIKE", String.format(Locale.ROOT, "GPS %.0f km/h, %.2f km. Bike %s", l.speed * 3.6, ride.distanceMeters / 1000, bike))
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
         when (intent?.action) {
             ACTION_STOP -> {
-                (application as YezdiApp).diag.log("RIDE", "Ride recording stopped")
+                app.diag.log("RIDE", "Ride recording stopped")
                 lifecycleScope.launch {
                     if (!recorder.stop(System.currentTimeMillis())) {
                         Toast.makeText(this@RideTrackingService, R.string.ride_too_short, Toast.LENGTH_LONG).show()
@@ -65,7 +80,8 @@ class RideTrackingService : LifecycleService() {
             this, NOTIFICATION_ID, buildNotification(),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
         )
-        (application as YezdiApp).diag.log("RIDE", "Ride recording started")
+        app.diag.log("RIDE", "Ride recording started")
+        app.dash.watch(Watcher.Ride, true)
         lifecycleScope.launch { recorder.start(System.currentTimeMillis()) }
         // The phone's own GPS, about once a second. With Google's fused location, asked for the same, the speed stood still
         // for 5 s and more on a Galaxy M31. No minimum time or distance: every fix counts, and standing still must report 0.
@@ -74,6 +90,7 @@ class RideTrackingService : LifecycleService() {
 
     override fun onDestroy() {
         gps.removeUpdates(listener)
+        app.dash.watch(Watcher.Ride, false)
         super.onDestroy()
     }
 

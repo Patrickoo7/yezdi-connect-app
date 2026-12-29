@@ -32,6 +32,14 @@ object BikeUuids {
     val REMAINING = of(0x8230)
     val CLOCK = of(0x8510)
 
+    /** What the bike reports. A new speed and new revs come every second, on the recorded ride all others only every 100 seconds. */
+    val SPEED = of(0x8410)
+    val REVS = of(0x8420)
+    val FUEL_AND_GEAR = of(0x8430)
+    val ODOMETER = of(0x8440)
+    val LAMPS = of(0x8460)
+    val RANGE = of(0x8470)
+
     /** Whether [uuid] belongs to the bike's family. Used to recognise the bike in scans, and to keep adapter commands away from it. */
     fun isBikeUuid(uuid: UUID): Boolean = uuid.toString().startsWith(FAMILY)
 }

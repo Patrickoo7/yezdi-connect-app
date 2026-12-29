@@ -4,7 +4,10 @@ import java.io.File
 import com.yezdiconnect.app.bike.RecorderState
 import com.yezdiconnect.app.R
 import android.bluetooth.BluetoothManager
+import android.Manifest
+import android.bluetooth.BluetoothAdapter
 import android.content.res.Configuration
+import android.os.Looper
 import android.graphics.Bitmap
 import android.view.View
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -72,6 +75,8 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.yezdiconnect.app.YezdiApp
+import com.yezdiconnect.app.dash.BikeLive
+import com.yezdiconnect.app.protocol.BikeUuids
 import com.yezdiconnect.app.diag.DiagLog
 import com.yezdiconnect.app.obd.BikeCheck
 import com.yezdiconnect.app.obd.Dtc
@@ -97,6 +102,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
+import java.time.Duration
+import java.util.UUID
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -875,13 +882,131 @@ class BikeScreenTest {
         shot("3f-parked-faults")
     }
 
-    @Test fun `not connected`() {
+    // --- the bike's own numbers, without an adapter ---
+
+    /** As the bike says it: speed and revs in messages, the rest as whole values. */
+    private fun bikeSays(vararg values: Pair<UUID, String>) = values.foldIndexed(BikeLive()) { second, live, (address, hex) ->
+        live.with(address, hex.split(' ').map { it.toInt(16) }, whole = address != BikeUuids.SPEED && address != BikeUuids.REVS, now = second * 1_000L)
+    }
+
+    private val slow = arrayOf(BikeUuids.ODOMETER to "00 3E 8D 00", BikeUuids.LAMPS to "00 01 00 01 00 7E", BikeUuids.RANGE to "16 00 70")
+    private val ignitionOn = bikeSays(BikeUuids.SPEED to "00 00", BikeUuids.REVS to "00 00", BikeUuids.FUEL_AND_GEAR to "05 00 01", *slow)
+    private val rolling = arrayOf(BikeUuids.SPEED to "2A 00", BikeUuids.REVS to "0E 74")
+    private val inThird = arrayOf(BikeUuids.FUEL_AND_GEAR to "05 01 01", BikeUuids.FUEL_AND_GEAR to "05 02 01", BikeUuids.FUEL_AND_GEAR to "05 03 01")
+
+    private fun row(label: String, value: String) = compose.onAllNodesWithText(label).onFirst().assert(hasText(value))
+
+    @Test fun `the bike's own numbers while parked`() {
+        app.dash.showSample(ignitionOn)
         openBike()
-        shows("Not connected", "Find adapter", "How it works")
-        compose.onNodeWithText("No adapter yet?", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("Last check", substring = true).assertDoesNotExist()
-        compose.onNodeWithText("Your bike also sends speed, revs, gear", substring = true).assertExists()
+        shows("Bike connected", "bars", "Normal with the engine off", "Warning lamps on: engine, ABS.")
+        row("Fuel", "5"); row("Range", "112"); row("Bike's average", "22"); row("Odometer", "1601"); row("Battery", "12.6")
+        for (text in listOf("Not connected", "Looks fine")) compose.onNodeWithText(text).assertDoesNotExist()
+        shot("3l-own-numbers")
+        app.dash.showSample(bikeSays(BikeUuids.LAMPS to "00 00 00 00 00 7E"))
+        compose.waitForIdle()
+        shows("No warning lamp is on.")
+    }
+
+    @Test fun `for the first two minutes some of them are missing`() {
+        app.dash.showSample(bikeSays(BikeUuids.SPEED to "00 00", BikeUuids.REVS to "00 00"))
+        openBike()
+        shows("Bike connected", "Fuel, range and battery can take up to two minutes after connecting.")
+        row("Fuel", "–"); row("Range", "–"); row("Odometer", "–")
+    }
+
+    @Test fun `a silent bike keeps its last numbers, and the tab says so`() {
+        app.dash.showSample(ignitionOn.aged(60_000))
+        openBike()
+        shows("No answer from the bike")
+        row("Range", "112")
+        compose.onNodeWithText("Bike connected").assertDoesNotExist()
+    }
+
+    private fun ownRide(shot: String) {
+        recordRide(kmh = 44.0)
+        app.dash.showSample(bikeSays(*rolling, *inThird, *slow))
+        openBike()
+        speed("42 kilometres per hour").assertIsDisplayed()
+        compose.onNodeWithContentDescription("3,700 rpm").assertIsDisplayed()
+        compose.onNodeWithText("from GPS").assertDoesNotExist()
+        for ((label, value) in listOf("Gear" to "3", "Fuel" to "5", "Range" to "112", "Distance" to "12.4")) {
+            compose.onAllNodesWithText(label).onFirst().assertIsDisplayed()
+            row(label, value)
+        }
+        assertEquals("the check-up below doesn't repeat them", 1, compose.onAllNodesWithText("Range").fetchSemanticsNodes().size)
+        assertEquals("the engine lamp waits for the end of the ride", nothing, warnings())
+        shot(shot)
+    }
+
+    @Test fun `riding with the bike's own numbers`() = ownRide("3m-own-riding")
+
+    @Test
+    @Config(qualifiers = SIDEWAYS)
+    fun `riding with the bike's own numbers sideways`() = ownRide("3m2-own-riding-sideways")
+
+    @Test fun `a gear that may be old isn't shown, neutral is an N`() {
+        app.dash.showSample(bikeSays(*rolling, inThird.last(), *slow))
+        openBike()
+        compose.onNodeWithText("Gear").assertDoesNotExist()
+        compose.onAllNodesWithText("Battery").onFirst().assertIsDisplayed()
+        app.dash.showSample(bikeSays(*rolling, *inThird, BikeUuids.FUEL_AND_GEAR to "05 00 01", *slow))
+        compose.waitForIdle()
+        row("Gear", "N")
+    }
+
+    @Test fun `a hot engine and low fuel are said while riding`() {
+        app.dash.showSample(bikeSays(*rolling, BikeUuids.LAMPS to "00 01 01 01 00 8A"))
+        openBike()
+        compose.onNodeWithText("Fuel is low").assertIsDisplayed()
+        app.dash.showSample(bikeSays(*rolling, BikeUuids.LAMPS to "00 01 01 01 01 8A"))
+        compose.waitForIdle()
+        compose.onNodeWithText("Engine too hot. Stop and let it cool.").assertIsDisplayed()
+        compose.onNodeWithText("Fuel is low").assertDoesNotExist()
+        // With the engine off, lamps only show that they work.
+        app.dash.showSample(bikeSays(BikeUuids.SPEED to "00 00", BikeUuids.REVS to "00 00", BikeUuids.LAMPS to "01 01 01 01 01 7E"))
+        recordRide(kmh = 0.0)
+        compose.waitForIdle()
+        assertEquals(nothing, warnings())
+        compose.onNodeWithText("Fuel is low").assertDoesNotExist()
+    }
+
+    @Test fun `an adapter comes first, and the bike adds what it can't tell`() {
+        app.obd.showSample(adapter, cruising, noCodes)
+        app.dash.showSample(bikeSays(*rolling, *inThird, *slow))
+        openBike()
+        speed("62 kilometres per hour").assertIsDisplayed()
+        row("Engine", "86"); row("Gear", "3"); row("Fuel", "5"); row("Range", "112")
+        assertTrue("four rows have room", compose.onAllNodesWithText("This trip (est.)").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test fun `says what is missing for the bike's own numbers`() {
+        val bluetooth = BluetoothAdapter.getDefaultAdapter()
+        val bike = bluetooth.getRemoteDevice("00:11:22:33:44:55").also { shadowOf(it).setName("MY YEZDI") }
+        openBike()
+        shows("Not connected", "Allow Bluetooth")
+        compose.onNodeWithText("Start a ride on the Map tab", substring = true).assertIsDisplayed()
         shot("3g-not-connected")
+
+        shadowOf(app).grantPermissions(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN)
+        shadowOf(bluetooth).setBondedDevices(emptySet())
+        compose.onNodeWithText("Allow Bluetooth").performClick()
+        compose.waitForIdle()
+        shows("Not connected", "Open Bluetooth settings")
+        compose.onNodeWithText("the phone doesn't find a paired bike", substring = true).assertIsDisplayed()
+
+        shadowOf(bluetooth).setBondedDevices(setOf(bike))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        compose.waitForIdle()
+        shows("Looking for your bike…", "Switch the ignition on and stay close to it.")
+        shot("3n-looking-for-bike")
+    }
+
+    @Test fun `fault codes have their own place, because they need an adapter`() {
+        openBike()
+        compose.onNodeWithText("Fault codes").performScrollTo().assertIsDisplayed()
+        shows("Find adapter", "How it works")
+        compose.onNodeWithText("Last check", substring = true).assertDoesNotExist()
     }
 
     @Test fun `not connected with an adapter that worked before`() {
@@ -890,7 +1015,6 @@ class BikeScreenTest {
         openBike()
         shows("Not connected", "Reconnect to OBDLink CX", "Find adapter", "How it works", "P0133")
         compose.onNodeWithText("Last check", substring = true).assert(hasText("1 fault code.", substring = true))
-        compose.onNodeWithText("No adapter yet?", substring = true).assertDoesNotExist()
         app.obd.showSample(ObdState.Idle, null, noCodes)
         compose.waitForIdle()
         compose.onNodeWithText("Last check", substring = true).assert(hasText("no fault codes.", substring = true))
@@ -930,7 +1054,7 @@ class BikeScreenTest {
         compose.onNodeWithText("Find adapter").performScrollTo().performClick()
         shows("Choose your OBD adapter")
         compose.onNodeWithText("Close").performClick()
-        compose.onNodeWithText("How it works").performClick()
+        compose.onNodeWithText("How it works").performScrollTo().performClick()
         shows("The app checks for fault codes by itself. Tap Read fault codes to check again.")
     }
 

@@ -7,6 +7,9 @@ import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.yezdiconnect.app.YezdiApp
+import com.yezdiconnect.app.dash.BikeLive
+import com.yezdiconnect.app.dash.DashState
+import com.yezdiconnect.app.protocol.BikeUuids
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -15,6 +18,7 @@ import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
+import java.time.Duration
 import kotlin.math.roundToInt
 
 @RunWith(AndroidJUnit4::class)
@@ -65,6 +69,24 @@ class RideTrackingServiceTest {
         assertEquals(2, shadowOf(service).stopSelfId)
         fix()
         settle { live!!.path.size == 1 }
+    }
+
+    @Test fun `during a ride the app stays with the bike, and notes its numbers next to those of GPS`() {
+        assertEquals(DashState.Off, app.dash.state.value)
+        service.onStartCommand(start, 0, 1)
+        settle { live != null }
+        assertEquals("it would connect, if there were a paired bike", DashState.NoBike, app.dash.state.value)
+        app.dash.showSample(BikeLive().with(BikeUuids.SPEED, listOf(41, 0), whole = false, now = 0))
+        for (second in 0..11) {
+            fix(1_800_000_000_000 + second * 1_000, 40)
+            settle { app.rideRecorder.gpsPace.fixes == second + 1 }
+        }
+        val notes = app.diag.lines().filter { " BIKE" in it }
+        assertEquals("every 5 seconds: $notes", 3, notes.size)
+        assertTrue(notes[0], "GPS 40 km/h, 0.00 km. Bike 41 km/h, - rpm" in notes[0])
+        controller.destroy()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+        assertEquals(DashState.Off, app.dash.state.value)
     }
 
     @Test fun `every GPS fix shows its speed at once`() {

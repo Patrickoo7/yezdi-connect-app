@@ -49,8 +49,7 @@ class ArrowTestTest {
         shadowOf(app).grantPermissions(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN)
         shadowOf(bike).setName("MY YEZDI")
         shadowOf(adapter).setBondedDevices(setOf(bike))
-        BikeGatt.written.clear()
-        BikeGatt.answer = BluetoothGatt.GATT_SUCCESS
+        BikeGatt.reset()
     }
 
     @After fun noTurn() = NavigationState.update(null)
@@ -129,7 +128,8 @@ class ArrowTestTest {
         openBikeTab()
         tap("Test the arrows")
         see("Stop the navigation in Google Maps first.")
-        assertEquals(0, shadowOf(bike).bluetoothGatts.size)
+        bikeAnswers()
+        assertEquals(emptyList<String>(), BikeGatt.written)
     }
 
     @Test fun `without a paired bike it says what to do`() {

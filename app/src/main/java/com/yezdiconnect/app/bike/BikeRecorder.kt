@@ -12,6 +12,7 @@ import android.content.Context
 import android.os.Build
 import com.yezdiconnect.app.BuildConfig
 import com.yezdiconnect.app.ble.GattText
+import com.yezdiconnect.app.ble.subscribe
 import com.yezdiconnect.app.diag.DiagLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -218,15 +219,9 @@ class BikeRecorder(private val context: Context, private val scope: CoroutineSco
             val notify = ch.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY != 0
             val indicate = ch.properties and BluetoothGattCharacteristic.PROPERTY_INDICATE != 0
             if (!notify && !indicate) continue
-            g.setCharacteristicNotification(ch, true)
-            val cccd = ch.getDescriptor(CCCD)
-            if (cccd == null) {
-                subscribed++
-                continue
-            }
-            val value = if (notify) BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE else BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
-            val (status, _) = cb.op(ch.uuid) { writeDescriptor(g, cccd, value) }
-            if (status == BluetoothGatt.GATT_SUCCESS) subscribed++ else {
+            var asked: Boolean? = false
+            val (status, _) = cb.op(ch.uuid) { g.subscribe(ch).also { asked = it } == true }
+            if (asked == null || status == BluetoothGatt.GATT_SUCCESS) subscribed++ else {
                 problem(cb.device, ch.uuid, "subscribe", status, System.currentTimeMillis())
                 failed++
             }
@@ -430,15 +425,6 @@ class BikeRecorder(private val context: Context, private val scope: CoroutineSco
         }
     }
 
-    @Suppress("DEPRECATION")
-    private fun writeDescriptor(g: BluetoothGatt, d: BluetoothGattDescriptor, value: ByteArray): Boolean =
-        if (Build.VERSION.SDK_INT >= 33) {
-            g.writeDescriptor(d, value) == BluetoothStatusCodes.SUCCESS
-        } else {
-            d.value = value
-            g.writeDescriptor(d)
-        }
-
     /** For screenshot tests. */
     internal fun showSample(state: RecorderState, stats: List<CharacteristicStat>, marker: String?, needsPairing: Boolean = false) {
         _state.value = state
@@ -448,8 +434,6 @@ class BikeRecorder(private val context: Context, private val scope: CoroutineSco
     }
 
     companion object {
-        private val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
-
         fun statusText(status: Int): String = when (status) {
             -1 -> "couldn't start"
             -2 -> "no reply (timeout)"
