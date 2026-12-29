@@ -42,7 +42,14 @@ fun RouteCard(plan: Plan, planner: RoutePlanner, onStart: (String) -> Unit, modi
             is Plan.Searching -> Header(stringResource(R.string.route_searching, plan.text), null, planner::close, busy = true)
             is Plan.Failed -> {
                 Header(plan.text, stringResource(plan.problem.text), planner::close)
-                SecondaryButton(stringResource(R.string.route_open_anyway), onClick = { onStart(plan.text) }, Modifier.padding(top = 14.dp))
+                SecondaryButton(
+                    stringResource(R.string.route_open_anyway),
+                    onClick = {
+                        onStart(plan.text)
+                        planner.close()
+                    },
+                    Modifier.padding(top = 14.dp),
+                )
             }
             is Plan.Ready -> {
                 Header(plan.place.name, plan.place.address, planner::close)

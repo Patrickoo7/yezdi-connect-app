@@ -5,6 +5,7 @@ import com.yezdiconnect.app.R
 import com.yezdiconnect.app.diag.DiagLog
 import com.yezdiconnect.app.web.Web
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
 
@@ -47,8 +48,10 @@ class BikeRoutes(private val web: Web, private val diag: DiagLog) {
         val circle = JSONObject().put("center", point(near)).put("radius", 50_000.0)
         val question = JSONObject().put("textQuery", text).put("pageSize", 5).put("locationBias", JSONObject().put("circle", circle))
         val answer = ask(key, "https://places.googleapis.com/v1/places:searchText", "places.id,places.displayName,places.formattedAddress", question)
-        return answer.optJSONArray("places").objects().map {
-            Place(it.getString("id"), it.optJSONObject("displayName")?.optString("text").orEmpty(), it.optString("formattedAddress"))
+        return read {
+            answer.optJSONArray("places").objects().map {
+                Place(it.getString("id"), it.optJSONObject("displayName")?.optString("text").orEmpty(), it.optString("formattedAddress"))
+            }
         }.ifEmpty { throw RouteException(RouteProblem.UnknownPlace) }
     }
 
@@ -71,7 +74,16 @@ class BikeRoutes(private val web: Web, private val diag: DiagLog) {
             if (e.problem != RouteProblem.NoAnswer) throw e
             ask(key, ROUTES, FIELDS, question)
         }
-        return answer.optJSONArray("routes").objects().map(::route).ifEmpty { throw RouteException(RouteProblem.NoRoute) }
+        return read { answer.optJSONArray("routes").objects().map(::route) }.filter { it.path.size > 1 }
+            .ifEmpty { throw RouteException(RouteProblem.NoRoute) }
+    }
+
+    /** An answer that isn't as expected must not end the app, and a ride with it. */
+    private fun <T> read(answer: () -> T): T = try {
+        answer()
+    } catch (e: JSONException) {
+        diag.log("ROUTE", "Unexpected answer: ${e.message}")
+        throw RouteException(RouteProblem.NoAnswer)
     }
 
     private fun route(json: JSONObject): BikeRoute {
@@ -118,9 +130,9 @@ class BikeRoutes(private val web: Web, private val diag: DiagLog) {
 
     private fun String.seconds() = removeSuffix("s").toDoubleOrNull()?.toInt() ?: 0
 
-    private fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else List(length()) { getJSONObject(it) }
+    private fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).mapNotNull(::optJSONObject)
 
-    private fun JSONArray?.strings(): List<String> = if (this == null) emptyList() else List(length()) { getString(it) }
+    private fun JSONArray?.strings(): List<String> = if (this == null) emptyList() else List(length()) { optString(it) }
 
     private companion object {
         const val ROUTES = "https://routes.googleapis.com/directions/v2:computeRoutes"

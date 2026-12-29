@@ -126,6 +126,20 @@ class BikeRoutesTest {
         }
     }
 
+    @Test fun `an incomplete answer is a problem, not a crash`() {
+        assertEquals(RouteProblem.NoAnswer, problem(Web.Answer(200, """{"routes":[{}]}""")))
+        asked.clear()
+        // Already there: Google draws no line then.
+        assertEquals(RouteProblem.NoRoute, problem(Web.Answer(200, """{"routes":[{"duration":"0s","polyline":{"geoJsonLinestring":{"coordinates":[[73.8,18.5]]}}}]}""")))
+        asked.clear()
+        try {
+            runBlocking { routes(Web.Answer(200, """{"places":[{}]}""")).places(KEY, "a", me) }
+            fail()
+        } catch (e: RouteException) {
+            assertEquals(RouteProblem.NoAnswer, e.problem)
+        }
+    }
+
     @Test fun `looks for the place near the rider first`() = runBlocking {
         val places = routes(Web.Answer(200, google("places-answer"))).places(KEY, "shaniwar wada", me)
         assertEquals(listOf(Place("place-1", "Shaniwar Wada", "Shaniwar Peth, Pune, Maharashtra 411030, India"), Place("place-2", "Shaniwar Wada Parking", "Budhwar Peth, Pune, Maharashtra 411002, India")), places)

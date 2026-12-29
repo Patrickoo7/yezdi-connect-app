@@ -131,6 +131,7 @@ class BikeRouteScreenTest {
         waitFor("Bike routes need internet.")
         compose.onNodeWithText("Open in Google Maps").performClick()
         assertEquals("google.navigation:q=shaniwar%20wada&mode=l", sentToGoogleMaps())
+        assertTrue("the message has done its job", compose.onAllNodesWithText("Bike routes need internet.").fetchSemanticsNodes().isEmpty())
     }
 
     @Test fun `a wrong guess can be changed to another place`() {

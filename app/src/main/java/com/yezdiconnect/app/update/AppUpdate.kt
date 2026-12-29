@@ -142,7 +142,7 @@ class AppUpdate(
                             if (count < 0) break
                             to.write(buffer, 0, count)
                             loaded += count
-                            _state.value = UpdateState.Loading(offer, (loaded * 100 / offer.size).toInt().coerceAtMost(100))
+                            _state.value = UpdateState.Loading(offer, (loaded * 100 / offer.size.coerceAtLeast(1)).toInt().coerceAtMost(100))
                         }
                     }
                     session.fsync(to)
