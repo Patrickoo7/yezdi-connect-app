@@ -1,0 +1,111 @@
+package com.yezdiconnect.app.map
+
+import android.os.Looper
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.yezdiconnect.app.YezdiApp
+import com.yezdiconnect.app.diag.DiagLog
+import com.yezdiconnect.app.web.Web
+import kotlinx.coroutines.CompletableDeferred
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [31])
+class RoutePlannerTest {
+    private val app = ApplicationProvider.getApplicationContext<YezdiApp>()
+    private var position: Pair<Double, Double>? = 18.5204 to 73.8567
+    private var ownKmPerLitre: Double? = null
+    private val destinations = mutableListOf<String>()
+    private var google: suspend (String) -> Web.Answer = { url -> Web.Answer(200, answer(if ("places" in url) "places-answer" else "routes-answer")) }
+
+    private fun answer(name: String) = javaClass.getResource("/google/$name.json")!!.readText()
+
+    private fun planner() = RoutePlanner(
+        app, app.appScope,
+        BikeRoutes({ url, _, json -> json!!.optJSONObject("destination")?.let { destinations += it.getString("placeId") }; google(url) }, DiagLog()),
+        key = { "key" }, position = { position }, kmPerLitre = { ownKmPerLitre },
+    )
+
+    private fun RoutePlanner.settled(): Plan? {
+        val end = System.currentTimeMillis() + 5_000
+        do {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+        } while (plan.value is Plan.Searching && System.currentTimeMillis() < end)
+        return plan.value
+    }
+
+    private fun RoutePlanner.ready() = settled() as Plan.Ready
+
+    @Test fun `offers the really fastest way and the one that saves fuel`() {
+        val plan = planner().apply { find("shaniwar wada") }.ready()
+        assertEquals("Shaniwar Wada", plan.place.name)
+        assertEquals(2_400, plan.fastest.seconds) // Google's own first choice takes 2520 s
+        assertEquals(15_400, plan.saver.meters)
+        assertSame("the fastest until the rider says otherwise", plan.fastest, plan.chosen)
+    }
+
+    @Test fun `the rider's choice holds for the next trip, also after a restart`() {
+        planner().apply { find("a"); ready(); prefer(saveFuel = true); assertSame(ready().saver, ready().chosen) }
+        val next = planner().apply { find("b") }.ready()
+        assertSame(next.saver, next.chosen)
+    }
+
+    @Test fun `fuel follows the rider's own economy, and Google's difference between the ways`() {
+        ownKmPerLitre = 35.0
+        val plan = planner().apply { find("a") }.ready()
+        assertEquals(19.9 / 35, plan.litres(plan.fastest)!!, 0.001)
+        assertEquals(19.9 / 35 * 430 / 560, plan.litres(plan.saver)!!, 0.001)
+        ownKmPerLitre = null
+        val googles = planner().apply { find("a") }.ready()
+        assertEquals(0.56, googles.litres(googles.fastest)!!, 0.001)
+    }
+
+    @Test fun `without Google's fuel figures the shortest way counts as the thrifty one`() {
+        google = { url ->
+            Web.Answer(200, if ("places" in url) answer("places-answer") else answer("routes-answer").replace("fuelConsumptionMicroliters", "other").replace("FUEL_EFFICIENT", "DEFAULT_ROUTE_ALTERNATE"))
+        }
+        ownKmPerLitre = 35.0
+        val plan = planner().apply { find("a") }.ready()
+        assertEquals(15_400, plan.saver.meters)
+        assertEquals(15.4 / 35, plan.litres(plan.saver)!!, 0.001)
+        ownKmPerLitre = null
+        val unknown = planner().apply { find("a") }.ready()
+        assertNull(unknown.litres(unknown.saver))
+    }
+
+    @Test fun `another place with that name can be taken instead`() {
+        val planner = planner().apply { find("shaniwar wada") }
+        assertEquals(listOf("Shaniwar Wada Parking"), planner.ready().otherPlaces.map { it.name })
+        planner.goTo(planner.ready().otherPlaces.single())
+        val plan = planner.ready()
+        assertEquals("Shaniwar Wada Parking", plan.place.name)
+        assertEquals(listOf("Shaniwar Wada"), plan.otherPlaces.map { it.name })
+        assertEquals(listOf("place-1", "place-2"), destinations)
+    }
+
+    @Test fun `an answer that comes after closing changes nothing`() {
+        val slow = CompletableDeferred<Unit>()
+        val quick = google
+        google = { url -> slow.await(); quick(url) }
+        val planner = planner().apply { find("a") }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(planner.plan.value is Plan.Searching)
+        planner.close()
+        slow.complete(Unit)
+        repeat(20) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(5) }
+        assertNull(planner.plan.value)
+    }
+
+    @Test fun `without a position it says so, and keeps the text`() {
+        position = null
+        assertEquals(Plan.Failed("a", RouteProblem.NoPosition), planner().apply { find("a") }.settled())
+    }
+}

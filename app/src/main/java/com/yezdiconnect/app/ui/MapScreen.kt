@@ -1,6 +1,7 @@
 package com.yezdiconnect.app.ui
 
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.location.LocationManager
 import android.net.Uri
@@ -18,6 +19,10 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import com.yezdiconnect.app.nav.Maneuver
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -41,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -48,6 +54,7 @@ import androidx.core.location.LocationManagerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yezdiconnect.app.R
 import com.yezdiconnect.app.YezdiApp
+import com.yezdiconnect.app.map.Plan
 import com.yezdiconnect.app.nav.NavigationState
 import com.yezdiconnect.app.nav.PhoneNotificationListener
 import com.yezdiconnect.app.rides.RideTrackingService
@@ -75,17 +82,25 @@ fun MapScreen(app: YezdiApp) {
     }
     val live by app.rideRecorder.live.collectAsStateWithLifecycle()
     val maneuver by NavigationState.maneuver.collectAsStateWithLifecycle()
+    val planned by app.routePlanner.plan.collectAsStateWithLifecycle()
+    val plan = planned
+    val hasKey = app.mapKey.value.collectAsStateWithLifecycle().value != null
 
     val map = @Composable { modifier: Modifier ->
+        val ways = (plan as? Plan.Ready)?.run {
+            val shown = listOf(fastest, saver).distinct()
+            Ways(shown.map { it.path }, shown.indexOf(chosen))
+        }
         // The page asks for the position when it loads, so it has to load again once that is allowed.
-        key(hasLocation) { MapArea(app, live?.path.orEmpty(), live = true, modifier) }
+        key(hasLocation) { MapArea(app, live?.path.orEmpty(), live = true, modifier, ways) }
     }
     val directions = @Composable {
-        NavigateBar()
+        // Google only gives bike routes to an app with a key. Without one, its own app does everything.
+        NavigateBar(onGo = if (hasKey) app.routePlanner::find else context::openGoogleMaps)
         maneuver?.let { m -> ManeuverCard(m) }
     }
-    val rideCard = @Composable { modifier: Modifier ->
-        SurfaceCard(modifier) {
+    val rideCard = @Composable {
+        SurfaceCard {
             val ride = live
             if (ride == null) {
                 SectionLabel(stringResource(R.string.not_recording), Modifier.padding(bottom = 12.dp))
@@ -116,18 +131,30 @@ fun MapScreen(app: YezdiApp) {
         }
     }
 
+    val cards = @Composable {
+        if (plan != null) RouteCard(plan, app.routePlanner, onStart = context::openGoogleMaps)
+        // The map needs the room while there are ways to choose from. But a ride being recorded can always be stopped.
+        if (plan == null || live != null) rideCard()
+    }
+
     if (isSideways()) {
         MapBesideCards(map) {
             directions()
-            rideCard(Modifier)
+            cards()
         }
     } else {
-        Column(Modifier.fillMaxSize()) {
-            Box(Modifier.weight(1f)) {
-                map(Modifier.fillMaxSize())
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { directions() }
+        BoxWithConstraints {
+            val atMost = maxHeight * 0.55f
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f)) {
+                    map(Modifier.fillMaxSize())
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { directions() }
+                }
+                Column(
+                    Modifier.heightIn(max = atMost).verticalScroll(rememberScrollState()).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) { cards() }
             }
-            rideCard(Modifier.padding(16.dp))
         }
     }
 }
@@ -157,18 +184,23 @@ private fun ManeuverCard(m: Maneuver) {
 }
 
 /** Opens Google Maps turn-by-turn in two-wheeler mode; the notification listener forwards it to the dash. */
+private fun Context.openGoogleMaps(destination: String) {
+    val uri = Uri.parse("google.navigation:q=${Uri.encode(destination)}&mode=l")
+    try {
+        startActivity(Intent(Intent.ACTION_VIEW, uri).setPackage(PhoneNotificationListener.GOOGLE_MAPS))
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(this, R.string.google_maps_missing, Toast.LENGTH_LONG).show()
+    }
+}
+
 @Composable
-private fun NavigateBar() {
-    val context = LocalContext.current
+private fun NavigateBar(onGo: (String) -> Unit) {
+    val focus = LocalFocusManager.current
     var destination by rememberSaveable { mutableStateOf("") }
     val go = {
         if (destination.isNotBlank()) {
-            val uri = Uri.parse("google.navigation:q=${Uri.encode(destination.trim())}&mode=l")
-            try {
-                context.startActivity(Intent(Intent.ACTION_VIEW, uri).setPackage(PhoneNotificationListener.GOOGLE_MAPS))
-            } catch (_: ActivityNotFoundException) {
-                Toast.makeText(context, R.string.google_maps_missing, Toast.LENGTH_LONG).show()
-            }
+            focus.clearFocus() // puts the keyboard away
+            onGo(destination.trim())
         }
     }
     Row(

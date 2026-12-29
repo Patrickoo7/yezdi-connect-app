@@ -1,0 +1,20 @@
+{
+ "places": [
+  {
+   "id": "place-1",
+   "formattedAddress": "Shaniwar Peth, Pune, Maharashtra 411030, India",
+   "displayName": {
+    "text": "Shaniwar Wada",
+    "languageCode": "en"
+   }
+  },
+  {
+   "id": "place-2",
+   "formattedAddress": "Budhwar Peth, Pune, Maharashtra 411002, India",
+   "displayName": {
+    "text": "Shaniwar Wada Parking",
+    "languageCode": "en"
+   }
+  }
+ ]
+}

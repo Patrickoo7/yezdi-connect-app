@@ -47,9 +47,15 @@ import com.yezdiconnect.app.R
 import com.yezdiconnect.app.YezdiApp
 import com.yezdiconnect.app.map.MapProblem
 
-/** Google's map with [route] on it, or what is still missing for it. A [live] map also shows the rider and follows them. */
+/** The ways to a destination, with number [picked] in front. */
+data class Ways(val paths: List<List<Pair<Double, Double>>>, val picked: Int)
+
+/**
+ * Google's map with [route] on it, or what is still missing for it. A [live] map also shows the rider and follows them,
+ * except while there are [ways] to choose from.
+ */
 @Composable
-fun MapArea(app: YezdiApp, route: List<Pair<Double, Double>>, live: Boolean, modifier: Modifier = Modifier) {
+fun MapArea(app: YezdiApp, route: List<Pair<Double, Double>>, live: Boolean, modifier: Modifier = Modifier, ways: Ways? = null) {
     val apiKey by app.mapKey.value.collectAsStateWithLifecycle()
     var problem by remember(apiKey) { mutableStateOf<MapProblem?>(null) }
     var showGuide by rememberSaveable { mutableStateOf(false) }
@@ -57,7 +63,7 @@ fun MapArea(app: YezdiApp, route: List<Pair<Double, Double>>, live: Boolean, mod
     val key = apiKey
     val reason = problem
     if (key != null && reason == null) {
-        WebMap(key, route, live, modifier) { line ->
+        WebMap(key, route, ways, live, modifier) { line ->
             // Google's own line has the reason. The page's line right behind it only says that there is one.
             val found = MapProblem.from(line)
             if (found != null && problem == null) {
@@ -99,13 +105,18 @@ fun MapBesideCards(map: @Composable (Modifier) -> Unit, cards: @Composable Colum
     }
 }
 
+/** What a map's page already has, so that nothing is sent twice. */
+private class Sent(var points: Int = 0, var ways: Ways? = null)
+
+private fun List<Pair<Double, Double>>.js() = joinToString(",", "[", "]") { "[${it.first},${it.second}]" }
+
 /**
  * Google's map for web pages: its Android library only takes a key that is built into the app, not one that the rider adds.
  * shortcut: every visit loads the map anew and counts as one of Google's free openings; keep one web view if 100 a day get tight.
  */
 @SuppressLint("SetJavaScriptEnabled") // the page is the app's own, and its links open in the browser
 @Composable
-private fun WebMap(apiKey: String, route: List<Pair<Double, Double>>, live: Boolean, modifier: Modifier, onConsole: (String) -> Unit) {
+private fun WebMap(apiKey: String, route: List<Pair<Double, Double>>, ways: Ways?, live: Boolean, modifier: Modifier, onConsole: (String) -> Unit) {
     val context = LocalContext.current
     val console by rememberUpdatedState(onConsole)
     val resources = LocalResources.current
@@ -126,6 +137,7 @@ private fun WebMap(apiKey: String, route: List<Pair<Double, Double>>, live: Bool
             modifier = modifier,
             factory = {
                 WebView(it).apply {
+                    tag = Sent()
                     layoutParams = LayoutParams(MATCH_PARENT, MATCH_PARENT) // or the page has no height
                     setBackgroundColor(YezdiColors.Background.toArgb())
                     settings.javaScriptEnabled = true
@@ -162,18 +174,23 @@ private fun WebMap(apiKey: String, route: List<Pair<Double, Double>>, live: Bool
                 }
             },
             onRelease = WebView::destroy,
-            // Only what the page doesn't have yet. Its web view remembers how many points that is.
             update = { view ->
                 if (ready) {
-                    if (route.size < (view.tag as? Int ?: 0)) {
-                        view.evaluateJavascript("clear()", null)
-                        view.tag = 0
+                    val sent = view.tag as Sent
+                    fun call(js: String) = view.evaluateJavascript(js, null)
+                    if (route.size < sent.points) {
+                        call("clear()")
+                        sent.points = 0
                     }
-                    val more = route.drop(view.tag as? Int ?: 0)
-                    if (more.isNotEmpty()) {
-                        view.evaluateJavascript(more.joinToString(",", "add([", "])") { "[${it.first},${it.second}]" }, null)
-                        view.tag = route.size
+                    if (route.size > sent.points) call("add(${route.drop(sent.points).js()})")
+                    sent.points = route.size
+                    when {
+                        ways == sent.ways -> {}
+                        ways == null -> call("hide()")
+                        ways.paths == sent.ways?.paths -> call("pick(${ways.picked})")
+                        else -> call("show(${ways.paths.joinToString(",", "[", "]") { it.js() }},${ways.picked})")
                     }
+                    sent.ways = ways
                 }
             },
         )

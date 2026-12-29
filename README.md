@@ -4,7 +4,10 @@ A light, clean Android companion app for Yezdi motorcycles, built on **Google Ma
 
 - **Map**: Google's map with your live location and your ride on it. It needs a free key of your own;
   the app explains how to get one (Map tab → Set up the map).
-- **Navigate**: type a destination and Google Maps starts turn-by-turn in two-wheeler mode.
+- **Bike routes**: type a destination, and the app shows Google's two-wheeler routes with live traffic:
+  the fastest and the one that saves fuel, with time, distance and litres (from your own fuel log).
+  It picks the kind you prefer. Without a map key, Google Maps opens directly.
+- **Navigate**: Google Maps takes over with turn-by-turn in two-wheeler mode and steers around traffic.
   The app reads the next turn from Google Maps' navigation notification so it can be shown on the
   bike's dash.
 - **Rides**: start/stop ride recording. Route, distance, duration, average and top speed are saved
@@ -75,6 +78,7 @@ To update later, open the same link again. Requires Android 8 or newer.
 | Feature | State |
 |---|---|
 | Google map + live location | ✅ with your own free Google key |
+| Bike routes with live traffic, fastest or fuel-saving | ✅ untested with a real key yet |
 | Navigate via Google Maps (two-wheeler mode) | ✅ |
 | Read Google Maps turn instructions | ✅ (English) |
 | Read incoming call / message alerts | ✅ |
@@ -119,7 +123,8 @@ and lint, and builds a debug APK, on every push. Download it from the run's **Ar
 
 Open the **Setup** tab and allow:
 
-- **Location**: map position and ride recording.
+- **Location**: map position, ride recording and the start of a bike route. Google gets your position and
+  destination when you look for a route.
 - **Notifications**: the "recording your ride" notification (Android 13+).
 - **Notification access**: lets the app read Google Maps' turn instructions and call/message
   alerts so it can forward them to the dash. Nothing is uploaded. Turn texts are kept in the
@@ -138,7 +143,7 @@ care → Battery → Background usage limits → Never sleeping apps**.
 ```
 app/src/main/java/com/yezdiconnect/app/
   protocol/   Bike Bluetooth UUIDs (from analysis of the official app)
-  map/        The rider's own map key, and why Google may refuse it (the map's page is res/raw/map.html)
+  map/        The rider's own map key, bike routes, and why Google may refuse them (the map's page is res/raw/map.html)
   nav/        Google Maps notification reader + turn instruction parser
   alerts/     Call / message alert model
   dash/       What gets shown on the bike dash (logging stand-in until the protocol is known)

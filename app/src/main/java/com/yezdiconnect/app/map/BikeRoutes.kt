@@ -1,0 +1,129 @@
+package com.yezdiconnect.app.map
+
+import androidx.annotation.StringRes
+import com.yezdiconnect.app.R
+import com.yezdiconnect.app.diag.DiagLog
+import com.yezdiconnect.app.web.Web
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+
+data class Place(val id: String, val name: String, val address: String)
+
+/** One way to the destination. [seconds] is with the traffic of this moment, [trafficSeconds] is the part that the traffic costs. */
+class BikeRoute(
+    val path: List<Pair<Double, Double>>,
+    val meters: Int,
+    val seconds: Int,
+    val trafficSeconds: Int,
+    /** What Google expects a two-wheeler to need; null when it doesn't say. */
+    val litres: Double?,
+    val savesFuel: Boolean,
+    /** Google asks for these to be shown with the route. */
+    val warnings: List<String>,
+)
+
+/** Why there is no bike route, in words the rider can act on. */
+enum class RouteProblem(@StringRes val text: Int) {
+    WrongKey(R.string.map_problem_key),
+    NotEnabled(R.string.route_problem_not_enabled),
+    Restricted(R.string.map_problem_restricted),
+    NeedsCard(R.string.map_problem_card),
+    UsedUp(R.string.route_problem_used_up),
+    Offline(R.string.route_problem_offline),
+    NoPosition(R.string.route_problem_position),
+    UnknownPlace(R.string.route_problem_place),
+    NoRoute(R.string.route_problem_no_route),
+    NoAnswer(R.string.route_problem_no_answer),
+}
+
+class RouteException(val problem: RouteProblem) : Exception()
+
+/** Asks Google for places and for two-wheeler routes to them, never for car routes. */
+class BikeRoutes(private val web: Web, private val diag: DiagLog) {
+
+    /** Places that fit [text], the most likely one first. Google prefers those within 50 km of the rider, but finds others too. */
+    suspend fun places(key: String, text: String, near: Pair<Double, Double>): List<Place> {
+        val circle = JSONObject().put("center", point(near)).put("radius", 50_000.0)
+        val question = JSONObject().put("textQuery", text).put("pageSize", 5).put("locationBias", JSONObject().put("circle", circle))
+        val answer = ask(key, "https://places.googleapis.com/v1/places:searchText", "places.id,places.displayName,places.formattedAddress", question)
+        return answer.optJSONArray("places").objects().map {
+            Place(it.getString("id"), it.optJSONObject("displayName")?.optString("text").orEmpty(), it.optString("formattedAddress"))
+        }.ifEmpty { throw RouteException(RouteProblem.UnknownPlace) }
+    }
+
+    /** The ways to [to], with live traffic. */
+    suspend fun routes(key: String, from: Pair<Double, Double>, to: Place): List<BikeRoute> {
+        val question = JSONObject()
+            .put("origin", JSONObject().put("location", JSONObject().put("latLng", point(from))))
+            .put("destination", JSONObject().put("placeId", to.id))
+            .put("travelMode", "TWO_WHEELER")
+            .put("routingPreference", "TRAFFIC_AWARE_OPTIMAL")
+            .put("computeAlternativeRoutes", true)
+            .put("polylineEncoding", "GEO_JSON_LINESTRING")
+        val withFuel = JSONObject(question.toString())
+            .put("requestedReferenceRoutes", JSONArray().put("FUEL_EFFICIENT"))
+            .put("extraComputations", JSONArray().put("FUEL_CONSUMPTION"))
+        val answer = try {
+            ask(key, ROUTES, "$FIELDS,routes.travelAdvisory.fuelConsumptionMicroliters", withFuel)
+        } catch (e: RouteException) {
+            // Google has fuel-saving bike routes in a few countries only. Elsewhere the plain ones are better than none.
+            if (e.problem != RouteProblem.NoAnswer) throw e
+            ask(key, ROUTES, FIELDS, question)
+        }
+        return answer.optJSONArray("routes").objects().map(::route).ifEmpty { throw RouteException(RouteProblem.NoRoute) }
+    }
+
+    private fun route(json: JSONObject): BikeRoute {
+        val seconds = json.getString("duration").seconds()
+        val points = json.getJSONObject("polyline").getJSONObject("geoJsonLinestring").getJSONArray("coordinates")
+        return BikeRoute(
+            // GeoJSON puts the longitude first.
+            path = List(points.length()) { points.getJSONArray(it).run { getDouble(1) to getDouble(0) } },
+            meters = json.optInt("distanceMeters"),
+            seconds = seconds,
+            trafficSeconds = (seconds - json.optString("staticDuration", "${seconds}s").seconds()).coerceAtLeast(0),
+            litres = json.optJSONObject("travelAdvisory")?.optString("fuelConsumptionMicroliters")?.toDoubleOrNull()?.div(1_000_000),
+            savesFuel = "FUEL_EFFICIENT" in json.optJSONArray("routeLabels").strings(),
+            warnings = json.optJSONArray("warnings").strings(),
+        )
+    }
+
+    private suspend fun ask(key: String, url: String, fields: String, question: JSONObject): JSONObject {
+        val answer = try {
+            web.ask(url, mapOf("X-Goog-Api-Key" to key, "X-Goog-FieldMask" to fields), question)
+        } catch (_: IOException) {
+            throw RouteException(RouteProblem.Offline)
+        }
+        val json = runCatching { JSONObject(answer.body) }.getOrNull()
+        if (answer.code == 200 && json != null) return json
+
+        val error = json?.optJSONObject("error")
+        // Google's own words, for the diagnostics. They could repeat the key.
+        diag.log("ROUTE", "Google: ${answer.code} ${error?.optString("message")?.replace(key, "(key)")?.take(300)}")
+        val reason = error?.optJSONArray("details").objects().firstNotNullOfOrNull { it.optString("reason").ifEmpty { null } }
+        throw RouteException(
+            when {
+                answer.code == 429 -> RouteProblem.UsedUp
+                reason == "API_KEY_INVALID" -> RouteProblem.WrongKey
+                reason == "SERVICE_DISABLED" || reason == "API_KEY_SERVICE_BLOCKED" || reason == "ACCESS_DENIED" -> RouteProblem.NotEnabled
+                reason == "BILLING_DISABLED" -> RouteProblem.NeedsCard
+                reason != null && reason.startsWith("API_KEY_") -> RouteProblem.Restricted
+                else -> RouteProblem.NoAnswer
+            },
+        )
+    }
+
+    private fun point(p: Pair<Double, Double>) = JSONObject().put("latitude", p.first).put("longitude", p.second)
+
+    private fun String.seconds() = removeSuffix("s").toDoubleOrNull()?.toInt() ?: 0
+
+    private fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else List(length()) { getJSONObject(it) }
+
+    private fun JSONArray?.strings(): List<String> = if (this == null) emptyList() else List(length()) { getString(it) }
+
+    private companion object {
+        const val ROUTES = "https://routes.googleapis.com/directions/v2:computeRoutes"
+        const val FIELDS = "routes.routeLabels,routes.distanceMeters,routes.duration,routes.staticDuration,routes.warnings,routes.polyline.geoJsonLinestring"
+    }
+}

@@ -6,13 +6,21 @@ import com.yezdiconnect.app.bike.BikeRecorder
 import com.yezdiconnect.app.dash.LoggingDashLink
 import com.yezdiconnect.app.diag.CrashReporter
 import com.yezdiconnect.app.diag.DiagLog
+import com.yezdiconnect.app.map.BikeRoutes
 import com.yezdiconnect.app.map.MapKey
+import com.yezdiconnect.app.map.RoutePlanner
+import com.yezdiconnect.app.map.currentPosition
+import com.yezdiconnect.app.obd.FillUpEntry
+import com.yezdiconnect.app.obd.FuelEconomy
 import com.yezdiconnect.app.obd.ObdManager
 import com.yezdiconnect.app.rides.RideDatabase
 import com.yezdiconnect.app.rides.RideRecorder
+import com.yezdiconnect.app.web.Web
+import com.yezdiconnect.app.web.httpsWeb
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 
 /** Holds the app's long-lived objects (manual dependency wiring, no DI framework). */
 class YezdiApp : Application() {
@@ -29,6 +37,20 @@ class YezdiApp : Application() {
     val obd by lazy { ObdManager(this, appScope, diag) }
     val bikeRecorder by lazy { BikeRecorder(this, appScope, diag) }
     val mapKey by lazy { MapKey(this) }
+
+    /** Replaced in tests. */
+    var web: Web = httpsWeb
+    val routePlanner by lazy {
+        RoutePlanner(
+            this, appScope, BikeRoutes({ url, headers, json -> web.ask(url, headers, json) }, diag),
+            key = { mapKey.value.value },
+            position = { rideRecorder.live.value?.path?.lastOrNull() ?: currentPosition(this) },
+            kmPerLitre = {
+                val fills = database.rides().fillUps().first().map { FillUpEntry(it.odometerKm, it.litres, it.fullTank) }
+                FuelEconomy.fromFillUps(fills)?.average
+            },
+        )
+    }
 
     override fun onCreate() {
         super.onCreate()

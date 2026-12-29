@@ -1,0 +1,103 @@
+{
+ "routes": [
+  {
+   "distanceMeters": 18200,
+   "duration": "2520s",
+   "staticDuration": "2160s",
+   "polyline": {
+    "geoJsonLinestring": {
+     "type": "LineString",
+     "coordinates": [
+      [
+       73.8567,
+       18.5204
+      ],
+      [
+       73.88,
+       18.55
+      ],
+      [
+       73.9,
+       18.58
+      ]
+     ]
+    }
+   },
+   "warnings": [
+    "Two-wheeler routes are in beta and might be missing clear paths."
+   ],
+   "travelAdvisory": {
+    "fuelConsumptionMicroliters": "520000"
+   },
+   "routeLabels": [
+    "DEFAULT_ROUTE"
+   ]
+  },
+  {
+   "distanceMeters": 19900,
+   "duration": "2400s",
+   "staticDuration": "2300s",
+   "polyline": {
+    "geoJsonLinestring": {
+     "type": "LineString",
+     "coordinates": [
+      [
+       73.8567,
+       18.5204
+      ],
+      [
+       73.84,
+       18.56
+      ],
+      [
+       73.9,
+       18.58
+      ]
+     ]
+    }
+   },
+   "warnings": [
+    "Two-wheeler routes are in beta and might be missing clear paths."
+   ],
+   "travelAdvisory": {
+    "fuelConsumptionMicroliters": "560000"
+   },
+   "routeLabels": [
+    "DEFAULT_ROUTE_ALTERNATE"
+   ]
+  },
+  {
+   "distanceMeters": 15400,
+   "duration": "2820s",
+   "staticDuration": "2700s",
+   "polyline": {
+    "geoJsonLinestring": {
+     "type": "LineString",
+     "coordinates": [
+      [
+       73.8567,
+       18.5204
+      ],
+      [
+       73.89,
+       18.54
+      ],
+      [
+       73.9,
+       18.58
+      ]
+     ]
+    }
+   },
+   "warnings": [
+    "Two-wheeler routes are in beta and might be missing clear paths."
+   ],
+   "travelAdvisory": {
+    "fuelConsumptionMicroliters": "430000"
+   },
+   "routeLabels": [
+    "FUEL_EFFICIENT"
+   ]
+  }
+ ]
+}
