@@ -53,6 +53,8 @@ import com.yezdiconnect.app.map.MapProblem
 class KeptMap {
     private var web: WebView? = null
     private var page: String? = null
+    /** Whether the page has failed while no screen showed it. */
+    private var failed = false
     var ready by mutableStateOf(false)
     /** Goes up when Android has closed the page's process. That web view is dead. */
     var generation by mutableIntStateOf(0)
@@ -62,15 +64,17 @@ class KeptMap {
 
     /** The web view with [page]: the same as before, as long as page and process are the same. */
     fun take(page: String, make: () -> WebView): WebView {
-        if (page != this.page) destroy()
+        if (page != this.page || failed) destroy()
         val kept = web ?: make().also { web = it; this.page = page }
         (kept.parent as? ViewGroup)?.removeView(kept)
         return kept
     }
+    /** The screen goes. A failure that comes after that would be lost, and the dead page shown again on the next visit. */
+    fun leave() { onConsole = { if (MapProblem.from(it) != null) failed = true } }
     fun processGone() { destroy(); generation++ }
     fun destroy() {
         web?.let { (it.parent as? ViewGroup)?.removeView(it); it.destroy() }
-        web = null; page = null; ready = false
+        web = null; page = null; ready = false; failed = false
     }
 }
 
@@ -172,6 +176,7 @@ private fun WebMap(
             .replace("%LIVE%", "$live").replace("%KEY%", apiKey)
     }
     SideEffect { kept.onConsole = onConsole }
+    DisposableEffect(kept) { onDispose { kept.leave() } }
     key(page, kept.generation) {
         var web by remember { mutableStateOf<WebView?>(null) }
         // In the background the map needs neither GPS nor battery.

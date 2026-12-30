@@ -318,4 +318,25 @@ class MapAreaTest {
         assertTrue(shadowOf(finished).wasDestroyCalled())
         assertFalse(shadowOf(live).wasDestroyCalled())
     }
+
+    @Test fun `a map that failed behind another tab loads anew`() {
+        app.mapKey.save(KEY)
+        open()
+        val first = web
+        fun behindBike(line: String) {
+            val client = shadowOf(web).webChromeClient
+            compose.onNodeWithText("Bike").performClick()
+            compose.waitForIdle()
+            compose.runOnUiThread { client.onConsoleMessage(ConsoleMessage(line, "", 1, ConsoleMessage.MessageLevel.ERROR)) }
+            compose.onNodeWithText("Map").performClick()
+        }
+        behindBike("Map: offline")
+        assertNotSame("the dead page is shown again", first, web)
+        assertTrue(shadowOf(first).wasDestroyCalled())
+        assertTrue(page.contains(KEY))
+        // Whatever else a page says there is no reason to spend another of Google's free openings.
+        val second = web
+        behindBike("Google Maps JavaScript API warning: RetiredVersion")
+        assertSame(second, web)
+    }
 }
