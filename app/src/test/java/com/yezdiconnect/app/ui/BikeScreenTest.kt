@@ -39,6 +39,7 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.assertTouchWidthIsEqualTo
@@ -46,6 +47,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isSelectable
@@ -61,6 +63,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -1251,6 +1254,23 @@ class BikeScreenTest {
         addFillUp("4830")
         compose.onNodeWithText("Save").performClick()
         compose.waitUntil(10_000) { savedFillUps() == listOf(4_830.0, 4_210.0) }
+    }
+
+    @Test fun `the first odometer of a fill-up has to be between 0 and 1,000,000`() {
+        openBike()
+        compose.onNodeWithText("Add fill-up").performScrollTo().performClick()
+        compose.onNodeWithText("Litres added").performTextInput("9.4")
+        val field = compose.onNode(hasSetTextAction() and hasText("Odometer (km)"))
+        val save = compose.onNodeWithText("Save")
+
+        for (bad in listOf("-1", "-0.1", "1000000.1", "1000001", "NaN", "Infinity")) {
+            field.performTextReplacement(bad)
+            save.assertIsNotEnabled()
+        }
+        for (good in listOf("0", "4830", "1000000")) {
+            field.performTextReplacement(good)
+            save.assertIsEnabled()
+        }
     }
 
     private fun savedFillUps() = runBlocking { app.database.rides().fillUps().first().map { it.odometerKm } }

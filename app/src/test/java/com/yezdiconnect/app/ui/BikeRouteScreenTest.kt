@@ -2,11 +2,14 @@ package com.yezdiconnect.app.ui
 
 import android.Manifest
 import android.app.PendingIntent
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.IntentFilter
 import android.location.Location
 import android.location.LocationManager
+import android.os.Bundle
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
@@ -15,9 +18,12 @@ import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
@@ -32,6 +38,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -180,6 +187,26 @@ class BikeRouteScreenTest {
         val heights = (1..5).map { compose.onNodeWithText("Laxmi Place $it").fetchSemanticsNode().boundsInRoot.height }
         assertEquals("the last row is as high as the first: $heights", heights.first(), heights.last(), 1f)
         compose.onNodeWithText("Laxmi Place 5").performClick()
+        waitFor("Start")
+        assertEquals("Laxmi Place 5", app.routePlanner.plan.value?.text)
+    }
+
+    // Above the keyboard with the largest letters, all five places don't fit at once.
+    @Test
+    @Config(qualifiers = "w411dp-h480dp-port-420dpi")
+    fun `the fifth place can be reached above the keyboard with the largest letters`() {
+        app.mapKey.save(KEY)
+        app.web = Web { url, _, _ -> if ("autocomplete" in url) Web.Answer(200, five) else google(url) }
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
+                YezdiAppUi(app)
+            }
+        }
+        compose.onNodeWithText("Where to?").performTextInput("laxmi")
+        compose.waitForIdle()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+        waitFor("Laxmi Place 5")
+        compose.onNodeWithText("Laxmi Place 5").performScrollTo().assertIsDisplayed().performClick()
         waitFor("Start")
         assertEquals("Laxmi Place 5", app.routePlanner.plan.value?.text)
     }
@@ -412,6 +439,32 @@ class BikeRouteScreenTest {
         compose.onNodeWithText("Start").performClick()
         assertTrue("place-1" in sentToGoogleMaps()!!)
         assertTrue(NavigationState.comeBack())
+    }
+
+    @Test fun `when the phone has no appear-on-top settings page a toast says so`() {
+        ShadowSettings.setCanDrawOverlays(false)
+        app.mapKey.save(KEY)
+        val tried = mutableListOf<String?>()
+        val noSettings = object : ContextWrapper(compose.activity) {
+            override fun startActivity(intent: Intent) {
+                tried += intent.action
+                throw ActivityNotFoundException()
+            }
+            override fun startActivity(intent: Intent, options: Bundle?) {
+                tried += intent.action
+                throw ActivityNotFoundException()
+            }
+        }
+        compose.setContent { CompositionLocalProvider(LocalContext provides noSettings) { YezdiAppUi(app) } }
+        compose.onNodeWithText("Where to?").performTextInput("shaniwar wada")
+        compose.onNodeWithText("Go").performClick()
+        waitFor("Start")
+        compose.onNodeWithText("Start").performClick()
+        shows("Ride with this map?")
+        compose.onNodeWithText("Allow").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(Settings.ACTION_MANAGE_OVERLAY_PERMISSION), tried)
+        assertEquals("Your phone doesn't have this page. Look for it in its Settings app.", ShadowToast.getTextOfLatestToast())
     }
 
     @Test fun `without a way on its map the app stays in the background, and doesn't ask to come back`() {

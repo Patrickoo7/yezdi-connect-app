@@ -383,7 +383,7 @@ private fun FillUpDialog(lastOdometer: Double?, onDismiss: () -> Unit, onSave: (
     var full by rememberSaveable { mutableStateOf(true) }
     val odo = odometer.replace(',', '.').toDoubleOrNull()
     val lit = litres.replace(',', '.').toDoubleOrNull()
-    val valid = odo != null && lit != null && lit > 0 && lit < 50 && (lastOdometer == null || odo > lastOdometer)
+    val valid = odo != null && odo in 0.0..1_000_000.0 && lit != null && lit > 0 && lit < 50 && (lastOdometer == null || odo > lastOdometer)
     // No orange here either: on this tab it is only for the needle and the main button.
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = YezdiColors.Text, unfocusedBorderColor = YezdiColors.Muted, cursorColor = YezdiColors.Text,

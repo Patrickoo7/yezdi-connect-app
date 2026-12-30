@@ -97,13 +97,13 @@ fun SetupScreen(app: YezdiApp) {
             title = stringResource(R.string.perm_notification_access),
             why = stringResource(R.string.perm_notification_access_why),
             granted = hasNotificationAccess,
-        ) { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+        ) { context.openSettings(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
 
         PermissionItem(
             title = stringResource(R.string.perm_come_back),
             why = stringResource(R.string.perm_come_back_why),
             granted = canComeBack,
-        ) { context.startActivity(Permissions.comeBackSettings(context)) }
+        ) { context.openSettings(Permissions.comeBackSettings(context)) }
 
         PermissionItem(
             title = stringResource(R.string.perm_battery),
@@ -112,7 +112,7 @@ fun SetupScreen(app: YezdiApp) {
         ) {
             @SuppressLint("BatteryLife") // a ride/navigation companion must keep running with the screen off
             val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
-            context.startActivity(intent)
+            context.openSettings(intent)
         }
 
         // One UI also has its own sleep lists on top of Android's battery optimization.
@@ -124,7 +124,7 @@ fun SetupScreen(app: YezdiApp) {
                 PrimaryButton(
                     stringResource(R.string.open_app_settings),
                     onClick = {
-                        context.startActivity(
+                        context.openSettings(
                             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")),
                         )
                     },

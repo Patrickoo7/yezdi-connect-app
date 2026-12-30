@@ -1,6 +1,7 @@
 package com.yezdiconnect.app.ui
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -9,7 +10,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import android.widget.Toast
 import androidx.core.content.ContextCompat
+import com.yezdiconnect.app.R
 import com.yezdiconnect.app.nav.PhoneNotificationListener
 
 object Permissions {
@@ -48,5 +51,14 @@ object Permissions {
         val enabled = Settings.Secure.getString(c.contentResolver, "enabled_notification_listeners") ?: return false
         val me = ComponentName(c, PhoneNotificationListener::class.java)
         return enabled.split(':').any { ComponentName.unflattenFromString(it) == me }
+    }
+}
+
+/** Opens a system settings [page], or tells the rider to look for it when the phone doesn't have it. */
+fun Context.openSettings(page: Intent) {
+    try {
+        startActivity(page)
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(this, R.string.settings_page_missing, Toast.LENGTH_LONG).show()
     }
 }

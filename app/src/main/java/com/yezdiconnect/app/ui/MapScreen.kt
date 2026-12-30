@@ -90,8 +90,7 @@ fun MapScreen(app: YezdiApp, liveMap: KeptMap = rememberMap()) {
             RideTrackingService.start(context)
         } else {
             Toast.makeText(context, R.string.location_off, Toast.LENGTH_LONG).show()
-            // Android doesn't promise that this screen exists.
-            runCatching { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
+            context.openSettings(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
         }
     }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -217,7 +216,7 @@ fun MapScreen(app: YezdiApp, liveMap: KeptMap = rememberMap()) {
         ComeBackDialog(
             onAllow = {
                 asking = null
-                context.startActivity(Permissions.comeBackSettings(context))
+                context.openSettings(Permissions.comeBackSettings(context))
             },
             onNotNow = {
                 asking = null
@@ -227,7 +226,16 @@ fun MapScreen(app: YezdiApp, liveMap: KeptMap = rememberMap()) {
             onDismiss = { asking = null },
         )
     }
-    if (editPlaces) PlacesDialog(trips, app.savedTrips::remove, onDismiss = { editPlaces = false })
+    if (editPlaces) {
+        PlacesDialog(
+            trips,
+            onRemove = {
+                app.savedTrips.remove(it)
+                if (app.savedTrips.trips.value.isEmpty()) editPlaces = false
+            },
+            onDismiss = { editPlaces = false },
+        )
+    }
 
     // Nobody can tap a phone on the handlebar all the time.
     val awake = if (navigating) Modifier.keepScreenOn() else Modifier
@@ -242,7 +250,10 @@ fun MapScreen(app: YezdiApp, liveMap: KeptMap = rememberMap()) {
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f)) {
                     map(Modifier.fillMaxSize())
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { directions() }
+                    Column(
+                        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) { directions() }
                 }
                 Column(
                     Modifier.heightIn(max = atMost).verticalScroll(rememberScrollState()).padding(16.dp),

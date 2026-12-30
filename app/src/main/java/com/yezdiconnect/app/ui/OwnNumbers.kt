@@ -38,7 +38,7 @@ fun OwnNumbers(bike: BikeLive?, state: DashState, riding: Boolean, onAllow: (() 
         }
         state == DashState.NoBike -> {
             Headline(notConnected, lamp = null, stringResource(R.string.own_no_bike))
-            PrimaryButton(stringResource(R.string.dash_open_bluetooth), { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }, button)
+            PrimaryButton(stringResource(R.string.dash_open_bluetooth), { context.openSettings(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }, button)
         }
         else -> Headline(stringResource(R.string.own_searching), lamp = null, stringResource(R.string.own_searching_body), busy = true)
     }

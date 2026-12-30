@@ -4,6 +4,10 @@ import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothProfile
+import android.content.ActivityNotFoundException
+import android.content.ContextWrapper
+import android.content.Intent
+import android.os.Bundle
 import android.os.Looper
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -14,6 +18,7 @@ import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
@@ -47,6 +52,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowToast
 
 /** The rider teaches the app the arrows of the dash, at the bike. */
 @RunWith(AndroidJUnit4::class)
@@ -235,5 +241,26 @@ class ArrowTestTest {
         compose.onNodeWithText("Location").assertIsDisplayed()
         compose.onNodeWithText("Bluetooth").assertDoesNotExist()
         compose.onNodeWithText("Shows the turns on your bike's dash", substring = true).assertDoesNotExist()
+    }
+
+    @Test fun `when the phone has no Bluetooth settings page a toast says so`() {
+        shadowOf(adapter).setBondedDevices(emptySet())
+        val tried = mutableListOf<String?>()
+        val noSettings = object : ContextWrapper(compose.activity) {
+            override fun startActivity(intent: Intent) {
+                tried += intent.action
+                throw ActivityNotFoundException()
+            }
+            override fun startActivity(intent: Intent, options: Bundle?) {
+                tried += intent.action
+                throw ActivityNotFoundException()
+            }
+        }
+        compose.setContent { CompositionLocalProvider(LocalContext provides noSettings) { YezdiAppUi(app) } }
+        compose.onNodeWithText("Bike").performClick()
+        compose.waitForIdle()
+        tap("Open Bluetooth settings")
+        assertEquals(listOf(Settings.ACTION_BLUETOOTH_SETTINGS), tried)
+        assertEquals("Your phone doesn't have this page. Look for it in its Settings app.", ShadowToast.getTextOfLatestToast())
     }
 }

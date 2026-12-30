@@ -230,6 +230,25 @@ class SavedTripsScreenTest {
         assertEquals(listOf("Ghats"), app.savedTrips.trips.value.map { it.name })
     }
 
+    @Test fun `deleting the last saved place closes the dialog, and saving a new one doesn't open it again`() {
+        app.savedTrips.save(Trip("Home", listOf(Stop("id-1", "a"))))
+        open()
+        tap("Edit")
+        compose.onNodeWithText("Saved places").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Delete Home").performClick()
+        tap("Delete")
+        compose.waitForIdle()
+        assertTrue(app.savedTrips.trips.value.isEmpty())
+        assertFalse("empty dialog stays open", isThere("Saved places"))
+
+        go("lonavala")
+        compose.onNodeWithText("Save").performScrollTo().performClick()
+        compose.onAllNodesWithText("Save").onLast().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("lonavala"), app.savedTrips.trips.value.map { it.name })
+        assertFalse("dialog came back by itself", isThere("Saved places"))
+    }
+
     @Test fun `a saved place puts the keyboard away, which would cover its routes`() {
         app.savedTrips.save(Trip("Home", listOf(Stop("id-1", "a"))))
         open()
