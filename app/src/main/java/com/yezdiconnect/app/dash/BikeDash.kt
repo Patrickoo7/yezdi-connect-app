@@ -196,13 +196,14 @@ class BikeDash(
                 combine(_wanted, watchers, link.up) { next, _, up -> up != true || (next ?: arrows.nothing) != shown || needed != wasNeeded }.first { it }
             } ?: return
         }
-        note("Connection lost: ${if (link.silent) "No answer" else GattText.status(link.status)}")
+        note("Connection lost: ${link.unanswered?.let { "no answer from ${RecordingWriter.shortId(it)}" } ?: GattText.status(link.status)}")
     }
 
     /** Turns on the bike's messages, and reads what they leave out, until it is cancelled. */
     private suspend fun listen(gatt: BluetoothGatt, link: Link) {
         _live.update { it ?: BikeLive(heardAt = SystemClock.elapsedRealtime()) }
         var round = 0
+        var asking = false
         while (link.up.value == true) {
             for (address in listOf(BikeUuids.SPEED, BikeUuids.REVS) + SLOW - link.subscribed) {
                 val characteristic = gatt.find(address, BluetoothGattCharacteristic.PROPERTY_INDICATE or BluetoothGattCharacteristic.PROPERTY_NOTIFY) ?: continue
@@ -210,13 +211,14 @@ class BikeDash(
                 if (status == BluetoothGatt.GATT_SUCCESS) link.subscribed += address
                 else if (link.complaints.add(address)) diag.log("BIKE", "${RecordingWriter.shortId(address)} doesn't start: ${GattText.status(status)}")
             }
-            // The gear every second, in case the bike has a new one that fast, and the others in turn.
             // On the way with the map it only listens: a question that stays open would keep a turn off the dash.
-            if (_wanted.value == null || Watcher.BikeTab in watchers.value) {
-                for (address in listOf(SLOW[0], SLOW[1 + round++ % (SLOW.size - 1)])) {
-                    val characteristic = gatt.find(address, BluetoothGattCharacteristic.PROPERTY_READ) ?: continue
-                    link.alone { ask(address) { gatt.readCharacteristic(characteristic) } }
-                }
+            val mayAsk = _wanted.value == null || Watcher.BikeTab in watchers.value
+            // After a pause all of them, so that no old one looks new. Then the gear every second, in case the bike has a new one that fast, and the others in turn.
+            val questions = if (!mayAsk) emptyList() else if (asking) listOf(SLOW[0], SLOW[1 + round++ % (SLOW.size - 1)]) else SLOW
+            asking = mayAsk
+            for (address in questions) {
+                val characteristic = gatt.find(address, BluetoothGattCharacteristic.PROPERTY_READ) ?: continue
+                link.alone { ask(address) { gatt.readCharacteristic(characteristic) } }
             }
             delay(1_000)
         }
@@ -259,8 +261,8 @@ class BikeDash(
         /** Null until Android has an answer, false once the connection has failed or broken. */
         val up = MutableStateFlow<Boolean?>(null)
         @Volatile var status = 0
-        /** Whether it broke because the bike left a request without an answer. */
-        @Volatile var silent = false
+        /** The address of the request that the bike left without an answer, if that ended the connection. */
+        @Volatile var unanswered: UUID? = null
         val discovered = CompletableDeferred<Boolean>()
         val subscribed = mutableSetOf<UUID>()
         /** Addresses whose failure is in the diagnostics already. */
@@ -276,16 +278,17 @@ class BikeDash(
          * A bike that leaves one open for 5 seconds is gone, and nothing else would get through. Then this gives null and the connection ends.
          */
         suspend fun ask(address: UUID, request: () -> Boolean?): Answer? {
-            if (up.value != true) return null
             val waiting = CompletableDeferred<Answer>()
             asked = address to waiting
+            // Only now, so that a connection that breaks in between ends the waiting.
+            if (up.value != true) return null
             val answer = when (request()) {
                 true -> withTimeoutOrNull(ANSWER_MS) { waiting.await() }
                 false -> null
                 null -> Answer(BluetoothGatt.GATT_SUCCESS)
             }
             if (answer == null) {
-                silent = true
+                unanswered = address
                 up.value = false
             }
             return answer

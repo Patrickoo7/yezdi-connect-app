@@ -373,6 +373,19 @@ class BikeDashTest {
         assertEquals(1, connections.size)
     }
 
+    @Test fun `after a pause it reads everything at once, so that no old number looks new`() {
+        BikeGatt.values["8470"] = "16 00 70"
+        watch(); bikeAnswers()
+        assertEquals("not one after the other", 112, live!!.rangeKm)
+        dash.showManeuver(left)
+        watch(false); pass(600)
+        BikeGatt.values["8470"] = "17 00 3C"
+        BikeGatt.read.clear()
+        watch()
+        assertEquals(60, live!!.rangeKm)
+        assertEquals(listOf("8430", "8440", "8460", "8470"), BikeGatt.read)
+    }
+
     @Test fun `silence makes the numbers old, the next message new again`() {
         watch(); bikeAnswers()
         says(0x8410, "1B 00")
@@ -432,9 +445,13 @@ class BikeDashTest {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(737))
             assertEquals("turn $n", if (n % 2 == 0) leftOnDash else leftNearerOnDash, written().takeLast(3))
         }
-        watch(false) // in the middle of a question
         dash.clear(); pass(1)
         assertEquals(nothingOnDash, written())
+        BikeGatt.read.clear()
+        while (BikeGatt.read.isEmpty()) shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
+        watch(false) // in the middle of this question
+        dash.showManeuver(left); pass(1)
+        assertEquals(leftOnDash, written())
         assertEquals("Android would have refused these", 0, BikeGatt.refused)
     }
 
@@ -445,7 +462,7 @@ class BikeDashTest {
         dash.showManeuver(left)
         pass(5)
         assertTrue("nothing else gets through on it", closed(connections[0]))
-        assertTrue(app.diag.lines().any { "No answer" in it })
+        assertTrue("which question it was is the only clue", app.diag.lines().any { "Connection lost: no answer from 8430" in it })
         BikeGatt.silent = false
         pass(5)
         bikeAnswers()
