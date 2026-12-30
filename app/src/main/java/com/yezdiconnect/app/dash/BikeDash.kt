@@ -54,12 +54,14 @@ enum class Watcher { BikeTab, Ride }
  * bike says about itself. It connects by itself when there is a turn to show or someone watches, tries again as long as that is
  * so, and lets go of the bike afterwards.
  *
- * It writes only to the four addresses named in [BikeUuids] (arrow, two distances and the clock), and only for a turn.
+ * It writes only to the five addresses named in [BikeUuids] (arrow, two distances, signal bars and clock): the clock on
+ * every connection, the phone's signal bars when they change, and the rest only for a turn.
  * All of it runs on the main thread, where the turns arrive. Only the bike's answers come on others.
  */
 @SuppressLint("MissingPermission") // bike() finds nothing without the permission
 class BikeDash(
     private val context: Context, private val scope: CoroutineScope, private val diag: DiagLog, val arrows: DashArrows,
+    private val bars: () -> Int? = { signalBars(context) },
     private val now: () -> LocalTime = LocalTime::now,
 ) {
     private val _state = MutableStateFlow(DashState.Off)
@@ -85,6 +87,8 @@ class BikeDash(
     private var leftOpen = 0
     /** Its questions keep turns off the dash, so the app asks nothing more until the navigation ends. */
     private val onlyTurns get() = leftOpen > 1
+    /** Signal messages in a row that the bike left without an answer. After two the app sends none any more: they would keep turns off the dash. */
+    private var barsIgnored = 0
 
     /** The bike paired with this phone. shortcut: the first one; let the rider choose if someone pairs two. */
     fun bike(): BluetoothDevice? {
@@ -167,8 +171,10 @@ class BikeDash(
                     }
                     watchers.map { it.isNotEmpty() }.distinctUntilChanged().collectLatest { if (it) listen(gatt, link) }
                 }
+                val signalling = launch(Dispatchers.Main) { showBars(gatt, link) }
                 showTurns(gatt, link)
                 listening.cancel()
+                signalling.cancel()
             }
         } finally {
             _live.value = null
@@ -182,16 +188,17 @@ class BikeDash(
         var shown = if (clean) arrows.nothing else null
         while (link.up.value == true) {
             val frame = _wanted.value ?: arrows.nothing
-            if (frame != shown) {
-                clean = false
+            val turn = frame != shown
+            if (!clockSet || turn) {
+                if (turn) clean = false
                 // In one piece: a turn waits for one open question at most, not for one before each of its messages.
                 link.alone {
                     if (!clockSet) now().run { write(gatt, link, BikeUuids.CLOCK, byteArrayOf(hour.toByte(), minute.toByte(), second.toByte())) }
                     clockSet = true
-                    for ((address, value) in frame.messages()) write(gatt, link, address, value)
+                    if (turn) for ((address, value) in frame.messages()) write(gatt, link, address, value)
                 }
                 // On a broken connection it may not have arrived. The next one shows it again.
-                if (link.up.value == true) {
+                if (turn && link.up.value == true) {
                     shown = frame
                     clean = frame == arrows.nothing
                 }
@@ -203,7 +210,21 @@ class BikeDash(
             } ?: return
         }
         if (_wanted.value != null && link.unanswered in SPOKEN) leftOpen++
+        if (link.unanswered == BikeUuids.SIGNAL) barsIgnored++
         note("Connection lost: ${link.unanswered?.let { "no answer from ${RecordingWriter.shortId(it)}" } ?: GattText.status(link.status)}")
+    }
+
+    private suspend fun showBars(gatt: BluetoothGatt, link: Link) {
+        var shown: Int? = null
+        while (barsIgnored < 2) {
+            val level = bars()
+            if (level != null && level != shown) {
+                link.alone { write(gatt, link, BikeUuids.SIGNAL, byteArrayOf(level.toByte())) }
+                if (link.up.value == true) barsIgnored = 0
+                shown = level
+            }
+            delay(BARS_MS)
+        }
     }
 
     /** Turns on the bike's messages, and reads what they leave out, until it is cancelled. */
@@ -362,6 +383,7 @@ class BikeDash(
         const val LOOK_MS = 1_000L
         /** Google Maps often starts anew right after it has ended, and after connecting the bike needs 100 seconds for its slow values. */
         const val LINGER_MS = 60_000L
+        const val BARS_MS = 10_000L
         /** What the bike only tells now and then. Its messages have two bytes, so the rest has to be read. */
         val SLOW = listOf(BikeUuids.FUEL_AND_GEAR, BikeUuids.ODOMETER, BikeUuids.LAMPS, BikeUuids.RANGE)
         /** All that the bike tells about itself. */

@@ -130,7 +130,7 @@ class ArrowTestTest {
         tap("Test the arrows")
         see("Stop the navigation in Google Maps first.")
         bikeAnswers()
-        assertEquals(emptyList<String>(), BikeGatt.written)
+        assertEquals(emptyList<String>(), BikeGatt.written.filterNot { it.startsWith("8510") })
     }
 
     @Test fun `without a paired bike it says what to do`() {

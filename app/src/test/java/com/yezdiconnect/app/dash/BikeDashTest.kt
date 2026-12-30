@@ -150,7 +150,8 @@ class BikeDashTest {
     private val app = ApplicationProvider.getApplicationContext<YezdiApp>()
     private val adapter = BluetoothAdapter.getDefaultAdapter()
     private val bike = adapter.getRemoteDevice("00:11:22:33:44:55")
-    private val dash = BikeDash(app, CoroutineScope(SupervisorJob() + Dispatchers.Default), app.diag, DashArrows(app)) { LocalTime.of(18, 5, 49) }
+    private var bars: Int? = null
+    private val dash = BikeDash(app, CoroutineScope(SupervisorJob() + Dispatchers.Default), app.diag, DashArrows(app), bars = { bars }) { LocalTime.of(18, 5, 49) }
 
     private val left = turn("350 m", "Turn left onto MG Road", "8.6 km")
     private val leftNearer = turn("300 m", "Turn left onto MG Road", "8.5 km")
@@ -166,7 +167,7 @@ class BikeDashTest {
     }
 
     @After fun `nothing else on the bike is ever written`() {
-        val allowed = setOf("8510", "8210", "8220", "8230")
+        val allowed = setOf("8510", "8210", "8220", "8230", "8310")
         assertEquals(emptyList<String>(), BikeGatt.written.filter { it.take(4) !in allowed })
     }
 
@@ -312,7 +313,7 @@ class BikeDashTest {
 
     private val live get() = dash.live.value
 
-    @Test fun `with the Bike tab open it listens to the bike, reads the rest, and writes nothing`() {
+    @Test fun `with the Bike tab open it listens to the bike, reads the rest, and sets the clock`() {
         watch()
         assertEquals(1, connections.size)
         assertNull(live)
@@ -327,7 +328,7 @@ class BikeDashTest {
         pass(4)
         says(0x8410, "1B 00")
         assertEquals("27 km/h, 3781 rpm, gear 3 (may be old), fuel 5, 22 km/l, range 112 km, odometer 1601.3 km, 12.6 V, lamps: Engine", live.toString())
-        assertEquals(emptyList<String>(), written())
+        assertEquals(listOf("8510: 12 05 31"), written())
     }
 
     @Test fun `it asks for the gear every second, and for the others in turn`() {
@@ -582,5 +583,53 @@ class BikeDashTest {
         val log = app.diag.lines().filter { " DASH" in it }.joinToString("\n")
         assertTrue(log, "TURN_LEFT 350 m" in log)
         assertFalse(log, "MG Road" in log)
+    }
+
+    // --- clock and signal bars ---
+
+    @Test fun `connecting sets the clock at once, also when nobody navigates`() {
+        watch(); bikeAnswers()
+        assertEquals(listOf("8510: 12 05 31"), written())
+        pass(120)
+        assertEquals(emptyList<String>(), written())
+        answer(8, BluetoothProfile.STATE_DISCONNECTED)
+        pass(5); bikeAnswers()
+        assertEquals(listOf("8510: 12 05 31"), written())
+    }
+
+    @Test fun `the signal bars follow the phone, and are only sent when they change`() {
+        bars = 3
+        dash.showManeuver(left); bikeAnswers()
+        assertEquals(listOf("8510: 12 05 31") + leftOnDash + "8310: 03", written())
+        pass(30)
+        assertEquals(emptyList<String>(), written())
+        bars = 5
+        pass(10)
+        assertEquals(listOf("8310: 05"), written())
+    }
+
+    @Test fun `a phone that can't tell its signal sends none`() {
+        bars = null
+        dash.showManeuver(left); bikeAnswers()
+        pass(30)
+        assertEquals(listOf("8510: 12 05 31") + leftOnDash, written())
+    }
+
+    @Test fun `a bike that ignores the signal bars still gets its turns`() {
+        BikeGatt.ignored += "8310"
+        bars = 3
+        dash.showManeuver(left); bikeAnswers()
+        for (n in 0..1) {
+            assertEquals(listOf("8510: 12 05 31") + leftOnDash + "8310: 03", written())
+            pass(5)
+            assertTrue("nothing else gets through any more", closed(connections[n]))
+            pass(5); bikeAnswers()
+        }
+        assertEquals(listOf("8510: 12 05 31") + leftOnDash, written())
+        pass(60)
+        assertEquals("no more signal messages, so the connection stays", 3, connections.size)
+        assertFalse(closed(connections[2]))
+        dash.showManeuver(leftNearer); pass()
+        assertEquals(leftNearerOnDash, written())
     }
 }

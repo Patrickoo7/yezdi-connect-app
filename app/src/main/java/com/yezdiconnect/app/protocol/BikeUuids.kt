@@ -26,10 +26,11 @@ object BikeUuids {
 
     fun of(lastDigits: Int): UUID = UUID.fromString(FAMILY + "%04x".format(lastDigits))
 
-    /** The only addresses this app writes to. */
+    /** The only five addresses this app writes to. */
     val ARROW = of(0x8210)
     val TO_TURN = of(0x8220)
     val REMAINING = of(0x8230)
+    val SIGNAL = of(0x8310)
     val CLOCK = of(0x8510)
 
     /** What the bike reports. A new speed and new revs come every second, on the recorded ride all others only every 100 seconds. */
