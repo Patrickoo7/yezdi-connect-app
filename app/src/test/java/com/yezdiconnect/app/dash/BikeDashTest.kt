@@ -488,19 +488,39 @@ class BikeDashTest {
         BikeGatt.ignored += "8410"
         watch(who = Watcher.Ride)
         dash.showManeuver(left); bikeAnswers()
-        assertEquals(leftOnDash, written().drop(1))
-        pass(5)
-        assertTrue("nothing else gets through any more", closed(connections[0]))
-        pass(5); bikeAnswers()
+        for (n in 0..1) {
+            assertEquals(leftOnDash, written().drop(1))
+            pass(5)
+            assertTrue("nothing else gets through any more", closed(connections[n]))
+            pass(5); bikeAnswers()
+        }
         assertEquals(leftOnDash, written().drop(1))
         pass(60)
-        assertEquals("only turns now, so there are no more gaps", 2, connections.size)
+        assertEquals("only turns now, so there are no more gaps", 3, connections.size)
         dash.showManeuver(leftNearer); pass()
         assertEquals(leftNearerOnDash, written())
         BikeGatt.ignored.clear()
         BikeGatt.subscribed.clear()
         dash.clear(); pass(2)
         assertEquals("the ride goes on, so it listens again", 6, BikeGatt.subscribed.size)
+    }
+
+    @Test fun `after a fuel stop the bike's numbers are back, also when the ignition went off in the middle of a question`() {
+        BikeGatt.values["8430"] = "05 03 01"
+        watch()
+        dash.showManeuver(left); bikeAnswers()
+        for (stop in 1..3) {
+            pass(3)
+            assertEquals("before stop $stop", 5, live!!.fuelBars)
+            BikeGatt.silent = true // the ignition is off, and the phone hasn't noticed yet
+            pass(12)
+            assertTrue(closed(connections[connections.size - 2]))
+            assertNull(live)
+            BikeGatt.silent = false
+            bikeAnswers()
+        }
+        pass(3)
+        assertEquals(5, live!!.fuelBars)
     }
 
     @Test fun `a turn that is left over at the end of a recorded ride goes soon`() {

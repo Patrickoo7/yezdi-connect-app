@@ -70,6 +70,7 @@ class BikeLiveTest {
         val twoOnly = BikeLive().message(LAMPS, "00 00")
         assertEquals(emptyList<Lamp>(), twoOnly.lamps)
         assertFalse("three of them may be on", twoOnly.allLampsKnown)
+        assertFalse("nobody knows what 2 means", known.read(LAMPS, "00 00 00 02 00 7E").allLampsKnown)
     }
 
     @Test fun `the gear counts only once the bike has shown that it reports it at once`() {

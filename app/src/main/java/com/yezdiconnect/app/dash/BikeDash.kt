@@ -81,8 +81,10 @@ class BikeDash(
     private var lastNote: String? = null
     /** False while a turn may be left on the dash from a connection that broke. */
     private var clean = true
-    /** The bike has left a question open during this navigation, and that kept turns off the dash. So nothing more is asked until it ends. */
-    private var onlyTurns = false
+    /** Connections in a row that ended because the bike left a question open during a navigation. One alone can also mean that the ignition went off. */
+    private var leftOpen = 0
+    /** Its questions keep turns off the dash, so the app asks nothing more until the navigation ends. */
+    private val onlyTurns get() = leftOpen > 1
 
     /** The bike paired with this phone. shortcut: the first one; let the rider choose if someone pairs two. */
     fun bike(): BluetoothDevice? {
@@ -112,7 +114,7 @@ class BikeDash(
 
     fun clear() {
         _wanted.value = null
-        onlyTurns = false
+        leftOpen = 0
     }
 
     private fun show(frame: DashFrame) {
@@ -200,7 +202,7 @@ class BikeDash(
                 combine(_wanted, watchers, link.up) { next, _, up -> up != true || (next ?: arrows.nothing) != shown || needed != wasNeeded }.first { it }
             } ?: return
         }
-        if (_wanted.value != null && link.unanswered in SPOKEN) onlyTurns = true
+        if (_wanted.value != null && link.unanswered in SPOKEN) leftOpen++
         note("Connection lost: ${link.unanswered?.let { "no answer from ${RecordingWriter.shortId(it)}" } ?: GattText.status(link.status)}")
     }
 
@@ -229,6 +231,7 @@ class BikeDash(
                 val characteristic = gatt.find(address, BluetoothGattCharacteristic.PROPERTY_READ) ?: continue
                 link.alone { ask(address) { gatt.readCharacteristic(characteristic) } }
             }
+            if (link.up.value == true) leftOpen = 0
             delay(1_000)
         }
     }

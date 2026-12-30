@@ -33,7 +33,7 @@ data class BikeLive(
     val volts: Double? get() = byte(BikeUuids.LAMPS, 5)?.takeIf { it > 0 }?.div(10.0)
     /** Those that are on, as far as the bike has told. */
     val lamps: List<Lamp>? get() = bytes[BikeUuids.LAMPS]?.let { on -> Lamp.entries.filter { on.getOrNull(it.ordinal) == 1 } }
-    val allLampsKnown: Boolean get() = bytes[BikeUuids.LAMPS].orEmpty().size >= Lamp.entries.size
+    val allLampsKnown: Boolean get() = bytes[BikeUuids.LAMPS].orEmpty().take(Lamp.entries.size).count { it == 0 || it == 1 } == Lamp.entries.size
 
     operator fun get(address: UUID): List<Int>? = bytes[address]
 
