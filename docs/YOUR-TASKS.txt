@@ -1,53 +1,44 @@
 YEZDI CONNECT - YOUR TASKS
 ==========================
 
-Done, thank you: the recording of what your bike sends, and the Bluetooth log
-of a ride with the official app. Together with your photos they showed how the
-dash wants its arrows.
+Open now: task 1 (about 15 minutes at the bike).
+Tasks 2 and 3 can wait, or be left out.
+Done: the arrow test. The app now knows every arrow of your dash.
 
-Open now: tasks 1 and 2 (about 10 minutes at the bike).
-Tasks 3 and 4 can wait, or be left out.
-
-You need: your Yezdi Adventure and your Galaxy M31 with Yezdi Connect 0.8.0 or
+You need: your Yezdi Adventure and your Galaxy M31 with Yezdi Connect 0.9.0 or
 newer.
 
 
 ------------------------------------------------------------
-TASK 1 - Arrow test  (about 3 minutes, once, bike parked)
+TASK 1 - Ride with our map  (about 15 minutes)
 ------------------------------------------------------------
-
-Your dash has its own number for each arrow. Straight on, left and slightly
-left are known from your photos. The app finds the others with your help.
 
 1. Force-stop the official Jawa/Yezdi app:
    Settings -> Apps -> (the Jawa/Yezdi app) -> Force stop.
    Otherwise both apps write to the dash.
-2. Switch the ignition ON. The engine can stay off.
-3. Yezdi Connect -> Bike tab -> scroll down -> "Test the arrows".
-4. The dash should show a straight arrow with 1 m. Tap "Yes, start".
-   If it doesn't: tap "No, send me the details" and send me the file.
-5. For each number, tap the arrow you see on the dash. "Back" corrects a
-   wrong tap. You can stop at any time with "Done"; your answers are kept.
-
-
-------------------------------------------------------------
-TASK 2 - Ride with Google Maps on the dash
-------------------------------------------------------------
-
-1. Start navigation in Google Maps, or from Yezdi Connect (Map tab -> Go).
-2. The line at the top of Yezdi Connect says "Turns show on your bike's dash".
-3. Ride a route with a few turns. Compare the dash with Google Maps when you
-   stop, not while you ride.
+2. Switch the ignition ON and let the dash show the total km (odometer).
+   Yezdi Connect -> Bike tab. Wait two minutes: fuel, range, battery and
+   odometer can take that long.
+3. Take a PHOTO of the dash and a SCREENSHOT of the app.
+4. Map tab -> "Start ride". The app then notes the bike's speed and distance
+   next to those of GPS.
+5. Type a place about 10 minutes away, pick a suggestion, tap "Start".
+   Google Maps opens for a few seconds, then our app comes back.
+6. Ride. The map shows your way and the next turn, and so does the dash.
+7. When you have stopped, tap "End" on the map and take a PHOTO of the dash.
+   It shows me whether the last turn is gone.
+8. Leave the ignition ON for ten more seconds, then Map tab -> "Stop ride".
 
 SEND ME:
-  - Setup tab -> Share diagnostics (your arrows are in it too)
-  - which turn was wrong on the dash, if any
-  - your bike's odometer reading, the total km. It shows me whether I read the
-    bike's other numbers correctly.
+  - the two photos and the screenshot
+  - Setup tab -> Share diagnostics
+  - what looked wrong, if anything
+
+You don't have to compare or write down anything.
 
 
 ------------------------------------------------------------
-TASK 3 - Calls and messages on the dash  (optional)
+TASK 2 - Calls and messages on the dash  (optional)
 ------------------------------------------------------------
 
 Your log had no call in it. To show calls and messages on the dash, I need one
@@ -68,13 +59,13 @@ more Bluetooth log, with the official app connected.
 
 
 ------------------------------------------------------------
-TASK 4 - Get the right OBD-2 cable  (optional, please wait with it)
+TASK 3 - Get the right OBD-2 cable  (optional, please wait with it)
 ------------------------------------------------------------
 
-Your bike sends speed, revs, gear, fuel, battery, range and odometer over its
-own Bluetooth, and a later version will show them. You only need an adapter
-and a cable to read the exact fault code when the engine lamp is on. A service
-centre can do that too.
+Your bike sends speed, revs, fuel, battery, range and odometer over its own
+Bluetooth, and the app shows them. You only need an adapter and a cable to
+read the exact fault code when the engine lamp is on. A service centre can do
+that too.
 
 Bikes sold in India have an OBD-2 diagnostic socket (OBD-2A from 2023,
 OBD-2B from 2025). With a small Bluetooth adapter plugged into it, the app

@@ -70,14 +70,18 @@ back to the top when the view changes.
 - Speed, very large. Its field is always three digits wide, so its size does not change between
   9, 90 and 100. "from GPS" shows above km/h when the phone supplies it.
 - A warning strip, only when there is something to say. Fault codes wait for the parked view.
-- A few readings: Engine, Battery, This trip (est.), Distance. With no adapter: Distance, Time,
-  Top speed.
+- Four readings at most. From the bike's own Bluetooth: Gear, Fuel, Range, Distance, Battery. With an
+  adapter: Engine, Battery, This trip (est.), Distance. With neither: Distance, Time, Top speed.
 - Sideways: speed and warning on the left, readings on the right.
 - The parked check-up is below; scroll down to it.
 
-**Parked check-up** (`ui/CheckUp.kt`): one verdict in large words with a lamp, any fault codes, then
-battery and engine as a dot on a scale with the normal part marked. Below: fuel economy, last ride,
-the adapter and the bike's own Bluetooth.
+**Parked** (`ui/OwnNumbers.kt`): whether the bike is connected, in large words with a lamp, then its own
+numbers and the names of the warning lamps that are on. The app judges neither the battery nor the
+lamps: these values can be 100 seconds old. Below: fuel economy, last ride, the adapter for fault
+codes, and the dash. With an adapter in use, its part comes right after the bike's own numbers.
+
+**Parked, with an adapter** (`ui/CheckUp.kt`): one verdict in large words, any fault codes, then battery
+and engine on their scales.
 
 **B612** (`InstrumentFont`), a typeface made for cockpit screens, is for instrument numbers on this
 tab only, never for words.

@@ -1,30 +1,26 @@
 YEZDI CONNECT - BIKE-DAY CHECKLIST
 ==================================
 
-For app version 0.8.0. Tick each box as you go; "(optional)" items can be
+For app version 0.9.0. Tick each box as you go; "(optional)" items can be
 skipped. More detailed steps are in docs/YOUR-TASKS.txt.
 
 
 A. BEFORE YOU GO  (at home, on Wi-Fi)
 ------------------------------------------------------------
 
-[ ] 1. GitHub: remove the old release that hosts the official Yezdi APK.
-       github.com/Patrickoo7/yezdi-connect-app/releases -> "base app"
-       (0.0.1) -> Delete. Then the Tags tab -> 0.0.1 -> Delete tag.
-
-[ ] 2. GitHub: publish this version, so the install link in the README works.
-       Releases -> Draft a new release -> tag v0.8.0 -> attach the
+[ ] 1. GitHub: publish this version, so the install link in the README works.
+       Releases -> Draft a new release -> tag v0.9.0 -> attach the
        yezdi-connect.apk I sent (keep that exact file name) -> leave
        "pre-release" UNTICKED -> Publish.  (Details: docs/RELEASING.txt)
 
-[ ] 3. Save yezdi-connect-release.jks and signing-info.txt (sent earlier) to
+[ ] 2. Save yezdi-connect-release.jks and signing-info.txt (sent earlier) to
        Google Drive. Every future update must be signed with them.
 
-[ ] 4. Google map, so that it shows inside the app: section D below.
+[ ] 3. Google map, so that it shows inside the app: section D below.
        You can also do bike day without it (navigation still works through
        the Google Maps app).
 
-[ ] 5. Install the app on the Galaxy M31:
+[ ] 4. Install the app on the Galaxy M31:
        - Open the download link from the README (or the APK I sent) ->
          Install. Allow "install unknown apps" for your browser if asked.
        - If Android says "App not installed", Google Play Protect has most
@@ -41,19 +37,22 @@ A. BEFORE YOU GO  (at home, on Wi-Fi)
          Updates may need the same steps. Your rides stay. DON'T uninstall
          the old version: that deletes its rides and fill-ups.
 
-[ ] 6. Open the app -> Setup tab -> tap every "Allow": Location, Notification
-       access, Run in background. Then do the two Samsung steps shown on the
-       same screen (battery Unrestricted + Never sleeping apps).
+[ ] 5. Open the app -> Setup tab -> tap every "Allow": Location, Notification
+       access, Come back to Yezdi Connect, Run in background. For "Come back",
+       Android shows a list: pick Yezdi Connect and switch it on. Then do the
+       two Samsung steps shown on the same screen (battery Unrestricted +
+       Never sleeping apps).
 
-[ ] 7. Test without the bike (as a passenger in a car or bus is fine):
+[ ] 6. Test without the bike (as a passenger in a car or bus is fine):
        a) Map tab -> Start ride, then open the Bike tab: the speed should
           fill the screen. Turn the phone sideways too. After 5+ minutes ->
           Map tab -> Stop ride. The Rides tab should list it with its
           distance.
-       b) Map tab -> type a nearby place -> Go. With a map key, choose
-          "Fastest" or "Saves fuel", then "Start in Google Maps". Follow it
-          a little, then open Yezdi Connect -> Map tab: it should show the
-          next turn.
+       b) Map tab -> type three letters of a nearby place -> pick a
+          suggestion -> choose "Fastest" or "Saves fuel" -> "Start". Google
+          Maps opens for a few seconds, then our app should come back by
+          itself, with your way in blue and the next turn. Walk or ride a
+          little, then tap "End".
        c) (optional) In the same card: "Save" and name it, for example
           Home. A Home button appears under the search bar. "Add a stop"
           makes it a trip.
@@ -63,7 +62,7 @@ A. BEFORE YOU GO  (at home, on Wi-Fi)
           of your next ride in Google Maps and test it in flight mode.
        f) Setup tab -> Share diagnostics -> send me the file.
 
-[ ] 8. Charge the phone. Bring a phone mount if you have one.
+[ ] 7. Charge the phone. Bring a phone mount if you have one.
 
 
 B. AT THE BIKE  (in this order)
@@ -72,29 +71,30 @@ B. AT THE BIKE  (in this order)
 [ ] 1. Force-stop the official Jawa/Yezdi app: Settings -> Apps -> (the app)
        -> Force stop. Otherwise both apps write to the dash.
 
-[ ] 2. Ignition ON -> Yezdi Connect -> Bike tab -> scroll down -> "Test the
-       arrows". For each number, tap the arrow you see on the dash. About 3
-       minutes, once. (docs/YOUR-TASKS.txt, task 1)
+[ ] 2. Ignition ON, and the dash on the total km. Open the Bike tab and wait
+       two minutes: fuel, range, battery and odometer can take that long.
+       Take a photo of the dash and a screenshot of the app.
 
-[ ] 3. Start navigation in Google Maps and ride a route with a few turns. The
-       dash shows the arrow, the distance and the remaining km. Compare it
-       with Google Maps when you stop, not while you ride.
+[ ] 3. Map tab -> "Start ride" -> type a place -> pick it -> "Start". Ride
+       about 10 minutes. The app compares the bike's numbers with GPS by
+       itself.
 
-[ ] 4. Read your odometer (the total km, not the trip) and note it.
+[ ] 4. Stop, tap "End" on the map and take a photo of the dash. It shows me
+       whether the last turn is gone.
 
-[ ] 5. Setup tab -> Share diagnostics.
+[ ] 5. Leave the ignition ON for ten more seconds, then Map tab -> "Stop
+       ride". Setup tab -> Share diagnostics.
 
 If something fails, don't retry many times: tap Share diagnostics on the
-Setup tab (or "No, send me the details" in the arrow test) and send me the
-file.
+Setup tab and send me the file.
 
 
 C. SEND ME AFTERWARDS
 ------------------------------------------------------------
 
-  - The diagnostics file. The arrows you found are in it too
-  - Which turn was wrong on the dash, if any
-  - Your odometer reading
+  - The two photos and the screenshot
+  - The diagnostics file
+  - What looked wrong, if anything
 
 
 D. GOOGLE MAP  (shows the map inside the app, about 3 minutes)
