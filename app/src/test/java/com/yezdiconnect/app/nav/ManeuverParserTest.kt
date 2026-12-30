@@ -58,12 +58,10 @@ class ManeuverParserTest {
         assertEquals(ManeuverType.U_TURN, ManeuverParser.parse("200 m", "Make a U-turn")!!.type)
     }
 
-    @Test fun `roundabout exit as ordinal number and as word`() {
+    @Test fun `roundabout`() {
         val a = ManeuverParser.parse("150 m", "At the roundabout, take the 2nd exit onto Hosur Road")!!
         assertEquals(ManeuverType.ROUNDABOUT, a.type)
-        assertEquals(2, a.roundaboutExit)
         assertEquals("Hosur Road", a.road)
-        assertEquals(3, ManeuverParser.parse("At the roundabout, take the third exit")!!.roundaboutExit)
     }
 
     @Test fun `destination`() {

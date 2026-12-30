@@ -40,6 +40,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
@@ -337,6 +338,8 @@ private fun NavigateBar(planner: RoutePlanner, suggested: List<Place>, onGo: (St
         destination = text
         planner.typed(text)
     }
+    // The planner outlives this field, and its places take the room of the other cards.
+    DisposableEffect(Unit) { onDispose { planner.typed("") } }
     val go = {
         if (destination.isNotBlank()) {
             focus.clearFocus() // puts the keyboard away

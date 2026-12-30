@@ -177,12 +177,13 @@ class RoutePlanner(
     fun remaining(meters: Double) {
         left = meters
         if (candidates.isEmpty()) return
-        val way = candidates.fitting(meters) ?: return arrived()
+        val way = candidates.fitting(meters)
         candidates = emptyList()
-        _line.value = way
+        // The plan may be from another place, or Google Maps may still count for the trip before. The ways from here can fit.
+        if (way == null) leftTheLine() else _line.value = way
     }
 
-    /** Null when none is about as long: then Google Maps leads somewhere else. */
+    /** Null when none is about as long: then Google Maps leads somewhere else, or hasn't found its new way yet. */
     private fun List<BikeRoute>.fitting(meters: Double): BikeRoute? =
         minBy { abs(it.meters - meters) }.takeIf { abs(it.meters - meters) <= maxOf(1_000.0, it.meters * 0.2) }
 
@@ -195,13 +196,16 @@ class RoutePlanner(
         renewal?.cancel()
         if (goingTo.size != 1) return
         renewal = scope.launch(Dispatchers.Main.immediate) {
+            var misfits = 0
             while (_line.value == null) {
                 delay(asked + 60_000 - SystemClock.elapsedRealtime())
                 try {
                     val key = key() ?: return@launch
                     val ways = ways(key, position() ?: throw RouteException(RouteProblem.NoPosition), goingTo)
                     val meters = left
-                    _line.value = if (meters == null) ways.minBy { it.seconds } else ways.fitting(meters) ?: return@launch arrived()
+                    val way = if (meters == null) ways.minBy { it.seconds } else ways.fitting(meters)
+                    if (way == null && misfits++ > 0) return@launch arrived()
+                    _line.value = way
                 } catch (e: RouteException) {
                     if (e.problem != RouteProblem.Offline && e.problem != RouteProblem.NoPosition && e.problem != RouteProblem.NoAnswer) return@launch
                     asked = SystemClock.elapsedRealtime()

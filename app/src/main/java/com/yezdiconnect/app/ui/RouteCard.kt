@@ -167,11 +167,15 @@ private fun TripButtons(plan: Plan.Ready, saved: SavedTrips, planner: RoutePlann
     var adding by rememberSaveable { mutableStateOf(false) }
     var naming by rememberSaveable { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        // Places for the search field would hide this card, and its dialogs.
         if (plan.stops.size <= GOOGLE_MAPS_STOPS) LinkButton(stringResource(R.string.route_add_stop), Modifier.offset(x = (-12).dp)) {
-            planner.typed("") // places for the search field would hide this card, and its dialog
+            planner.typed("")
             adding = true
         }
-        if (same == null) LinkButton(stringResource(R.string.save), Modifier.offset(x = 12.dp)) { naming = true }
+        if (same == null) LinkButton(stringResource(R.string.save), Modifier.offset(x = 12.dp)) {
+            planner.typed("")
+            naming = true
+        }
         else Detail(stringResource(R.string.route_saved, same.name))
     }
     if (adding) {

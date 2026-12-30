@@ -15,6 +15,9 @@ import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
@@ -177,6 +180,41 @@ class BikeRouteScreenTest {
         compose.onNodeWithText("Laxmi Place 5").performClick()
         waitFor("Start")
         assertEquals("Laxmi Place 5", app.routePlanner.plan.value?.text)
+    }
+
+    @Test fun `places I didn't pick go with their field, so that I can start or stop a ride`() {
+        app.mapKey.save(KEY)
+        var open by mutableStateOf(true)
+        compose.setContent { if (open) YezdiAppUi(app) }
+        type("Where to?", "shan")
+        gone("Start ride")
+        // None of them is the right one, so I start in Google Maps by hand.
+        googleMapsSays("350 m", "Turn left onto MG Road")
+        shows("Start ride")
+        compose.runOnUiThread { NavigationState.update(null) }
+        compose.waitForIdle()
+        gone("Shaniwar Wada Road")
+        // Or I close the app and open it again.
+        type("Where to?", "wada")
+        open = false
+        compose.waitForIdle()
+        open = true
+        compose.waitForIdle()
+        gone("Shaniwar Wada Road")
+        shows("Start ride")
+    }
+
+    @Test fun `places that come late don't close the dialog in which I type a name`() {
+        app.mapKey.save(KEY)
+        go("mahabaleshwar")
+        waitFor("Start")
+        compose.onNodeWithText("mahabaleshwar").performTextReplacement("shan")
+        compose.onNodeWithText("Save").performScrollTo().performClick()
+        compose.waitForIdle()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+        compose.waitForIdle()
+        assertTrue(app.routePlanner.suggestions.value.places.isEmpty())
+        compose.onNodeWithText("Name, such as Home").assertIsDisplayed()
     }
 
     @Test fun `one tap empties the search field`() {

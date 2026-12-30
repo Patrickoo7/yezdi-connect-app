@@ -22,8 +22,6 @@ object ManeuverParser {
     private val roadRegex = Regex("""\b(?:onto|on to|toward|towards|on|into|via)\s+([^,\n]+)""", RegexOption.IGNORE_CASE)
     /** "ETA", a duration or a clock time. No "." clock: "1.25 km" is a distance. */
     private val tripSummaryRegex = Regex("""\bETA\b|\b\d+\s*(?:mins?|h|hrs?|hours?)\b|\b\d{1,2}:\d{2}\b""", RegexOption.IGNORE_CASE)
-    private val exitRegex = Regex("""\b(\d+)(?:st|nd|rd|th)\s+exit\b""", RegexOption.IGNORE_CASE)
-    private val wordExits = listOf("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth")
 
     /** Ordered: more specific phrases must come before the general ones they contain. */
     private val typeRules: List<Pair<Regex, ManeuverType>> = listOf(
@@ -61,15 +59,13 @@ object ManeuverParser {
 
         if (distance == null && instruction == null) return null
 
-        val instructionText = instruction ?: step.firstOrNull { parseDistance(it) == null } ?: texts.first()
         return Maneuver(
             type = type,
             distance = distance,
             road = instruction?.let(::parseRoad),
             remaining = trip.firstNotNullOfOrNull(::parseDistance),
             trip = trip.firstOrNull(),
-            roundaboutExit = if (type == ManeuverType.ROUNDABOUT) parseExit(instructionText) else null,
-            instruction = instructionText,
+            instruction = instruction ?: step.firstOrNull { parseDistance(it) == null } ?: texts.first(),
         )
     }
 
@@ -90,12 +86,5 @@ object ManeuverParser {
 
     private fun parseRoad(instruction: String): String? {
         return roadRegex.find(instruction)?.groupValues?.get(1)?.trim()?.trimEnd('.')?.takeIf { it.isNotEmpty() }
-    }
-
-    private fun parseExit(instruction: String): Int? {
-        exitRegex.find(instruction)?.let { return it.groupValues[1].toIntOrNull() }
-        val lower = instruction.lowercase()
-        wordExits.forEachIndexed { i, word -> if ("$word exit" in lower) return i + 1 }
-        return null
     }
 }

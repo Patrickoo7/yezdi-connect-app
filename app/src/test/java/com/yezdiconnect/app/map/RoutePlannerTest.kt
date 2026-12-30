@@ -309,21 +309,47 @@ class RoutePlannerTest {
         assertEquals(18.2, planner.lineKm())
     }
 
-    @Test fun `a navigation of another length is another trip, so its line and its destination are none of ours`() {
+    @Test fun `a navigation that doesn't fit twice is another trip, so its line and its destination are none of ours`() {
         val planner = planner().apply { find("a"); ready(); ride() }
         planner.remaining(4_200.0) // the rider went back without starting, and now goes somewhere else
         assertNull(planner.lineKm())
+        pause(300_000)
+        assertNull(planner.lineKm())
         planner.leftTheLine()
         pause(300_000)
-        assertEquals(1, destinations.size)
+        assertEquals("the plan, and two more questions", 3, destinations.size)
         // The same when the rider gives Google Maps a new destination on the way.
         planner.apply { find("b"); ready(); ride(); remaining(19_800.0); leftTheLine(); remaining(90_000.0) }
-        pause(60_000)
+        pause(120_000)
         assertNull(planner.lineKm())
         val asked = destinations.size
         planner.leftTheLine()
         pause(300_000)
         assertEquals(asked, destinations.size)
+    }
+
+    @Test fun `a plan from home gets its line, also when I start ten kilometres further along the way`() {
+        val here = google
+        google = { Web.Answer(200, answer("routes-answer").replace("19900", "29900").replace("18200", "28200").replace("15400", "25400")) }
+        val planner = planner().apply { start(Trip("Ghats", listOf(Stop("id-1", "ghats")))); ready() }
+        pause(600_000)
+        google = here
+        planner.ride()
+        planner.remaining(19_800.0)
+        pause()
+        assertEquals(19.9, planner.lineKm())
+    }
+
+    @Test fun `after a missed exit the line comes back, also when Google Maps takes longer than the app to find a new way`() {
+        val planner = planner().apply { find("a"); ready(); ride(); remaining(19_800.0) }
+        pause(600_000)
+        planner.remaining(9_000.0)
+        planner.leftTheLine()
+        pause()
+        assertNull("Google Maps still counts along the old way", planner.lineKm())
+        planner.remaining(18_300.0)
+        pause(60_000)
+        assertEquals(18.2, planner.lineKm())
     }
 
     @Test fun `on a trip with stops, Google Maps may count only to the next one`() {

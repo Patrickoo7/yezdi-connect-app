@@ -145,7 +145,7 @@ class PhoneNotificationListener : NotificationListenerService() {
 
     companion object {
         const val GOOGLE_MAPS = "com.google.android.apps.maps"
-        /** shortcut: English only, like the turns; in other languages End opens Google Maps instead. Not "Add stop" or "Stop sharing". */
+        /** Not "Add stop" or "Stop sharing". shortcut: English only, and End opens Google Maps in other languages; add words when the turns get them. */
         private val EXIT = Regex("""\bexit\b|\b(end|stop|close)\b.*\bnavigation\b|^(end|stop|close)$""", RegexOption.IGNORE_CASE)
         private val DIALERS = setOf(
             "com.google.android.dialer",
