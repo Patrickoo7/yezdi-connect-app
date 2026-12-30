@@ -27,8 +27,7 @@ EACH NEW VERSION
 1. Get the signed APK (I send it in the chat, named yezdi-connect.apk).
 2. Open https://github.com/Patrickoo7/yezdi-connect-app/releases/new
 3. "Choose a tag" -> type the version, e.g.  v0.9.0  -> "Create new tag".
-4. Target: the branch the code is on (currently claude/zen-wozniak-2kltmf,
-   or main once it's merged).
+4. Target: main
 5. Title: e.g.  Yezdi Connect 0.9.0
 6. Drag yezdi-connect.apk into "Attach binaries".
 7. Leave "Set as a pre-release" UNTICKED.
