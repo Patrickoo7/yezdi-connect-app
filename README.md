@@ -11,17 +11,22 @@ A light, clean Android companion app for Yezdi motorcycles, built on **Google Ma
   best way through them. Without a map key, Google Maps opens directly.
 - **Saved places and trips**: save a destination, or a whole trip with its stops, under a name of
   your own such as "Home", and start it with one tap.
-- **Navigate**: after **Start**, Google Maps opens for a moment and then guides you in the background,
-  in two-wheeler mode and around traffic. The app comes back to the front by itself and shows its own
-  map with your way, the next turn, what is left of the trip, and **End**.
-- **Turns on the bike's dash**: while Google Maps navigates, the app reads its next turn from the
+- **My bike**: remembers where you last parked (kept only on your phone). When the bike isn't
+  connected, **My bike** on the Map tab opens walking directions back to it in Google Maps.
+- **Navigate**: **Start** begins recording the ride, opens Google Maps for a moment and then lets it
+  guide you in the background, in two-wheeler mode and around traffic. The app comes back to the
+  front by itself and shows its own map with your way, the next turn, what is left of the trip, and
+  **End**.
+- **On the bike's dash**: while Google Maps navigates, the app reads its next turn from the
   notification, connects to the paired bike by itself and shows arrow, distance and remaining km on
-  the dash. The arrows are those of a Yezdi Adventure; if one looks wrong, the arrow test (Bike tab)
-  corrects it. A turn that the app can't read shows only its distance, never a guessed arrow.
-- **Rides**: start/stop ride recording. Route, distance, duration, average and top speed are saved
-  on your phone. If the phone closes the app during a ride, the ride is rebuilt the next time you
-  open it. **Ride it again** puts an old ride on the map as a blue line to follow. You can delete a
-  ride.
+  the dash. On every connection it also sets the bike's clock and sends your phone's signal bars.
+  The arrows are those of a Yezdi Adventure; if one looks wrong, the arrow test (Bike tab) corrects
+  it. A turn that the app can't read shows only its distance, never a guessed arrow.
+- **Rides**: starts recording when you tap **Start** (and ends by itself once you've been off the
+  bike for 30 minutes), or start and stop it yourself. Route, distance, duration, average and top
+  speed are saved on your phone. If the phone closes the app during a ride, the ride is rebuilt the
+  next time you open it. **Ride it again** puts an old ride on the map as a blue line to follow.
+  **Share as a file** exports a ride as a GPX file for other map apps. You can delete a ride.
 - **Bike**: two views that switch by themselves.
   - **Riding view**, while a ride records or the bike is running or moving: a rev strip, a very
     large speed and a few readings. It also works sideways. Without the bike, the speed comes from
@@ -35,8 +40,9 @@ A light, clean Android companion app for Yezdi motorcycles, built on **Google Ma
 - **Fault codes** (optional): with a Bluetooth OBD-2 adapter in the bike's diagnostic port, the app
   reads them by itself and describes them in plain English. It then also shows engine temperature
   and an estimate of the fuel economy. It never clears codes or changes anything on the bike.
-- **Bike data recorder** (Bike tab → Open recorder): records what the bike sends over its own
-  Bluetooth, with rider markers ("Engine started", "Revving", …). It never writes to the bike.
+- **Bike data recorder** (Bike tab → Open recorder): guides you step by step through a test at the
+  bike, reads the names of its Bluetooth addresses, and records what the bike sends while telling
+  you when it is ready for the next step. It never writes to the bike.
 - **Maps without network**: Google Maps can also guide you in areas you've downloaded; the Setup tab
   shows how. Google doesn't allow other apps to store its map.
 - **Share diagnostics** (Setup tab): one tap sends a text report with the Google Maps turn texts the
@@ -109,6 +115,7 @@ To update later: Setup tab → Look for a new version. Or open the same link aga
 | Suggestions while typing; riding with our map | ✅ not yet tried on a real phone |
 | The bike's own numbers over its Bluetooth | ✅ built from a recording; real-bike test pending |
 | Turn arrows on the dash | ✅ all arrows tried on a Yezdi Adventure |
+| Clock and signal bars on the dash | ✅ real-bike test pending |
 | Calls and SMS on the dash | ⏳ needs one more recording |
 
 ## Building
@@ -142,6 +149,8 @@ Open the **Setup** tab and allow:
 
 - **Location**: map position, ride recording and the start of a bike route. Google gets your position and
   destination when you look for a route.
+- **Bluetooth**: shows turns on your bike's dash and reads the bike's own numbers on the Bike tab
+  (Android 12+).
 - **Notifications**: the "recording your ride" notification (Android 13+).
 - **Notification access**: lets the app read Google Maps' turn instructions, to show them on its map
   and on the dash. It also notices calls and messages, for a later version. Nothing is uploaded. Turn texts are kept in the

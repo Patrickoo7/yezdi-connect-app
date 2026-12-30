@@ -1,7 +1,7 @@
 YEZDI CONNECT - BIKE-DAY CHECKLIST
 ==================================
 
-For app version 0.9.0. Tick each box as you go; "(optional)" items can be
+For app version 0.9.1. Tick each box as you go; "(optional)" items can be
 skipped. More detailed steps are in docs/YOUR-TASKS.txt.
 
 
@@ -9,7 +9,7 @@ A. BEFORE YOU GO  (at home, on Wi-Fi)
 ------------------------------------------------------------
 
 [ ] 1. GitHub: publish this version, so the install link in the README works.
-       Releases -> Draft a new release -> tag v0.9.0 -> attach the
+       Releases -> Draft a new release -> tag v0.9.1 -> attach the
        yezdi-connect.apk I sent (keep that exact file name) -> leave
        "pre-release" UNTICKED -> Publish.  (Details: docs/RELEASING.txt)
 
@@ -37,11 +37,11 @@ A. BEFORE YOU GO  (at home, on Wi-Fi)
          Updates may need the same steps. Your rides stay. DON'T uninstall
          the old version: that deletes its rides and fill-ups.
 
-[ ] 5. Open the app -> Setup tab -> tap every "Allow": Location, Notification
-       access, Come back to Yezdi Connect, Run in background. For "Come back",
-       Android shows a list: pick Yezdi Connect and switch it on. Then do the
-       two Samsung steps shown on the same screen (battery Unrestricted +
-       Never sleeping apps).
+[ ] 5. Open the app -> Setup tab -> tap every "Allow": Location, Bluetooth,
+       Notification access, Come back to Yezdi Connect, Run in background.
+       For "Come back", Android shows a list: pick Yezdi Connect and switch it
+       on. Then do the two Samsung steps shown on the same screen (battery
+       Unrestricted + Never sleeping apps).
 
 [ ] 6. Test without the bike (as a passenger in a car or bus is fine):
        a) Map tab -> Start ride, then open the Bike tab: the speed should
@@ -69,21 +69,38 @@ B. AT THE BIKE  (in this order)
 ------------------------------------------------------------
 
 [ ] 1. Force-stop the official Jawa/Yezdi app: Settings -> Apps -> (the app)
-       -> Force stop. Otherwise both apps write to the dash.
+       -> Force stop.
 
-[ ] 2. Ignition ON, and the dash on the total km. Open the Bike tab and wait
-       two minutes: fuel, range, battery and odometer can take that long.
-       Take a photo of the dash and a screenshot of the app.
+[ ] 2. Bike test, parked: bike on its stand, ignition ON, engine off. Bike
+       tab -> "Open recorder" -> "Find bike" -> your bike. Wait until it says
+       "Ready" (can take 2 minutes).
 
-[ ] 3. Map tab -> "Start ride" -> type a place -> pick it -> "Start". Ride
-       about 10 minutes. The app compares the bike's numbers with GPS by
-       itself.
+[ ] 3. Tap "Rain mode", then do it on the bike. Wait for "Ready" and go on
+       with each step down to "Handlebar buttons" (press each button of the
+       dash once, slowly; leave out any setting you can't find).
 
-[ ] 4. Stop, tap "End" on the map and take a photo of the dash. It shows me
-       whether the last turn is gone.
+[ ] 4. Take a photo of the dash with traction control off, and one with it
+       on. Then tap "Stop & share" and send me the file.
 
-[ ] 5. Leave the ignition ON for ten more seconds, then Map tab -> "Stop
-       ride". Setup tab -> Share diagnostics.
+[ ] 5. Short ride: let the dash show the total km. Open the Bike tab, wait
+       two minutes, and take a photo of the dash and a screenshot of the app.
+
+[ ] 6. Map tab: type a place about 10 minutes away, pick a suggestion, tap
+       "Start" (the recording starts by itself). Ride: the dash should show
+       the turns, the time and your signal bars.
+
+[ ] 7. Stop, tap "End" on the map and take a photo of the dash.
+
+[ ] 8. Leave the ignition ON for ten more seconds, then Map tab -> "Stop
+       ride".
+
+[ ] 9. Ignition off. Walk a few steps away and tap "My bike" on the Map tab:
+       Google Maps should show the way back.
+
+[ ] 10. Owner's manual: take photos of three pages (warning lamps, service
+        table, tyre pressures).
+
+[ ] 11. Setup tab -> Share diagnostics.
 
 If something fails, don't retry many times: tap Share diagnostics on the
 Setup tab and send me the file.
@@ -92,8 +109,9 @@ Setup tab and send me the file.
 C. SEND ME AFTERWARDS
 ------------------------------------------------------------
 
-  - The two photos and the screenshot
-  - The diagnostics file
+  - The file of the bike test
+  - The photos and the screenshot
+  - Setup tab -> Share diagnostics
   - What looked wrong, if anything
 
 

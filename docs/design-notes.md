@@ -97,3 +97,58 @@ tab only, never for words.
 
 The amber warning strip has dark text. The red one has white text on the deeper red, because
 dark text on red is the hardest to read in daylight.
+
+## Talking to the bike
+
+The app writes only to five Bluetooth addresses on the bike (`protocol/BikeUuids.kt`, all in the
+bike's family `d6328aea-d630-4a83-b51b-1da8e8da____`):
+
+| Address | What the app writes |
+|---|---|
+| `8210` | turn arrow number |
+| `8220` | metres to the next turn |
+| `8230` | remaining distance of the trip |
+| `8310` | phone's signal bars (when they change) |
+| `8510` | clock (hour, minute, second, on every connection) |
+
+Everything else on the bike is never written to (`8110` and `8620` are unknown; `9100` to `9300` are
+probably firmware, and the recorder leaves service `9000` completely alone). A unit test checks that
+nothing else is ever written.
+
+**Why a turn always goes first** (`dash/BikeDash.kt`): Android Bluetooth LE allows only one GATT
+request at a time, and an unanswered request holds the link for 5 seconds until the connection drops.
+So showing a turn takes priority over everything else:
+
+- On every connection, `showTurns` runs immediately while listening for the bike's own numbers and
+  sending signal bars wait their turn behind it.
+- The clock and all three turn messages go out under one lock, so a read or a signal update cannot
+  slip between them; a turn waits for at most one already-running request.
+- While navigating with the map (unless the Bike tab is open), the app stops reading slow values so
+  an open question cannot block a turn.
+- If two connections in a row end because the bike left a subscription or read unanswered during
+  navigation, the app stops asking for the bike's own numbers until navigation ends.
+- If the bike leaves signal-bar writes unanswered twice in a row, the app stops sending signal bars
+  so they cannot keep turns off the dash.
+
+## For the first OBD adapter
+
+Nobody has an OBD-2 adapter on the bike yet. These points from the code review wait until there is a
+real adapter to test against:
+
+- **A failed scan leaves the search running:** `DeviceScanner`'s `ScanCallback` does not override
+  `onScanFailed`, so an asynchronous scan error leaves `scanning` true and the picker stuck on
+  "Searching…".
+- **Paired Bluetooth LE adapters are missing in the list:** `AdapterPicker` passes `pairedLe = false`
+  to `DeviceScanner`, so an already-paired BLE adapter that is not currently advertising is left out.
+- **Timeouts on later value pages end the connection:** `ElmSession.initialize` catches timeouts on
+  `0100`, but follow-up supported-PID pages (`0120`–`01A0`) do not; a slow or unanswered later page
+  drops the whole connection instead of keeping the values already found.
+- **Overlapping reads of fault codes:** `ObdManager.readFaultCodes` can launch a second read while
+  one is already running; their commands interleave and the first `finally` block can turn `verbose`
+  logging off or overwrite the result.
+- **An insecure fallback for classic adapters:** `ClassicElmTransport` only opens a secure RFCOMM
+  socket (`createRfcommSocketToServiceRecord`); some older adapters need a fallback to
+  `createInsecureRfcommSocketToServiceRecord`.
+- **Known service addresses first:** `BleElmTransport.pickCharacteristics` picks the first
+  non-standard service that has notify and write characteristics; checking known ELM327 BLE service
+  UUIDs first avoids landing on an unrelated vendor or update service.
