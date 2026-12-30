@@ -105,6 +105,9 @@
     <string name="ride_too_short">Ride not saved: GPS recorded less than 100 m.</string>
     <string name="location_off">Location is switched off on this phone. Switch it on, then tap Start ride again.</string>
     <string name="location_precise_needed">Recording a ride needs your precise location. Tap Start ride again and choose Precise, or allow it in the Setup tab.</string>
+    <string name="ride_share">Share as a file</string>
+    <string name="ride_share_note">For other map apps. It shows your whole way, also where you started.</string>
+    <string name="ride_share_title">Yezdi ride</string>
     <string name="ride_delete">Delete ride</string>
     <string name="ride_delete_title">Delete this ride?</string>
     <string name="ride_delete_body">Its route and stats are removed from this phone. This can\'t be undone.</string>

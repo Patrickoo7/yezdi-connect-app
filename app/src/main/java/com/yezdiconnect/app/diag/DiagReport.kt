@@ -75,15 +75,15 @@ object DiagReport {
         shareFiles(context, listOf(file), "Yezdi Connect diagnostics")
     }
 
-    /** Opens the share sheet for the app's own files (diagnostics or bike recordings). */
-    fun shareFiles(context: Context, files: List<File>, title: String) {
+    /** Opens the share sheet for the app's own files (diagnostics, bike recordings or rides). */
+    fun shareFiles(context: Context, files: List<File>, title: String, type: String = "text/plain") {
         val uris = files.map { FileProvider.getUriForFile(context, "${context.packageName}.files", it) }
         val send = if (uris.size == 1) {
             Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris.single())
         } else {
             Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
         }
-        send.setType("text/plain")
+        send.setType(type)
             .putExtra(Intent.EXTRA_SUBJECT, title)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         val chooser = Intent.createChooser(send, title)

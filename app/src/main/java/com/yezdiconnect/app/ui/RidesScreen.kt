@@ -2,13 +2,17 @@ package com.yezdiconnect.app.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -16,17 +20,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yezdiconnect.app.R
 import com.yezdiconnect.app.YezdiApp
+import com.yezdiconnect.app.diag.DiagReport
+import com.yezdiconnect.app.rides.GPX_MIME_TYPE
 import com.yezdiconnect.app.rides.OldRide
 import com.yezdiconnect.app.rides.Ride
+import com.yezdiconnect.app.rides.writeGpx
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun RidesScreen(app: YezdiApp, onOpen: (Long) -> Unit) {
@@ -74,12 +85,16 @@ private fun rideSummary(ride: Ride): String = buildList {
 
 @Composable
 fun RideDetailScreen(app: YezdiApp, rideId: Long, onDeleted: () -> Unit, onFollow: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val dao = app.database.rides()
     val ride by remember(rideId) { dao.observeRide(rideId) }.collectAsStateWithLifecycle(initialValue = null)
     val points by remember(rideId) { dao.points(rideId) }.collectAsStateWithLifecycle(initialValue = emptyList())
     val path = remember(points) { points.map { it.lat to it.lng } }
     val hasKey = app.mapKey.value.collectAsStateWithLifecycle().value != null
     var confirmDelete by remember { mutableStateOf(false) }
+    var sharing by remember { mutableStateOf(false) }
+    val shareTitle = stringResource(R.string.ride_share_title)
 
     val map = @Composable { modifier: Modifier ->
         MapArea(app, path, live = false, modifier.clip(MaterialTheme.shapes.medium))
@@ -95,11 +110,32 @@ fun RideDetailScreen(app: YezdiApp, rideId: Long, onDeleted: () -> Unit, onFollo
                 StatTile(r.avgSpeedKmh?.let(::formatKmh) ?: "–", stringResource(R.string.stat_avg_speed), Modifier.weight(1f))
                 StatTile(formatKmh(r.maxSpeedKmh), stringResource(R.string.stat_max_speed), Modifier.weight(1f))
             }
-            if (path.isNotEmpty() && hasKey) {
-                SecondaryButton(stringResource(R.string.follow_ride), onClick = {
-                    app.followedRide.value = OldRide(r.startedAt, path)
-                    onFollow()
-                })
+            if (path.isNotEmpty()) {
+                if (hasKey) {
+                    SecondaryButton(stringResource(R.string.follow_ride), onClick = {
+                        app.followedRide.value = OldRide(r.startedAt, path)
+                        onFollow()
+                    })
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SecondaryButton(
+                        stringResource(R.string.ride_share),
+                        enabled = !sharing,
+                        onClick = {
+                            sharing = true
+                            val snapshot = points
+                            scope.launch {
+                                try {
+                                    val file = withContext(Dispatchers.IO) { writeGpx(context.cacheDir, r, snapshot) }
+                                    DiagReport.shareFiles(context, listOf(file), shareTitle, type = GPX_MIME_TYPE)
+                                } finally {
+                                    sharing = false
+                                }
+                            }
+                        },
+                    )
+                    Detail(stringResource(R.string.ride_share_note))
+                }
             }
             TextButton(onClick = { confirmDelete = true }) {
                 Text(stringResource(R.string.ride_delete), color = YezdiColors.Error)
@@ -109,9 +145,16 @@ fun RideDetailScreen(app: YezdiApp, rideId: Long, onDeleted: () -> Unit, onFollo
     if (isSideways()) {
         MapBesideCards(map) { cards() }
     } else {
-        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            cards()
-            map(Modifier.fillMaxWidth().weight(1f))
+        BoxWithConstraints {
+            // Keep the map visible even with large letters; cards scroll if they outgrow their share.
+            val atMost = maxHeight * 0.72f
+            Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(
+                    Modifier.heightIn(max = atMost).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) { cards() }
+                map(Modifier.fillMaxWidth().weight(1f))
+            }
         }
     }
     if (confirmDelete) {
