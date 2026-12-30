@@ -95,8 +95,10 @@ class PhoneNotificationListener : NotificationListenerService() {
         val parsed = if (ongoing) ManeuverParser.parse(*lines.toTypedArray(), picture = picture != null) else null
         val maneuver = parsed?.let {
             val said = it.type.takeUnless { t -> t == ManeuverType.UNKNOWN }
-            val type = (if (picture != null) app.turnPictures.type(picture, said) else said)
-                ?: if (it.arrives) ManeuverType.DESTINATION else ManeuverType.UNKNOWN
+            val known = if (picture != null) app.turnPictures.type(picture, said) else said
+            // With nothing left behind it, a plain straight arrow leads to the destination too.
+            val ends = it.arrives && said == null && (known == null || known == ManeuverType.STRAIGHT)
+            val type = if (ends) ManeuverType.DESTINATION else known ?: ManeuverType.UNKNOWN
             if (type == it.type) it else it.copy(type = type)
         }
         // "Arriving at 10:42" under a friend's name reads as a destination, so that alone proves no navigation.

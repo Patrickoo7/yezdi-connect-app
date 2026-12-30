@@ -269,4 +269,22 @@ class MapsToDashTest {
         listener.onNotificationPosted(maps("Starting navigation…", "", "0 min · 30 m · 3:12\u202fpm ETA"))
         assertEquals("8210=28, 8220=00 00, 8230=00 00 00", shown())
     }
+
+    @Test fun `a straight arrow with nothing left behind it is the destination`() {
+        connectBike()
+        val straight = arrowIcon(2f, 14f)
+        listener.onNotificationPosted(maps("0 m", "Head north", "5 min · 2.0 km · 9:15\u202fpm ETA", straight))
+        answerBike()
+        assertEquals("8210=01, 8220=00 00, 8230=02 00 00", shown().substringAfter(", "))
+        listener.onNotificationPosted(maps("300 m", "NH 48", "3 min · 1.2 km · 9:15\u202fpm ETA", straight))
+        assertEquals("on the way it stays what it is", "8210=01, 8220=2C 01, 8230=01 00 02", shown())
+        listener.onNotificationPosted(maps("40 m", "Continue straight", "0 min · 40 m · 3:12\u202fpm ETA", straight))
+        assertEquals("Google's own words go first", "8210=01, 8220=28 00, 8230=00 00 00", shown())
+
+        val last = maps("20 m", "Lalbagh", "0 min · 20 m · 3:12\u202fpm ETA", straight)
+        listener.onNotificationPosted(last)
+        assertEquals("8210=24, 8220=14 00, 8230=00 00 00", shown())
+        listener.onNotificationRemoved(last)
+        assertEquals("8210=24, 8220=00 00, 8230=00 00 00", shown())
+    }
 }
