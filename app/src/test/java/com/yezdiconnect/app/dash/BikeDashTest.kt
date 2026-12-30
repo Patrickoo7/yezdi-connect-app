@@ -93,26 +93,39 @@ class BikeGatt : ShadowBluetoothGatt() {
         }
     }
 
+    @Suppress("DEPRECATION")
+    @Implementation
+    override fun readDescriptor(descriptor: BluetoothGattDescriptor): Boolean {
+        val id = descriptor.characteristic.uuid.toString().takeLast(4)
+        return request(id) {
+            descriptor.value = names[id]?.toByteArray() ?: ByteArray(0)
+            gattCallback.onDescriptorRead(gatt, descriptor, BluetoothGatt.GATT_SUCCESS)
+        }.also { if (it) read += id }
+    }
+
     companion object {
-        val written = mutableListOf<String>()
-        var answer = BluetoothGatt.GATT_SUCCESS
-        val read = mutableListOf<String>()
-        val subscribed = mutableListOf<String>()
+        val written: MutableList<String> = java.util.concurrent.CopyOnWriteArrayList()
+        @Volatile var answer = BluetoothGatt.GATT_SUCCESS
+        val read: MutableList<String> = java.util.concurrent.CopyOnWriteArrayList()
+        val subscribed: MutableList<String> = java.util.concurrent.CopyOnWriteArrayList()
         /** What the bike answers when it is read. */
-        val values = mutableMapOf<String, String>()
+        val values: MutableMap<String, String> = java.util.concurrent.ConcurrentHashMap()
+        /** What the bike answers for each address's 2901 user-description descriptor. */
+        val names: MutableMap<String, String> = java.util.concurrent.ConcurrentHashMap()
         /** Whether it leaves every request without an answer. */
-        var silent = false
+        @Volatile var silent = false
         /** Addresses about which it leaves every request without an answer. */
-        val ignored = mutableSetOf<String>()
+        val ignored: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
         /** How long an answer takes: about 90 ms on the real bike. */
-        var answerMs = 0L
-        var failingSubscriptions = 0
+        @Volatile var answerMs = 0L
+        @Volatile var failingSubscriptions = 0
         /** Requests that Android didn't take because one was open. */
-        var refused = 0
+        @Volatile var refused = 0
 
         fun reset() {
             listOf(written, read, subscribed, ignored).forEach { it.clear() }
             values.clear()
+            names.clear()
             silent = false
             answerMs = 0
             failingSubscriptions = 0
@@ -137,6 +150,7 @@ class BikeGatt : ShadowBluetoothGatt() {
                     val properties = if (speaks) BluetoothGattCharacteristic.PROPERTY_READ or BluetoothGattCharacteristic.PROPERTY_INDICATE else BluetoothGattCharacteristic.PROPERTY_WRITE
                     val characteristic = BluetoothGattCharacteristic(BikeUuids.of(c), properties, BluetoothGattCharacteristic.PERMISSION_WRITE)
                     if (speaks) characteristic.addDescriptor(BluetoothGattDescriptor(UUID.fromString("00002902-0000-1000-8000-00805f9b34fb"), BluetoothGattDescriptor.PERMISSION_WRITE))
+                    characteristic.addDescriptor(BluetoothGattDescriptor(UUID.fromString("00002901-0000-1000-8000-00805f9b34fb"), BluetoothGattDescriptor.PERMISSION_READ))
                     addCharacteristic(characteristic)
                 }
             }

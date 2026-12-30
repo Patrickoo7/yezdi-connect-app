@@ -22,6 +22,7 @@ class RecordingWriter(private val start: Long, private val sink: (String) -> Uni
     private class Last(val value: ByteArray, var repeats: Int = 0, var lastAt: Long = 0)
 
     private val last = LinkedHashMap<UUID, Last>()
+    private val lastRead = HashMap<UUID, ByteArray>()
     private val timeFormat = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
 
     var notifications = 0
@@ -40,8 +41,14 @@ class RecordingWriter(private val start: Long, private val sink: (String) -> Uni
         sink("  CHAR ${shortId(uuid).padEnd(5)} $uuid  [${GattText.properties(properties)}]$desc")
     }
 
-    fun read(uuid: UUID, value: ByteArray, time: Long) =
+    fun name(uuid: UUID, text: String, time: Long) =
+        sink("${stamp(time)} NAME   ${shortId(uuid).padEnd(5)} $text")
+
+    fun read(uuid: UUID, value: ByteArray, time: Long) {
+        if (lastRead[uuid]?.contentEquals(value) == true) return
+        lastRead[uuid] = value.copyOf()
         sink("${stamp(time)} READ   ${shortId(uuid).padEnd(5)} ${hexAscii(value)}")
+    }
 
     fun failed(what: String, uuid: UUID, status: String, time: Long) =
         sink("${stamp(time)} FAILED $what ${shortId(uuid)}: $status")

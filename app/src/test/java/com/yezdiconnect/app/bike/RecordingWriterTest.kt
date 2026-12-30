@@ -68,4 +68,31 @@ class RecordingWriterTest {
         assertTrue(lines[0], lines[0].contains("[READ|NOTIFY]"))
         assertTrue(lines[0], lines[0].endsWith("descriptors: 2902"))
     }
+
+    @Test fun `name writes the address name`() {
+        val lines = mutableListOf<String>()
+        val w = writer(lines)
+        w.name(BikeUuids.of(0x8110), "Call", 2_000)
+        assertEquals(1, lines.size)
+        assertTrue(lines[0], lines[0].contains("+    1.000"))
+        assertTrue(lines[0], lines[0].endsWith("NAME   8110  Call"))
+    }
+
+    @Test fun `read writes a value only when it differs from the last one read`() {
+        val lines = mutableListOf<String>()
+        val w = writer(lines)
+        val c8430 = BikeUuids.of(0x8430)
+        w.read(c8430, byteArrayOf(5, 0, 1), 2_000)
+        w.read(c8430, byteArrayOf(5, 0, 1), 2_300)
+        w.notification(c8430, byteArrayOf(5, 0), 2_400)
+        w.read(c8430, byteArrayOf(5, 0, 1), 2_600)
+        w.read(c8430, byteArrayOf(5, 0, 2), 2_900)
+        w.read(c8430, byteArrayOf(5, 0, 2), 3_200)
+        w.read(c8410, byteArrayOf(5, 0, 2), 3_500)
+        val reads = lines.filter { " READ   " in it }
+        assertEquals(3, reads.size)
+        assertTrue(reads[0], reads[0].endsWith("READ   8430  05 00 01  |...|"))
+        assertTrue(reads[1], reads[1].endsWith("READ   8430  05 00 02  |...|"))
+        assertTrue(reads[2], reads[2].endsWith("READ   8410  05 00 02  |...|"))
+    }
 }

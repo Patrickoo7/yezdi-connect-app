@@ -114,13 +114,14 @@ class ScreensScreenshotTest {
         app.bikeRecorder.showSample(
             RecorderState.Recording("Sample bike", System.currentTimeMillis() - 83_000, File("sample.txt")),
             listOf(
-                CharacteristicStat("8110", "READ|NOTIFY", notifications = 42, lastValue = "01 02 03 04"),
+                CharacteristicStat("8110", "READ|NOTIFY", notifications = 42, lastValue = "01 02 03 04", name = "Call"),
                 CharacteristicStat("8210", "WRITE|NOTIFY"),
-                CharacteristicStat("8410", "NOTIFY", notifications = 318, lastValue = "0A 0B 0C 0D 0E 0F"),
-                CharacteristicStat("8420", "READ", lastValue = "00 11 22"),
+                CharacteristicStat("8410", "NOTIFY", notifications = 318, lastValue = "0A 0B 0C 0D 0E 0F", name = "Speed"),
+                CharacteristicStat("8420", "READ", lastValue = "00 11 22", name = "Revs"),
                 CharacteristicStat("8610", "READ|NOTIFY", problem = "pairing needed"),
             ),
             marker = "Revving · 1:12",
+            waitingSince = null,
         )
         compose.setContent { YezdiAppUi(app) }
         compose.onNodeWithText("Bike").performClick()

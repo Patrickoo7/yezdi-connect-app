@@ -44,13 +44,17 @@ import com.yezdiconnect.app.diag.DiagReport
 import kotlinx.coroutines.delay
 import java.io.File
 
-/** Marker buttons, in the order a rider usually does things. */
+/** Steps of the test at the bike, in the order the rider does them. */
 private val MARKERS = listOf(
-    R.string.mark_ignition_on, R.string.mark_ignition_off,
+    R.string.mark_rain, R.string.mark_offroad,
+    R.string.mark_road, R.string.mark_tc_off,
+    R.string.mark_tc_on, R.string.mark_buttons,
     R.string.mark_engine_start, R.string.mark_revving,
     R.string.mark_riding, R.string.mark_stopped,
-    R.string.mark_trip_reset, R.string.mark_other,
+    R.string.mark_trip_reset, R.string.mark_ignition_off,
 )
+
+private const val WAIT_SECONDS = 110L
 
 /** "Record bike data": records what the bike sends over Bluetooth, with rider markers. */
 @Composable
@@ -61,6 +65,7 @@ fun RecorderScreen(app: YezdiApp) {
     val stats by rec.stats.collectAsStateWithLifecycle()
     val needsPairing by rec.needsPairing.collectAsStateWithLifecycle()
     val lastMarker by rec.lastMarker.collectAsStateWithLifecycle()
+    val waitingSince by rec.waitingSince.collectAsStateWithLifecycle()
     var picking by remember { mutableStateOf(false) }
     val share = { files: List<File> -> DiagReport.shareFiles(context, files, "Yezdi bike recording") }
 
@@ -91,7 +96,7 @@ fun RecorderScreen(app: YezdiApp) {
                 }
             }
             is RecorderState.Recording -> {
-                RecordingStatus(s, stats, lastMarker)
+                RecordingStatus(s, stats, lastMarker, waitingSince)
                 MarkerGrid(onMark = rec::mark)
                 PrimaryButton(stringResource(R.string.rec_stop_share), onClick = {
                     rec.stop()
@@ -171,15 +176,21 @@ private fun StepsCard() {
 }
 
 @Composable
-private fun RecordingStatus(s: RecorderState.Recording, stats: List<CharacteristicStat>, lastMarker: String?) {
+private fun RecordingStatus(
+    s: RecorderState.Recording,
+    stats: List<CharacteristicStat>,
+    lastMarker: String?,
+    waitingSince: Long?,
+) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(s.startedAt) {
+    LaunchedEffect(s.startedAt, waitingSince) {
         while (true) {
             now = System.currentTimeMillis()
             delay(1_000)
         }
     }
     val secs = ((now - s.startedAt) / 1000).coerceAtLeast(0)
+    val left = waitingSince?.let { (WAIT_SECONDS - ((now - it) / 1000).coerceAtLeast(0)).coerceAtLeast(0) } ?: 0L
     SurfaceCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(10.dp).background(YezdiColors.Error, CircleShape))
@@ -195,6 +206,21 @@ private fun RecordingStatus(s: RecorderState.Recording, stats: List<Characterist
         )
         lastMarker?.let {
             Text(stringResource(R.string.rec_last_marker, it), style = MaterialTheme.typography.bodySmall, color = YezdiColors.Accent, modifier = Modifier.padding(top = 4.dp))
+        }
+        if (left > 0L) {
+            Text(
+                stringResource(R.string.rec_wait, "%d:%02d".format(left / 60, left % 60)),
+                style = MaterialTheme.typography.titleMedium,
+                color = YezdiColors.Warn,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        } else {
+            Text(
+                stringResource(R.string.rec_ready),
+                style = MaterialTheme.typography.titleMedium,
+                color = YezdiColors.Ok,
+                modifier = Modifier.padding(top = 8.dp),
+            )
         }
     }
 }
@@ -215,7 +241,7 @@ private fun StatsCard(stats: List<CharacteristicStat>) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.width(96.dp)) {
                     Text(st.id, style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(st.properties.lowercase(), style = MaterialTheme.typography.labelSmall, color = YezdiColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(st.name ?: st.properties.lowercase(), style = MaterialTheme.typography.labelSmall, color = YezdiColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Column(Modifier.weight(1f)) {
                     Text(

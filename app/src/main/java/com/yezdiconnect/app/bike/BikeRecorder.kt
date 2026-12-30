@@ -13,6 +13,7 @@ import com.yezdiconnect.app.BuildConfig
 import com.yezdiconnect.app.ble.GattText
 import com.yezdiconnect.app.ble.subscribe
 import com.yezdiconnect.app.diag.DiagLog
+import com.yezdiconnect.app.protocol.BikeUuids
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -49,18 +50,26 @@ data class CharacteristicStat(
     val notifications: Int = 0,
     val lastValue: String? = null,
     val problem: String? = null,
+    val name: String? = null,
 )
 
 /**
  * Records what the bike sends over Bluetooth, for working out its protocol.
  *
- * Read-only by design: it reads each readable characteristic once and turns on notifications
- * (the standard descriptor write every Bluetooth app does). It never writes to the bike's own
- * characteristics. Everything goes to a text file in `files/recordings/` via [RecordingWriter];
- * the rider adds markers ("Engine started", …) so values can be matched to what happened.
+ * Read-only by design: it reads readable characteristics and 2901 names outside service 9000, and
+ * turns on notifications (the standard descriptor write every Bluetooth app does). It never writes
+ * to the bike's own characteristics and leaves service 9000 alone. Everything goes to a text file
+ * in `files/recordings/` via [RecordingWriter]; the rider adds markers ("Rain mode", …) so values
+ * can be matched to what happened.
  */
 @SuppressLint("MissingPermission") // the UI asks for Bluetooth permissions before starting
-class BikeRecorder(private val context: Context, private val scope: CoroutineScope, private val diag: DiagLog) {
+class BikeRecorder(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val diag: DiagLog,
+    private val pollMs: Long = 300,
+    private val opTimeoutMs: Long = 5_000,
+) {
 
     private val _state = MutableStateFlow<RecorderState>(RecorderState.Idle)
     val state: StateFlow<RecorderState> = _state.asStateFlow()
@@ -75,6 +84,10 @@ class BikeRecorder(private val context: Context, private val scope: CoroutineSco
     private val _lastMarker = MutableStateFlow<String?>(null)
     val lastMarker: StateFlow<String?> = _lastMarker.asStateFlow()
 
+    /** When the recording or the last step began; null once the bike has told something new. */
+    private val _waitingSince = MutableStateFlow<Long?>(null)
+    val waitingSince: StateFlow<Long?> = _waitingSince.asStateFlow()
+
     private val lock = Any()
     private var job: Job? = null
     private var gatt: BluetoothGatt? = null
@@ -82,6 +95,10 @@ class BikeRecorder(private val context: Context, private val scope: CoroutineSco
     private var out: BufferedWriter? = null
     private var file: File? = null
     private val live = ConcurrentHashMap<UUID, CharacteristicStat>()
+    private val seen = HashMap<Pair<UUID, Boolean>, List<Byte>>()
+    private val readyRound = HashSet<UUID>()
+    private var primed = false
+    private var real8430 = false
     @Volatile private var dirty = false
     @Volatile private var generation = 0L
     private var pairingRequested = false
@@ -95,6 +112,13 @@ class BikeRecorder(private val context: Context, private val scope: CoroutineSco
         val name = runCatching { device.name }.getOrNull() ?: device.address
         _needsPairing.value = false
         _lastMarker.value = null
+        synchronized(lock) {
+            seen.clear()
+            readyRound.clear()
+            primed = false
+            real8430 = false
+            _waitingSince.value = null
+        }
         live.clear()
         _stats.value = emptyList()
         pairingRequested = false
@@ -102,11 +126,15 @@ class BikeRecorder(private val context: Context, private val scope: CoroutineSco
         job = scope.launch(Dispatchers.IO) { record(device, name, gen) }
     }
 
-    /** Adds a rider marker ("Engine started", …) to the recording. */
+    /** Adds a rider marker ("Rain mode", …) to the recording and waits for the bike's answer. */
     fun mark(label: String) {
         val st = _state.value as? RecorderState.Recording ?: return
         val now = System.currentTimeMillis()
-        write { it.marker(label, now) }
+        synchronized(lock) {
+            writer?.marker(label, now)
+            primed = true
+            _waitingSince.value = now
+        }
         val secs = (now - st.startedAt) / 1000
         _lastMarker.value = "$label · %d:%02d".format(secs / 60, secs % 60)
     }
@@ -118,6 +146,7 @@ class BikeRecorder(private val context: Context, private val scope: CoroutineSco
         job = null
         closeGatt()
         val count = finishFile(reason)
+        synchronized(lock) { _waitingSince.value = null }
         _state.value = when (st) {
             is RecorderState.Recording -> RecorderState.Finished(st.bikeName, st.file, count, reason)
             is RecorderState.Connecting -> RecorderState.Idle
@@ -155,16 +184,50 @@ class BikeRecorder(private val context: Context, private val scope: CoroutineSco
             setup(g, cb)
             if (cb.lost) return fail(gen, name, "The bike disconnected during setup. Try again.", f)
             if (gen != generation) return
-            _state.value = RecorderState.Recording(name, System.currentTimeMillis(), f)
+            val recordingStarted = System.currentTimeMillis()
+            synchronized(lock) {
+                readyRound.clear()
+                primed = false
+                real8430 = false
+                _waitingSince.value = recordingStarted
+            }
+            _state.value = RecorderState.Recording(name, recordingStarted, f)
             note("Recording")
+            val readable = bikeChars(g).filter { it.properties and BluetoothGattCharacteristic.PROPERTY_READ != 0 }
+            var polling = readable.isNotEmpty()
+            var next = 0
             while (currentCoroutineContext().isActive && gen == generation) {
                 // The link may have dropped before the state said Recording, when the callback had nothing to end.
-                if (cb.lost) onLinkLost(gen, cb.lostStatus)
+                if (cb.lost) {
+                    onLinkLost(gen, cb.lostStatus)
+                    break
+                }
+                if (polling) {
+                    val ch = readable[next]
+                    next = (next + 1) % readable.size
+                    val (status, value) = cb.op(ch.uuid) { g.readCharacteristic(ch) }
+                    val now = System.currentTimeMillis()
+                    when {
+                        cb.lost -> {
+                            onLinkLost(gen, cb.lostStatus)
+                            break
+                        }
+                        status == BluetoothGatt.GATT_SUCCESS && value != null -> onPollRead(ch.uuid, value, now, readable.size)
+                        status == -1 || status == -2 -> {
+                            // Once Android has an unanswered request, further reads are refused; keep listening to messages.
+                            polling = false
+                            val msg = "No answer from ${RecordingWriter.shortId(ch.uuid)}; stopped reading, listening only"
+                            note(msg)
+                            diag.log("BIKE", msg)
+                        }
+                        else -> markRoundVisited(ch.uuid, readable.size)
+                    }
+                }
                 if (dirty) {
                     dirty = false
                     publishStats()
                 }
-                delay(300)
+                delay(pollMs)
             }
         } catch (e: CancellationException) {
             throw e
@@ -180,6 +243,10 @@ class BikeRecorder(private val context: Context, private val scope: CoroutineSco
         }
     }
 
+    /** Everything outside service 9000 (probably firmware), which the recorder leaves alone. */
+    private fun bikeChars(g: BluetoothGatt): List<BluetoothGattCharacteristic> =
+        g.services.filter { it.uuid != FIRMWARE_SERVICE }.flatMap { it.characteristics }
+
     private fun writeGattTable(g: BluetoothGatt) {
         val services = g.services
         diag.log("BIKE", "Bike lists ${services.size} services, ${services.sumOf { it.characteristics.size }} characteristics")
@@ -193,9 +260,9 @@ class BikeRecorder(private val context: Context, private val scope: CoroutineSco
         publishStats()
     }
 
-    /** Reads every readable characteristic once, then turns on every notify/indicate one. One at a time. */
+    /** Reads every readable characteristic once, turns on notifications, then reads each 2901 name. One at a time. */
     private suspend fun setup(g: BluetoothGatt, cb: Callback) {
-        val chars = g.services.flatMap { it.characteristics }
+        val chars = bikeChars(g)
         var reads = 0
         var subscribed = 0
         var failed = 0
@@ -207,6 +274,7 @@ class BikeRecorder(private val context: Context, private val scope: CoroutineSco
             if (status == BluetoothGatt.GATT_SUCCESS && value != null) {
                 write { it.read(ch.uuid, value, now) }
                 live.computeIfPresent(ch.uuid) { _, s -> s.copy(lastValue = GattText.hex(value)) }
+                synchronized(lock) { watchedPart(ch.uuid, value, message = false)?.let { seen[ch.uuid to false] = it } }
                 reads++
             } else {
                 problem(cb.device, ch.uuid, "read", status, now)
@@ -225,10 +293,83 @@ class BikeRecorder(private val context: Context, private val scope: CoroutineSco
                 failed++
             }
         }
+        val names = mutableListOf<String>()
+        for (ch in chars) {
+            if (cb.lost) break
+            val desc = ch.getDescriptor(USER_DESCRIPTION) ?: continue
+            val (status, value) = cb.op(ch.uuid) { g.readDescriptor(desc) }
+            val now = System.currentTimeMillis()
+            if (status == BluetoothGatt.GATT_SUCCESS && value != null) {
+                val text = value.toString(Charsets.UTF_8).trim { it <= ' ' }
+                if (text.isNotEmpty()) {
+                    write { it.name(ch.uuid, text, now) }
+                    live.computeIfPresent(ch.uuid) { _, s -> s.copy(name = text) }
+                    names += "${RecordingWriter.shortId(ch.uuid)}=$text"
+                }
+            } else {
+                write { it.failed("name", ch.uuid, statusText(status), now) }
+            }
+        }
+        if (names.isNotEmpty()) diag.log("BIKE", "Names: ${names.joinToString(", ")}")
         val summary = "Setup: $reads read, $subscribed subscribed, $failed failed"
         note(summary)
         diag.log("BIKE", summary)
         publishStats()
+    }
+
+    private fun onPollRead(uuid: UUID, value: ByteArray, now: Long, totalReadable: Int) {
+        write { it.read(uuid, value, now) }
+        val hex = GattText.hex(value)
+        live.computeIfPresent(uuid) { _, s ->
+            if (s.lastValue == hex) s else {
+                dirty = true
+                s.copy(lastValue = hex)
+            }
+        }
+        synchronized(lock) {
+            val part = watchedPart(uuid, value, message = false)
+            val prev = if (part != null) seen.put(uuid to false, part) else null
+            if (!primed) {
+                if (uuid == BikeUuids.FUEL_AND_GEAR) {
+                    if (value.any { it.toInt() != 0 }) {
+                        real8430 = true
+                    } else {
+                        real8430 = false
+                        readyRound.clear()
+                    }
+                }
+                if (real8430) {
+                    readyRound += uuid
+                    if (readyRound.size >= totalReadable) {
+                        primed = true
+                        _waitingSince.value = null
+                    }
+                }
+            } else if (part != null && prev != part && (prev != null || part.any { it.toInt() != 0 })) {
+                _waitingSince.value = null
+            }
+        }
+    }
+
+    private fun markRoundVisited(uuid: UUID, totalReadable: Int) {
+        synchronized(lock) {
+            if (!primed && real8430) {
+                readyRound += uuid
+                if (readyRound.size >= totalReadable) {
+                    primed = true
+                    _waitingSince.value = null
+                }
+            }
+        }
+    }
+
+    /** Bytes whose change counts as an answer from the bike: 8430 without fuel, first five bytes of 8460, 8450, 8480 (also messages), 8610. */
+    private fun watchedPart(uuid: UUID, value: ByteArray, message: Boolean): List<Byte>? = when {
+        message -> if (uuid == BUTTONS) value.toList() else null
+        uuid == BikeUuids.FUEL_AND_GEAR -> value.drop(1)
+        uuid == BikeUuids.LAMPS -> value.take(5)
+        uuid == TRIPS || uuid == BUTTONS || uuid == UNKNOWN_8610 -> value.toList()
+        else -> null
     }
 
     private fun problem(device: BluetoothDevice, uuid: UUID, what: String, status: Int, time: Long) {
@@ -253,6 +394,15 @@ class BikeRecorder(private val context: Context, private val scope: CoroutineSco
             val base = s ?: CharacteristicStat(RecordingWriter.shortId(uuid), "?")
             base.copy(notifications = base.notifications + 1, lastValue = GattText.hex(value))
         }
+        synchronized(lock) {
+            val part = watchedPart(uuid, value, message = true)
+            if (part != null) {
+                val prev = seen.put(uuid to true, part)
+                if (primed && prev != part && (prev != null || part.any { it.toInt() != 0 })) {
+                    _waitingSince.value = null
+                }
+            }
+        }
         dirty = true
     }
 
@@ -262,6 +412,7 @@ class BikeRecorder(private val context: Context, private val scope: CoroutineSco
             val s = _state.value
             if (gen != generation || s !is RecorderState.Recording) return
             generation++
+            _waitingSince.value = null
             s
         }
         val reason = "The bike disconnected (${GattText.status(status)})"
@@ -277,6 +428,7 @@ class BikeRecorder(private val context: Context, private val scope: CoroutineSco
         note(message)
         closeGatt()
         finishFile("Failed")
+        synchronized(lock) { _waitingSince.value = null }
         _state.value = RecorderState.Failed(name, message, f)
     }
 
@@ -364,7 +516,7 @@ class BikeRecorder(private val context: Context, private val scope: CoroutineSco
                 pending = null
                 return -1 to null
             }
-            return withTimeoutOrNull(5_000) { d.await() } ?: (-2 to null).also { pending = null }
+            return withTimeoutOrNull(opTimeoutMs) { d.await() } ?: (-2 to null).also { pending = null }
         }
 
         private fun complete(uuid: UUID, status: Int, value: ByteArray?) {
@@ -407,32 +559,57 @@ class BikeRecorder(private val context: Context, private val scope: CoroutineSco
             complete(ch.uuid, status, ch.value)
         }
 
+        // Android 13+
+        override fun onDescriptorRead(g: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int, value: ByteArray) {
+            complete(descriptor.characteristic.uuid, status, value)
+        }
+
+        // Android 12 and older
+        @Deprecated("Deprecated in Java")
+        override fun onDescriptorRead(g: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
+            @Suppress("DEPRECATION")
+            complete(descriptor.characteristic.uuid, status, descriptor.value)
+        }
+
         override fun onDescriptorWrite(g: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
             complete(descriptor.characteristic.uuid, status, null)
         }
 
         // Android 13+
         override fun onCharacteristicChanged(g: BluetoothGatt, ch: BluetoothGattCharacteristic, value: ByteArray) {
-            onNotification(ch.uuid, value)
+            if (gen == generation) onNotification(ch.uuid, value)
         }
 
         // Android 12 and older
         @Deprecated("Deprecated in Java")
         override fun onCharacteristicChanged(g: BluetoothGatt, ch: BluetoothGattCharacteristic) {
             @Suppress("DEPRECATION")
-            onNotification(ch.uuid, ch.value ?: return)
+            if (gen == generation) onNotification(ch.uuid, ch.value ?: return)
         }
     }
 
     /** For screenshot tests. */
-    internal fun showSample(state: RecorderState, stats: List<CharacteristicStat>, marker: String?, needsPairing: Boolean = false) {
+    internal fun showSample(
+        state: RecorderState,
+        stats: List<CharacteristicStat>,
+        marker: String?,
+        needsPairing: Boolean = false,
+        waitingSince: Long? = null,
+    ) {
         _state.value = state
         _stats.value = stats
         _lastMarker.value = marker
         _needsPairing.value = needsPairing
+        _waitingSince.value = waitingSince
     }
 
     companion object {
+        private val USER_DESCRIPTION: UUID = UUID.fromString("00002901-0000-1000-8000-00805f9b34fb")
+        private val FIRMWARE_SERVICE: UUID = BikeUuids.of(0x9000)
+        private val TRIPS: UUID = BikeUuids.of(0x8450)
+        private val BUTTONS: UUID = BikeUuids.of(0x8480)
+        private val UNKNOWN_8610: UUID = BikeUuids.of(0x8610)
+
         fun statusText(status: Int): String = when (status) {
             -1 -> "couldn't start"
             -2 -> "no reply (timeout)"
@@ -448,7 +625,7 @@ class BikeRecorder(private val context: Context, private val scope: CoroutineSco
 
         /** Names and advertised services that suggest the rider's bike. */
         fun looksLikeBike(name: String, serviceUuids: List<UUID>): Boolean =
-            serviceUuids.any { com.yezdiconnect.app.protocol.BikeUuids.isBikeUuid(it) } ||
+            serviceUuids.any { BikeUuids.isBikeUuid(it) } ||
                 name.uppercase().let { n -> listOf("YEZDI", "JAWA", "BSA", "CLASSIC LEGENDS").any { it in n } }
     }
 }
