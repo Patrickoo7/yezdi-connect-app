@@ -108,6 +108,7 @@
     <string name="ride_share">Share as a file</string>
     <string name="ride_share_note">For other map apps. It shows your whole way, also where you started.</string>
     <string name="ride_share_title">Yezdi ride</string>
+    <string name="ride_share_failed">The file couldn\'t be written. Is your phone\'s storage full?</string>
     <string name="ride_delete">Delete ride</string>
     <string name="ride_delete_title">Delete this ride?</string>
     <string name="ride_delete_body">Its route and stats are removed from this phone. This can\'t be undone.</string>
@@ -259,7 +260,7 @@
     <string name="guide_warning_temp">Engine temp: a liquid-cooled engine normally settles around 80–100 °C. Much higher, especially in traffic, means stop and let it cool, and have the coolant checked.</string>
     <string name="guide_warning_note">The app only reads data. It never clears codes or changes anything on the bike.</string>
     <string name="section_help">Help &amp; diagnostics</string>
-    <string name="diag_intro">If something doesn\'t work, tap Share diagnostics and send me the file (WhatsApp, email or Drive). It contains Google Maps turn texts (street names), your speed and your bike\'s numbers during a ride, the OBD adapter conversation, your bike\'s VIN and which permissions are on. Caller and sender names are never included.</string>
+    <string name="diag_intro">If something doesn\'t work, tap Share diagnostics and send me the file (WhatsApp, email or Drive). It contains Google Maps turn texts (street names) and small turn pictures, your speed and your bike\'s numbers during a ride, the OBD adapter conversation, your bike\'s VIN and which permissions are on. Caller and sender names are never included.</string>
     <string name="diag_share">Share diagnostics</string>
     <string name="crash_title">The app closed unexpectedly last time</string>
     <string name="crash_body">Sorry about that. Please share the diagnostics so the problem can be fixed.</string>

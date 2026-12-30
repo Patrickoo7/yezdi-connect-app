@@ -54,7 +54,8 @@ class DiagReportTest {
             app.rideRecorder.stop(1_020_000L)
         }
         val report = DiagReport.build(app)
-        for (secret in listOf("19.12", "72.98", "18.65", "73.11")) {
+        // Four decimals of the latitudes: a log line written at second 19 can have "19.12" in its own time.
+        for (secret in listOf("19.1234", "72.98", "18.6543", "73.11")) {
             assertFalse("parked place leaked \"$secret\" into:\n$report", report.contains(secret))
         }
     }

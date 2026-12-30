@@ -143,13 +143,21 @@ class PhoneNotificationListener : NotificationListenerService() {
     /**
      * Texts (the road name too) are logged only for notifications known to be [navigation]: the navigation
      * category, or one that has shown a real turn. Others, ongoing ones too, can name people (location sharing).
+     * The destination's name never is.
      */
     private fun logMaps(n: Notification, lines: List<String?>, ongoing: Boolean, maneuver: Maneuver?, navigation: Boolean) {
-        fun q(s: String?) = if (!navigation) "(text not logged)" else s?.let { "\"$it\"" } ?: "-"
+        // On the last step Google writes the destination's name, which can be the rider's home.
+        val last = maneuver != null && (maneuver.arrives || maneuver.distance != null && maneuver.remaining != null && maneuver.distance.meters >= maneuver.remaining.meters)
+        fun q(s: String?) = when {
+            !navigation -> "(text not logged)"
+            s == null -> "-"
+            last && s.any(Char::isLetter) && ManeuverParser.parseDistance(s) == null && ManeuverParser.said(s) == null -> "(destination)"
+            else -> "\"$s\""
+        }
         val summary = "Maps: category=${n.category ?: "-"} ongoing=$ongoing channel=${n.channelId ?: "-"} " +
             "title=${q(lines[0])} text=${q(lines[1])} big=${q(lines[2])} sub=${q(lines[3])} " +
             "icon=${if (n.getLargeIcon() != null) "yes" else "no"} buttons=${if (navigation) n.actions.orEmpty().joinToString { it.title ?: "" } else "-"} → " +
-            (maneuver?.let { "${it.type} ${it.distance?.display() ?: "-"} ${it.road.takeIf { navigation }.orEmpty()}".trim() } ?: "not a turn")
+            (maneuver?.let { "${it.type} ${it.distance?.display() ?: "-"} ${it.road.takeIf { navigation && !last }.orEmpty()}".trim() } ?: "not a turn")
         if (summary != lastMapsLog) {
             lastMapsLog = summary
             app.diag.log("NAV", summary)

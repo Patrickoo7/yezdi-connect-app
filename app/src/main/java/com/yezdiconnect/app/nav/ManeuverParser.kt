@@ -7,9 +7,8 @@ package com.yezdiconnect.app.nav
  * and the instruction in another (e.g. "Turn left onto MG Road"). Which line holds what has
  * changed between app versions, so every line is searched for both.
  *
- * English only for now. The turn arrow itself is a bitmap; when text gives no turn direction,
- * the type is [ManeuverType.UNKNOWN] and the icon classifier (added once reference icons are
- * captured on a real phone) can fill it in.
+ * English only for now. When the text gives no turn direction, the type is [ManeuverType.UNKNOWN],
+ * and [TurnPictures] may know the picture next to it.
  */
 object ManeuverParser {
 

@@ -746,4 +746,12 @@ class BikeDashTest {
         assertEquals("after the third message nothing is asked any more", 3, connections.size)
         assertFalse(closed(connections[2]))
     }
+
+    @Test fun `the clock and the first turn go out in one piece, also when the bike takes its time`() {
+        BikeGatt.answerMs = 90
+        BikeGatt.ignored += "8410" // slipping in between, this question would keep the turn off the dash
+        watch(who = Watcher.Ride)
+        dash.showManeuver(left); bikeAnswers(); pass(1)
+        assertEquals(listOf("8510: 12 05 31") + leftOnDash, written())
+    }
 }

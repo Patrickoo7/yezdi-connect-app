@@ -1,30 +1,29 @@
 # Design notes
 
-The app's look is inspired by [MotoBridge](https://motobridge26.web.app/), a browser dashboard for
-the same bikes. Only the general visual style is reused (dark palette, card layout, type scale).
-No code, images, logos or text were copied.
+Black and yellow, like the owner's bike in "Yellow Falcon". Layout and type scale began with
+[MotoBridge](https://motobridge26.web.app/), a browser dashboard for the same bikes. Only the general
+visual style was reused. No code, images, logos or text were copied.
 
 ## Palette (dark only, suits the Galaxy M31's AMOLED screen)
 
 | Token | Hex | Use |
 |---|---|---|
-| background | `#0F1115` | screen background, status bar |
-| surface | `#171A21` | cards, bottom bar |
-| surfaceHigh | `#1E2330` | inputs, nested cards, selected states |
-| outline | `#2A2F3A` | 1 dp card borders |
-| outlineVariant | `#232836` | dividers |
-| text | `#E8EAF0` | primary text |
-| muted | `#8A90A2` | secondary text, section labels, inactive icons |
-| accent | `#FF5A1F` | primary buttons, active tab, highlights |
-| onAccent | `#0F1115` | text on accent |
-| ok | `#2FB673` | "connected", "allowed" |
-| warn | `#E8C547` on `#3A3420` | notice boxes |
-| error | `#FF7A6B` on `#3A1F1F` | error / disconnected banner |
-| stop | `#F03A31` | red zone of the rev strip, engine too hot |
-| stopBg | `#D32F2F` | background of the red warning, with white text |
+| background | `#060709` | screen background, status bar |
+| surface | `#11141B` | search bar, buttons |
+| surfaceHigh | `#191E28` | inputs, dialogs |
+| outline | `#252B37` | 1 dp borders, the empty rev strip |
+| outlineVariant | `#1A1F29` | dividers |
+| text | `#F3F4F6` | primary text |
+| muted | `#949BA6` | secondary text, section labels, inactive icons, outlines of buttons |
+| accent | `#F4C414` | primary buttons, active tab, highlights, the line of the ride on the map |
+| onAccent | `#060709` | text on accent |
+| ok | `#2EC971` | "connected", "allowed" |
+| warn | `#FF7A1A` on `#261406` | notice boxes, warnings; orange, so that it isn't taken for the accent |
+| error | `#FF7A6B` on `#2D1414` | error / disconnected banner |
+| stop | `#E53935` | red zone of the rev strip, engine too hot |
+| stopBg | `#C62828` | background of the red warning, with white text |
 
-Text on orange is dark: white on this orange has a contrast of only 3.1 to 1, which is hard to read
-in the sun. Dark has 6.1 to 1.
+Text on yellow is dark, with a contrast of about 12 to 1.
 
 ## Type
 
@@ -38,8 +37,9 @@ System sans (Roboto on Android). Rough scale at the M31's width (unit ≈ 15 sp)
 
 ## Shapes and spacing
 
-- Card radius ~18 dp, button/input radius ~13 dp, pills fully rounded.
-- Cards: surface color + 1 dp outline, ~18 dp inner padding, ~12 dp gap between cards.
+- Card radius ~22 dp, button/input radius ~14 dp, pills fully rounded.
+- Cards (`GlassTile`): a slight gradient, lighter at the top, with a thin light border, ~18 dp inner
+  padding, ~12 dp gap between cards.
 - Screen side padding 16 dp.
 
 ## Layout patterns
@@ -50,12 +50,15 @@ System sans (Roboto on Android). Rough scale at the M31's width (unit ≈ 15 sp)
 - Stats: two-column grid of tiles (big number, small label).
 - Primary action: full-width accent button.
 - Numbered steps: accent-tinted circle with the number, text beside it.
-- Bottom navigation: icon + label; the active tab gets an accent icon/label and a tinted pill.
+- Bottom navigation: a floating bar with icon + label; the active tab gets an accent icon/label and a
+  tinted pill. While the keyboard is open the bar is gone, so that the places to choose from have its
+  room.
 
 ## Bike tab
 
-Built to be read on the handlebar. No cards and no uppercase labels on this tab: thin dividers,
-sentence case and space instead. (The recorder screen it opens keeps the general style.)
+Built to be read on the handlebar. No uppercase labels on this tab, and cards only for the bike's own
+numbers: elsewhere thin dividers, sentence case and space. (The recorder screen it opens keeps the
+general style.)
 
 **Two views, no switch to tap.** The riding view fills the screen while a ride records, the engine
 runs or the bike reports that it moves. Otherwise the parked check-up comes first. The page jumps
@@ -63,7 +66,7 @@ back to the top when the view changes.
 
 **Riding view** (`ui/RidingPanel.kt`), sized to the screen. It ignores the phone's font setting.
 
-- Rev strip at the top, only when the bike gives RPM: 0 to 9 thousand, edge to edge, with an orange
+- Rev strip at the top, only when the bike gives RPM: 0 to 9 thousand, edge to edge, with a yellow
   needle. From 8,000 it is hatched and numbered in red, and the bar fills red. If the bike stops
   answering for a moment, the strip stays without its needle, so the speed doesn't jump, and an
   old reading keeps its row, with a dash. The riding view then stays for 5 seconds.
@@ -75,10 +78,13 @@ back to the top when the view changes.
 - Sideways: speed and warning on the left, readings on the right.
 - The parked check-up is below; scroll down to it.
 
-**Parked** (`ui/OwnNumbers.kt`): whether the bike is connected, in large words with a lamp, then its own
-numbers and the names of the warning lamps that are on. The app judges neither the battery nor the
-lamps: these values can be 100 seconds old. Below: fuel economy, last ride, the adapter for fault
-codes, and the dash. With an adapter in use, its part comes right after the bike's own numbers.
+**Parked** (`ui/OwnNumbers.kt`): whether the bike is connected, in large words with a lamp, a picture of
+the bike (not sideways, where it would push the numbers off the screen), then its own numbers in tiles
+and the names of the warning lamps that are on. The fuel arc has seven parts, as many as the dash has
+bars. The app judges neither the battery nor the lamps, so the battery gets no green dot: these values
+can be 100 seconds old. Below: fuel economy, last ride, the adapter for fault codes, and the dash. With an
+adapter in use, its part comes right after the bike's own numbers. The picture of the bike was made with
+an AI tool for this app. It isn't a photo of the maker.
 
 **Parked, with an adapter** (`ui/CheckUp.kt`): one verdict in large words, any fault codes, then battery
 and engine on their scales.
@@ -90,13 +96,13 @@ tab only, never for words.
 
 | Colour | Means here |
 |---|---|
-| orange | the rev needle and the main button, nothing else |
+| yellow | the rev needle, the fuel and the main button, nothing else |
 | green | connected; "Looks fine", only after the fault codes were read and there are none |
-| amber | keep an eye on it (engine running hot, battery, faults, no answer) |
+| orange | keep an eye on it (engine running hot, battery, faults, no answer, the last fuel bar) |
 | red | stop (engine too hot), and the rev red zone |
 
-The amber warning strip has dark text. The red one has white text on the deeper red, because
-dark text on red is the hardest to read in daylight.
+The orange warning strip is dark with light text between two orange lines. The red one has white text on
+the deeper red, because dark text on red is the hardest to read in daylight.
 
 ## Talking to the bike
 
@@ -123,8 +129,9 @@ So showing a turn takes priority over everything else:
   sending signal bars wait their turn behind it.
 - The clock and all three turn messages go out under one lock, so a read or a signal update cannot
   slip between them; a turn waits for at most one already-running request.
-- While navigating with the map (unless the Bike tab is open), the app stops reading slow values so
-  an open question cannot block a turn.
+- While navigating with the map (unless the Bike tab is open), the app doesn't ask for the slow values
+  by itself. Only when the bike sends one, it reads that address once, for the bytes that the message
+  leaves out: the bike has just proven to be there.
 - If two connections in a row end because the bike left a subscription or read unanswered during
   navigation, the app stops asking for the bike's own numbers until navigation ends.
 - If the bike leaves signal-bar writes unanswered twice in a row, the app stops sending signal bars

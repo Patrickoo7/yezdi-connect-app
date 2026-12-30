@@ -35,6 +35,7 @@ import com.yezdiconnect.app.rides.GPX_MIME_TYPE
 import com.yezdiconnect.app.rides.OldRide
 import com.yezdiconnect.app.rides.Ride
 import com.yezdiconnect.app.rides.writeGpx
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -94,6 +95,7 @@ fun RideDetailScreen(app: YezdiApp, rideId: Long, onDeleted: () -> Unit, onFollo
     val hasKey = app.mapKey.value.collectAsStateWithLifecycle().value != null
     var confirmDelete by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
+    var shareFailed by remember { mutableStateOf(false) }
     val shareTitle = stringResource(R.string.ride_share_title)
 
     val map = @Composable { modifier: Modifier ->
@@ -123,18 +125,22 @@ fun RideDetailScreen(app: YezdiApp, rideId: Long, onDeleted: () -> Unit, onFollo
                         enabled = !sharing,
                         onClick = {
                             sharing = true
+                            shareFailed = false
                             val snapshot = points
                             scope.launch {
                                 try {
                                     val file = withContext(Dispatchers.IO) { writeGpx(context.cacheDir, r, snapshot) }
                                     DiagReport.shareFiles(context, listOf(file), shareTitle, type = GPX_MIME_TYPE)
+                                } catch (_: IOException) {
+                                    shareFailed = true
                                 } finally {
                                     sharing = false
                                 }
                             }
                         },
                     )
-                    Detail(stringResource(R.string.ride_share_note))
+                    if (shareFailed) Text(stringResource(R.string.ride_share_failed), style = MaterialTheme.typography.bodySmall, color = YezdiColors.Error)
+                    else Detail(stringResource(R.string.ride_share_note))
                 }
             }
             TextButton(onClick = { confirmDelete = true }) {

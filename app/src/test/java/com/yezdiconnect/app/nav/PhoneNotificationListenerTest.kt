@@ -294,4 +294,19 @@ class PhoneNotificationListenerTest {
         assertFalse(NavigationState.active.value)
         assertNull(NavigationState.maneuver.value)
     }
+
+    @Test fun `the destination's name stays out of the diagnostics`() {
+        val home = "Asha Niwas, Laxmi Road, Pune"
+        service.onNotificationPosted(arriving("350 m", home, "2 min · 350 m · 3:11 pm ETA"))
+        service.onNotificationPosted(arriving("20 m", home, "0 min · 20 m · 3:12 pm ETA"))
+        service.onNotificationPosted(arriving("", "Asha Niwas", "0 min · 20 m · 3:12 pm ETA"))
+        assertEquals(emptyList<String>(), logged().filter { "Asha" in it || "Laxmi" in it })
+        assertTrue(logged().any { "title=\"20 m\" text=(destination)" in it && "DESTINATION 20 m" in it })
+
+        // Google's own words stay, and so do the roads before.
+        service.onNotificationPosted(arriving("20 m", "Turn left", "0 min · 20 m · 3:12 pm ETA"))
+        service.onNotificationPosted(arriving("4.9 km", "NH 48", "12 min · 6.1 km · 3:13 pm ETA"))
+        assertTrue(logged().any { "\"Turn left\"" in it })
+        assertTrue(logged().any { "\"NH 48\"" in it })
+    }
 }

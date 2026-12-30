@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -39,6 +40,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import javax.xml.parsers.DocumentBuilderFactory
+import org.junit.Assert.assertNull
 
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -130,7 +132,8 @@ class RideShareTest {
         }
 
         val diag = DiagReport.build(app)
-        for (secret in listOf("18.52", "73.85", "18.53", "73.86")) {
+        // Four decimals of the latitudes: a log line written at second 18 can have "18.52" in its own time.
+        for (secret in listOf("18.5204", "73.85", "18.5301", "73.86")) {
             assertFalse("ride coordinates leaked \"$secret\" into diagnostics", diag.contains(secret))
         }
     }
@@ -185,5 +188,17 @@ class RideShareTest {
         waitFor("Share as a file")
         compose.onNodeWithText("Share as a file").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(shareNote).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun `a phone without room gets a message instead of a crash`() {
+        val (ride, _) = seedRide()
+        File(app.cacheDir, "rides").writeText("a file where the folder should be, so nothing can be written there")
+        compose.setContent { YezdiAppUi(app) }
+        tap("Rides")
+        tap(formatDateTime(ride.startedAt))
+        tap("Share as a file")
+        waitFor("The file couldn't be written. Is your phone's storage full?")
+        assertNull(shadowOf(app).nextStartedActivity)
+        compose.onNodeWithText("Share as a file").assertIsEnabled()
     }
 }

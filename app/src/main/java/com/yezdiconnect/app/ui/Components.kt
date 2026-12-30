@@ -157,7 +157,7 @@ fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
         modifier = modifier.fillMaxWidth().heightIn(min = 52.dp),
         shape = MaterialTheme.shapes.small,
         // Lighter than the card outlines: in the sun, those are hard to see.
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+        border = BorderStroke(1.dp, YezdiColors.Muted.copy(alpha = 0.6f)),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = YezdiColors.Surface.copy(alpha = 0.72f),
             contentColor = YezdiColors.Text,
