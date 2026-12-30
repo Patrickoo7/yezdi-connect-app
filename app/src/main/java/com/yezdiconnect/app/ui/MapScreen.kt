@@ -41,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -111,6 +112,9 @@ fun MapScreen(app: YezdiApp, liveMap: KeptMap = rememberMap()) {
     val parked = app.parkedBike.place.collectAsStateWithLifecycle().value.takeIf { dashState != DashState.Connected }
     var editPlaces by rememberSaveable { mutableStateOf(false) }
     val followed = app.followedRide.collectAsStateWithLifecycle().value.takeIf { plan == null }
+    val unknown by app.turnPictures.unknown.collectAsStateWithLifecycle()
+    var showTurnPictures by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(navigating) { if (navigating) showTurnPictures = false }
 
     var asking by rememberSaveable { mutableStateOf<Uri?>(null) }
     val prefs = remember { context.getSharedPreferences("map", Context.MODE_PRIVATE) }
@@ -208,6 +212,9 @@ fun MapScreen(app: YezdiApp, liveMap: KeptMap = rememberMap()) {
                 )
             }
         }
+        if (!navigating && plan == null && unknown.isNotEmpty()) {
+            TurnPicturesCard(onOpen = { showTurnPictures = true })
+        }
         // The map needs the room while there are ways to choose from. But a ride being recorded can always be stopped.
         if (plan == null || live != null) rideCard()
     }
@@ -235,6 +242,9 @@ fun MapScreen(app: YezdiApp, liveMap: KeptMap = rememberMap()) {
             },
             onDismiss = { editPlaces = false },
         )
+    }
+    if (showTurnPictures && !navigating) {
+        TurnPictureSheet(app.turnPictures, onDismiss = { showTurnPictures = false })
     }
 
     // Nobody can tap a phone on the handlebar all the time.

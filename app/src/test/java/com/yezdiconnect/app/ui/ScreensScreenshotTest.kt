@@ -2,17 +2,22 @@ package com.yezdiconnect.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.core.content.ContextCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.yezdiconnect.app.R
 import com.yezdiconnect.app.YezdiApp
 import com.yezdiconnect.app.nav.ManeuverParser
 import com.yezdiconnect.app.nav.NavigationState
+import com.yezdiconnect.app.nav.pictureOf
 import com.yezdiconnect.app.bike.CharacteristicStat
 import com.yezdiconnect.app.bike.RecorderState
 import com.yezdiconnect.app.rides.Ride
@@ -131,5 +136,18 @@ class ScreensScreenshotTest {
         compose.onNodeWithText("8610").performScrollTo()
         compose.waitForIdle()
         shot("6c-recorder-data")
+    }
+
+    @Test fun turnPictures() {
+        val first = ContextCompat.getDrawable(app, R.drawable.ic_fork_left)!!.mutate().apply {
+            setTint(android.graphics.Color.WHITE)
+        }
+        val second = ContextCompat.getDrawable(app, R.drawable.ic_turn_slight_right)!!
+        app.turnPictures.type(pictureOf(first), null)
+        app.turnPictures.type(pictureOf(second), null)
+        compose.setContent { YezdiAppUi(app) }
+        compose.onNodeWithText("Show me").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onAllNodes(isRoot()).onLast().captureRoboImage("build/screenshots/7b-turn-pictures.png")
     }
 }

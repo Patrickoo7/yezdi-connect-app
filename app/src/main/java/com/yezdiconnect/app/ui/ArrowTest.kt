@@ -37,15 +37,20 @@ private const val STRAIGHT = 1
 /** The numbers the rider is asked about: the range the official app uses, without those known from photos. */
 private val ASKED = (2..40).filter { it != 5 && it != 13 } + 100
 
-/** What the rider can see on the dash, left and right as on the screen. Null is an arrow the app has no use for. */
-private val SEEN = listOf(
+/** The kinds of turn the rider can name, left and right as on the screen. */
+internal val TURN_NAMES: List<Pair<Int, ManeuverType>> = listOf(
     R.string.arrow_left to ManeuverType.TURN_LEFT, R.string.arrow_right to ManeuverType.TURN_RIGHT,
     R.string.arrow_slight_left to ManeuverType.SLIGHT_LEFT, R.string.arrow_slight_right to ManeuverType.SLIGHT_RIGHT,
     R.string.arrow_sharp_left to ManeuverType.SHARP_LEFT, R.string.arrow_sharp_right to ManeuverType.SHARP_RIGHT,
     R.string.arrow_keep_left to ManeuverType.KEEP_LEFT, R.string.arrow_keep_right to ManeuverType.KEEP_RIGHT,
     R.string.arrow_u_turn to ManeuverType.U_TURN, R.string.arrow_roundabout to ManeuverType.ROUNDABOUT,
     R.string.arrow_merge to ManeuverType.MERGE, R.string.arrow_destination to ManeuverType.DESTINATION,
-    R.string.arrow_straight to ManeuverType.STRAIGHT, R.string.arrow_none to ManeuverType.UNKNOWN,
+    R.string.arrow_straight to ManeuverType.STRAIGHT,
+)
+
+/** What the rider can see on the dash, left and right as on the screen. Null is an arrow the app has no use for. */
+private val SEEN: List<Pair<Int, ManeuverType?>> = TURN_NAMES + listOf(
+    R.string.arrow_none to ManeuverType.UNKNOWN,
     R.string.arrow_other to null,
 )
 

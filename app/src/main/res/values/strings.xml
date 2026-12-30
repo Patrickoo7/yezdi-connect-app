@@ -356,6 +356,11 @@
     <string name="arrow_straight">Straight on</string>
     <string name="arrow_none">No arrow</string>
     <string name="arrow_other">Something else</string>
+    <string name="turn_pictures_title">New turns from Google Maps</string>
+    <string name="turn_pictures_body">Google only showed them as a picture. Tell the app once which way they go, and your dash shows their arrows from then on.</string>
+    <string name="turn_pictures_show">Show me</string>
+    <string name="turn_pictures_question">Which way does this arrow go?</string>
+    <string name="turn_pictures_cant_tell">I can\'t tell</string>
 
     <string name="perm_location">Location</string>
     <string name="perm_location_why">Shows you on the map and records rides.</string>
