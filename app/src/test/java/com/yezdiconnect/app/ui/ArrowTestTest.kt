@@ -4,6 +4,7 @@ import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothProfile
+import android.os.Looper
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
@@ -72,7 +73,8 @@ class ArrowTestTest {
     private fun bikeAnswers() {
         val gatt = shadowOf(bike).bluetoothGatts.last()
         BikeGatt.services().forEach(shadowOf(gatt)::addDiscoverableService)
-        shadowOf(gatt).gattCallback.onConnectionStateChange(gatt, BluetoothGatt.GATT_SUCCESS, BluetoothProfile.STATE_CONNECTED)
+        BikeGatt.onItsOwnThread { shadowOf(gatt).gattCallback.onConnectionStateChange(gatt, BluetoothGatt.GATT_SUCCESS, BluetoothProfile.STATE_CONNECTED) }
+        shadowOf(Looper.getMainLooper()).idle()
         compose.waitForIdle()
     }
 

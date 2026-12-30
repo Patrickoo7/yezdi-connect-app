@@ -187,9 +187,10 @@ private fun RidingView(state: ObdState, live: ObdLive?, moving: ObdLive?, bike: 
     }
     val verdict = BikeCheck.ridingWarning(live, batteryLasts).takeUnless { it == Verdict.NoAnswer && moving?.stale == false }
     // With the engine off, the lamps only show that they work.
+    // shortcut: the heat lamp is named below, but it isn't a red warning; make it one when a ride has shown that its byte is the lamp.
     val lamps = bike?.lamps.orEmpty().takeIf { BikeCheck.isRunning(moving) }.orEmpty()
     val warning = when {
-        verdict == Verdict.EngineTooHot || Lamp.Heat in lamps -> RidingWarning(stringResource(R.string.health_too_hot_riding), stop = true)
+        verdict == Verdict.EngineTooHot -> RidingWarning(stringResource(R.string.health_too_hot_riding), stop = true)
         verdict != null -> RidingWarning(headlineFor(verdict), stop = false)
         Lamp.Fuel in lamps -> RidingWarning(stringResource(R.string.own_low_fuel), stop = false)
         ride != null && state is ObdState.Failed -> RidingWarning(stringResource(R.string.banner_obd_failed), stop = false)

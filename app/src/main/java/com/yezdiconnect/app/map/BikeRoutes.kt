@@ -103,7 +103,8 @@ class BikeRoutes(private val web: Web, private val diag: DiagLog) {
     private fun <T> read(answer: () -> T): T = try {
         answer()
     } catch (e: JSONException) {
-        diag.log("ROUTE", "Unexpected answer: ${e.message}")
+        // "Value Asha's home at mainText of type ...": what Google said can name a place, so only the rest is kept.
+        diag.log("ROUTE", "Unexpected answer: ${e.message?.substringAfterLast(" at ")}")
         throw RouteException(RouteProblem.NoAnswer)
     }
 

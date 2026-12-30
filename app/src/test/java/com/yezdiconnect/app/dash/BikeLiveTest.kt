@@ -43,6 +43,8 @@ class BikeLiveTest {
         assertEquals(listOf(Lamp.Engine), known.lamps)
         assertEquals(listOf(Lamp.Battery, Lamp.Engine, Lamp.Fuel, Lamp.Abs, Lamp.Heat), known.read(LAMPS, "01 01 01 01 01 7E").lamps)
         assertNull("the bike doesn't know it either", known.read(RANGE, "16 0F FF").rangeKm)
+        assertNull("a battery without any voltage sends nothing", known.read(LAMPS, "00 01 00 00 00 00").volts)
+        assertEquals("anything but 0 and 1 is no lamp", listOf(Lamp.Engine), known.read(LAMPS, "02 01 00 00 04 EC").lamps)
     }
 
     @Test fun `for the first 100 seconds a read gives only zeros, and those mean nothing`() {

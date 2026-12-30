@@ -75,12 +75,14 @@ class BikeDash(
 
     private val watchers = MutableStateFlow(emptySet<Watcher>())
     private val needed get() = _wanted.value != null || watchers.value.isNotEmpty()
-    /** Nobody looks at the bike's numbers. Then the phone's battery counts more than a quick connection. */
-    private val patient get() = _wanted.value == null && watchers.value == setOf(Watcher.Ride)
+    /** Nobody looks at the bike's numbers, and no turn is left on the dash. Then the phone's battery counts more than a quick connection. */
+    private val patient get() = clean && _wanted.value == null && watchers.value == setOf(Watcher.Ride)
     private var job: Job? = null
     private var lastNote: String? = null
     /** False while a turn may be left on the dash from a connection that broke. */
     private var clean = true
+    /** The bike has left a question open during this navigation, and that kept turns off the dash. So nothing more is asked until it ends. */
+    private var onlyTurns = false
 
     /** The bike paired with this phone. shortcut: the first one; let the rider choose if someone pairs two. */
     fun bike(): BluetoothDevice? {
@@ -110,6 +112,7 @@ class BikeDash(
 
     fun clear() {
         _wanted.value = null
+        onlyTurns = false
     }
 
     private fun show(frame: DashFrame) {
@@ -152,7 +155,8 @@ class BikeDash(
             note("Connected")
             _state.value = DashState.Connected
             coroutineScope {
-                val listening = launch {
+                // Not immediately, so that a turn goes out first.
+                val listening = launch(Dispatchers.Main) {
                     launch {
                         while (true) {
                             delay(1_000)
@@ -196,6 +200,7 @@ class BikeDash(
                 combine(_wanted, watchers, link.up) { next, _, up -> up != true || (next ?: arrows.nothing) != shown || needed != wasNeeded }.first { it }
             } ?: return
         }
+        if (_wanted.value != null && link.unanswered in SPOKEN) onlyTurns = true
         note("Connection lost: ${link.unanswered?.let { "no answer from ${RecordingWriter.shortId(it)}" } ?: GattText.status(link.status)}")
     }
 
@@ -205,7 +210,11 @@ class BikeDash(
         var round = 0
         var asking = false
         while (link.up.value == true) {
-            for (address in listOf(BikeUuids.SPEED, BikeUuids.REVS) + SLOW - link.subscribed) {
+            if (onlyTurns) {
+                delay(1_000)
+                continue
+            }
+            for (address in SPOKEN - link.subscribed) {
                 val characteristic = gatt.find(address, BluetoothGattCharacteristic.PROPERTY_INDICATE or BluetoothGattCharacteristic.PROPERTY_NOTIFY) ?: continue
                 val status = link.alone { ask(address) { gatt.subscribe(characteristic) } }?.status ?: continue
                 if (status == BluetoothGatt.GATT_SUCCESS) link.subscribed += address
@@ -352,5 +361,7 @@ class BikeDash(
         const val LINGER_MS = 60_000L
         /** What the bike only tells now and then. Its messages have two bytes, so the rest has to be read. */
         val SLOW = listOf(BikeUuids.FUEL_AND_GEAR, BikeUuids.ODOMETER, BikeUuids.LAMPS, BikeUuids.RANGE)
+        /** All that the bike tells about itself. */
+        val SPOKEN = listOf(BikeUuids.SPEED, BikeUuids.REVS) + SLOW
     }
 }

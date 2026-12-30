@@ -38,6 +38,7 @@ object DiagReport {
         appendLine("Permissions")
         appendLine("  Location:            ${yesNo(Permissions.hasLocation(app))}")
         appendLine("  Notification access: ${yesNo(Permissions.hasNotificationAccess(app))}")
+        appendLine("  Appear on top:       ${yesNo(Permissions.canComeBack(app))}")
         appendLine("  Bluetooth:           ${yesNo(Permissions.hasBluetooth(app))}")
         appendLine("  Battery unrestricted: ${yesNo(Permissions.ignoresBatteryOptimizations(app))}")
         appendLine("  Post notifications:  ${yesNo(Permissions.hasPostNotifications(app))}")

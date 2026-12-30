@@ -35,6 +35,7 @@ import org.robolectric.shadows.ShadowBluetoothGatt
 import java.time.Duration
 import java.time.LocalTime
 import java.util.UUID
+import kotlin.concurrent.thread
 
 /** The bike's side of the connection, with Android's rule in front of it: no new request while one is unanswered. */
 @Implements(BluetoothGatt::class)
@@ -42,33 +43,40 @@ class BikeGatt : ShadowBluetoothGatt() {
     @RealObject private lateinit var gatt: BluetoothGatt
     private var busy = false
 
-    private fun request(answer: () -> Unit): Boolean {
+    private fun request(address: String, answer: () -> Unit): Boolean {
         if (busy) {
             refused++
             return false
         }
         busy = true
-        if (silent) return true
+        if (silent || address in ignored) return true
         val answered = {
             busy = false
-            answer()
+            onItsOwnThread(answer)
         }
         if (answerMs == 0L) answered() else Handler(Looper.getMainLooper()).postDelayed(answered, answerMs)
+        return true
+    }
+
+    @Implementation
+    override fun discoverServices(): Boolean {
+        Handler(Looper.getMainLooper()).post { onItsOwnThread { super.discoverServices() } }
         return true
     }
 
     @Suppress("DEPRECATION")
     @Implementation
     override fun writeCharacteristic(characteristic: BluetoothGattCharacteristic): Boolean {
-        val message = "${characteristic.uuid.toString().takeLast(4)}: ${GattText.hex(characteristic.value)}"
-        return request { gattCallback.onCharacteristicWrite(gatt, characteristic, answer) }.also { if (it) written += message }
+        val id = characteristic.uuid.toString().takeLast(4)
+        val message = "$id: ${GattText.hex(characteristic.value)}"
+        return request(id) { gattCallback.onCharacteristicWrite(gatt, characteristic, answer) }.also { if (it) written += message }
     }
 
     @Suppress("DEPRECATION")
     @Implementation
     override fun readCharacteristic(characteristic: BluetoothGattCharacteristic): Boolean {
         val id = characteristic.uuid.toString().takeLast(4)
-        return request {
+        return request(id) {
             characteristic.value = bytes(values[id] ?: "00 00 00 00")
             gattCallback.onCharacteristicRead(gatt, characteristic, BluetoothGatt.GATT_SUCCESS)
         }.also { if (it) read += id }
@@ -79,7 +87,7 @@ class BikeGatt : ShadowBluetoothGatt() {
     override fun writeDescriptor(descriptor: BluetoothGattDescriptor): Boolean {
         val id = descriptor.characteristic.uuid.toString().takeLast(4)
         val status = if (failingSubscriptions > 0) 133 else BluetoothGatt.GATT_SUCCESS
-        return request { gattCallback.onDescriptorWrite(gatt, descriptor, status) }.also {
+        return request(id) { gattCallback.onDescriptorWrite(gatt, descriptor, status) }.also {
             if (!it) return@also
             if (failingSubscriptions > 0) failingSubscriptions-- else subscribed += "$id: ${GattText.hex(descriptor.value)}"
         }
@@ -94,6 +102,8 @@ class BikeGatt : ShadowBluetoothGatt() {
         val values = mutableMapOf<String, String>()
         /** Whether it leaves every request without an answer. */
         var silent = false
+        /** Addresses about which it leaves every request without an answer. */
+        val ignored = mutableSetOf<String>()
         /** How long an answer takes: about 90 ms on the real bike. */
         var answerMs = 0L
         var failingSubscriptions = 0
@@ -101,7 +111,7 @@ class BikeGatt : ShadowBluetoothGatt() {
         var refused = 0
 
         fun reset() {
-            listOf(written, read, subscribed).forEach { it.clear() }
+            listOf(written, read, subscribed, ignored).forEach { it.clear() }
             values.clear()
             silent = false
             answerMs = 0
@@ -109,6 +119,9 @@ class BikeGatt : ShadowBluetoothGatt() {
             refused = 0
             answer = BluetoothGatt.GATT_SUCCESS
         }
+
+        /** Where Android tells everything about a connection. */
+        fun onItsOwnThread(block: () -> Unit) = thread(block = block).join()
 
         fun bytes(hex: String) = hex.split(' ').map { it.toInt(16).toByte() }.toByteArray()
 
@@ -163,7 +176,7 @@ class BikeDashTest {
 
     private fun answer(status: Int, state: Int) {
         val gatt = connections.last()
-        shadowOf(gatt).gattCallback.onConnectionStateChange(gatt, status, state)
+        BikeGatt.onItsOwnThread { shadowOf(gatt).gattCallback.onConnectionStateChange(gatt, status, state) }
         pass()
     }
 
@@ -293,7 +306,7 @@ class BikeDashTest {
         val gatt = connections.last()
         val characteristic = gatt.getService(BikeUuids.of(0x8400)).getCharacteristic(BikeUuids.of(address))
         characteristic.value = BikeGatt.bytes(hex)
-        shadowOf(gatt).gattCallback.onCharacteristicChanged(gatt, characteristic)
+        BikeGatt.onItsOwnThread { shadowOf(gatt).gattCallback.onCharacteristicChanged(gatt, characteristic) }
         pass()
     }
 
@@ -469,6 +482,38 @@ class BikeDashTest {
         assertEquals(leftOnDash, written().takeLast(3))
         dash.clear(); pass(1)
         assertEquals(nothingOnDash, written())
+    }
+
+    @Test fun `the turn goes first, and an address that the bike ignores can't keep turns off the dash`() {
+        BikeGatt.ignored += "8410"
+        watch(who = Watcher.Ride)
+        dash.showManeuver(left); bikeAnswers()
+        assertEquals(leftOnDash, written().drop(1))
+        pass(5)
+        assertTrue("nothing else gets through any more", closed(connections[0]))
+        pass(5); bikeAnswers()
+        assertEquals(leftOnDash, written().drop(1))
+        pass(60)
+        assertEquals("only turns now, so there are no more gaps", 2, connections.size)
+        dash.showManeuver(leftNearer); pass()
+        assertEquals(leftNearerOnDash, written())
+        BikeGatt.ignored.clear()
+        BikeGatt.subscribed.clear()
+        dash.clear(); pass(2)
+        assertEquals("the ride goes on, so it listens again", 6, BikeGatt.subscribed.size)
+    }
+
+    @Test fun `a turn that is left over at the end of a recorded ride goes soon`() {
+        watch(who = Watcher.Ride)
+        dash.showManeuver(left); bikeAnswers()
+        BikeGatt.silent = true
+        dash.clear(); pass(5) // the connection breaks just when the arrow should go
+        BikeGatt.silent = false
+        written()
+        pass(5)
+        assertEquals("not only after a minute", 2, connections.size)
+        bikeAnswers()
+        assertEquals(nothingOnDash, written().drop(1))
     }
 
     @Test fun `a subscription that fails is tried again, and the diagnostics say why`() {

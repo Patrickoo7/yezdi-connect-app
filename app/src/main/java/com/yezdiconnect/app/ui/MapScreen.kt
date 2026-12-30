@@ -107,14 +107,16 @@ fun MapScreen(app: YezdiApp) {
 
     var asking by rememberSaveable { mutableStateOf<Uri?>(null) }
     val prefs = remember { context.getSharedPreferences("map", Context.MODE_PRIVATE) }
+    // Without a way on our map, the rider is better off with Google Maps' own. And its first turn only tells when to come back if it doesn't navigate yet.
+    val comesBack = plan is Plan.Ready && !navigating
     val start = { link: Uri ->
         app.routePlanner.ride()
-        NavigationState.startedHere()
+        if (comesBack) NavigationState.startedHere()
         context.openGoogleMaps(link)
     }
     val navigate = { link: Uri ->
         // Google Maps' notification tells when to come back. Without access to it there is nothing to ask for.
-        val ask = Permissions.hasNotificationAccess(context) && !Permissions.canComeBack(context) && !prefs.getBoolean("stayInGoogleMaps", false)
+        val ask = comesBack && Permissions.hasNotificationAccess(context) && !Permissions.canComeBack(context) && !prefs.getBoolean("stayInGoogleMaps", false)
         if (ask) asking = link else start(link)
     }
     val suggestions by app.routePlanner.suggestions.collectAsStateWithLifecycle()

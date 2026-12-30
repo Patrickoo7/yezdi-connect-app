@@ -963,14 +963,12 @@ class BikeScreenTest {
         row("Gear", "N")
     }
 
-    @Test fun `a hot engine and low fuel are said while riding`() {
-        app.dash.showSample(bikeSays(*rolling, BikeUuids.LAMPS to "00 01 01 01 00 8A"))
+    @Test fun `low fuel is said while riding, and a heat lamp that nobody has checked yet is no reason to stop`() {
+        app.dash.showSample(bikeSays(*rolling, BikeUuids.LAMPS to "00 01 01 01 01 8A"))
         openBike()
         compose.onNodeWithText("Fuel is low").assertIsDisplayed()
-        app.dash.showSample(bikeSays(*rolling, BikeUuids.LAMPS to "00 01 01 01 01 8A"))
-        compose.waitForIdle()
-        compose.onNodeWithText("Engine too hot. Stop and let it cool.").assertIsDisplayed()
-        compose.onNodeWithText("Fuel is low").assertDoesNotExist()
+        assertEquals(nothing, warnings())
+        compose.onNodeWithText("Warning lamps on: engine, fuel, ABS, engine heat.").assertExists()
         // With the engine off, lamps only show that they work.
         app.dash.showSample(bikeSays(BikeUuids.SPEED to "00 00", BikeUuids.REVS to "00 00", BikeUuids.LAMPS to "01 01 01 01 01 7E"))
         recordRide(kmh = 0.0)
@@ -999,11 +997,12 @@ class BikeScreenTest {
 
     @Test fun `a silent adapter doesn't silence the bike`() {
         app.obd.showSample(adapter, cruising.copy(stale = true), noCodes)
-        app.dash.showSample(bikeSays(*rolling, *inThird, BikeUuids.LAMPS to "00 01 00 00 01 8A"))
+        app.dash.showSample(bikeSays(*rolling, *inThird, BikeUuids.LAMPS to "00 01 01 00 00 8A"))
         openBike()
         speed("42 kilometres per hour").assertIsDisplayed()
         compose.onNodeWithContentDescription("3,700 rpm").assertIsDisplayed()
-        assertEquals(listOf("Engine too hot. Stop and let it cool."), warnings())
+        assertEquals(nothing, warnings())
+        compose.onNodeWithText("Fuel is low").assertIsDisplayed()
     }
 
     @Test fun `without an adapter's battery voltage there is one battery, not two`() {

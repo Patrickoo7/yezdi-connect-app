@@ -156,6 +156,7 @@ class PhoneNotificationListenerTest {
         assertEquals(MainActivity::class.java.name, back.component!!.className)
         // Without the second flag, Google Maps would shrink into a small window on top of our map.
         assertEquals(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION, back.flags)
+        assertTrue(app.diag.lines().any { "back to the front" in it })
         service.onNotificationPosted(navigation("300 m"))
         assertNull("the rider may look at other apps", startedApp())
     }
@@ -165,6 +166,7 @@ class PhoneNotificationListenerTest {
         NavigationState.startedHere()
         service.onNotificationPosted(navigation())
         assertNull(startedApp())
+        assertTrue("the diagnostics say why", app.diag.lines().any { "not allowed to come to the front" in it })
         ShadowSettings.setCanDrawOverlays(true)
         service.onNotificationPosted(navigation("300 m"))
         assertNull(startedApp())

@@ -169,6 +169,7 @@ class RoutePlanner(
         if (now == null) return
         goingTo = now.stops
         // With stops there is only one way, and Google Maps may count to the next stop only.
+        // shortcut: a stop that the rider adds in Google Maps itself can cost the line for the same reason; ask how far that stop is if riders miss it.
         candidates = if (now.stops.size == 1) now.ways else emptyList()
         _line.value = now.chosen
     }

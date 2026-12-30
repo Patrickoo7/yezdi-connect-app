@@ -114,9 +114,13 @@ class BikeRoutesTest {
         runCatching { routes(refusal("Nothing found for my street 5.")).places(KEY, "my street 5", me) }
         asked.clear()
         runCatching { routes(refusal("Not for: my stree.")).suggest(KEY, "my stree", me) }
+        asked.clear()
+        // Not the form that Google describes. Android's own words about that repeat what it found.
+        val odd = """{"suggestions":[{"placePrediction":{"placeId":"p","structuredFormat":{"mainText":"Asha's home"}}}]}"""
+        runCatching { routes(Web.Answer(200, odd)).suggest(KEY, "ash", me) }
         val log = diag.lines().joinToString("\n")
-        assertTrue(log, "No longer valid" in log && "Nothing found" in log && "Not for" in log)
-        for (secret in listOf("id-lonavala", "id-home", "my stree")) assertFalse(log, secret in log)
+        assertTrue(log, "No longer valid" in log && "Nothing found" in log && "Not for" in log && "mainText" in log)
+        for (secret in listOf("id-lonavala", "id-home", "my stree", "Asha")) assertFalse(log, secret in log)
     }
 
     @Test fun `reads the answer`() = runBlocking {

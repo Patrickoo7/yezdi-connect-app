@@ -102,7 +102,9 @@ class PhoneNotificationListener : NotificationListenerService() {
 
     /** Google Maps only had to open for a moment: the rider looks at our map while it guides them in the background. */
     private fun comeBack() {
-        if (!Permissions.canComeBack(this)) return
+        val allowed = Permissions.canComeBack(this)
+        app.diag.log("NAV", "First turn after Start: ${if (allowed) "back to the front" else "not allowed to come to the front"}")
+        if (!allowed) return
         // Without the second flag, Google Maps believes that the rider left it, and shrinks into a small window on our map.
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION))
     }

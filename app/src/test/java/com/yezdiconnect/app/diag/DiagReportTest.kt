@@ -17,7 +17,7 @@ class DiagReportTest {
         val app = ApplicationProvider.getApplicationContext<YezdiApp>()
         app.diag.log("NAV", "Maps: title=\"350 m\" → TURN_LEFT")
         val report = DiagReport.build(app)
-        listOf("Yezdi Connect diagnostics", "App:", "Phone:", "Notification access:", "OBD", "State:         not connected", "TURN_LEFT")
+        listOf("Yezdi Connect diagnostics", "App:", "Phone:", "Notification access:", "Appear on top:", "OBD", "State:         not connected", "TURN_LEFT")
             .forEach { assertTrue("missing \"$it\" in:\n$report", report.contains(it)) }
     }
 

@@ -50,7 +50,7 @@ class MapsToDashTest {
         listener.onNotificationPosted(maps("0 m", "Head south", "23 min · 9.4 km · 9:15\u202fpm ETA"))
         val gatt = shadowOf(bike).bluetoothGatts.single()
         BikeGatt.services().forEach(shadowOf(gatt)::addDiscoverableService)
-        shadowOf(gatt).gattCallback.onConnectionStateChange(gatt, BluetoothGatt.GATT_SUCCESS, BluetoothProfile.STATE_CONNECTED)
+        BikeGatt.onItsOwnThread { shadowOf(gatt).gattCallback.onConnectionStateChange(gatt, BluetoothGatt.GATT_SUCCESS, BluetoothProfile.STATE_CONNECTED) }
         assertEquals("8210=01, 8220=00 00, 8230=09 00 04", shown().substringAfter(", "))
 
         listener.onNotificationPosted(maps("7.4 km", "Stay on NH 48", "21 min · 8.6 km · 9:15\u202fpm ETA"))

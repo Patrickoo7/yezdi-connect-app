@@ -30,9 +30,9 @@ data class BikeLive(
     val odometerKm: Double? get() = number(BikeUuids.ODOMETER, 0, 3)?.div(10.0)
     val kmPerLitre: Int? get() = byte(BikeUuids.RANGE, 0)
     val rangeKm: Int? get() = number(BikeUuids.RANGE, 1, 2).takeIf { it != 0xFFF }
-    val volts: Double? get() = byte(BikeUuids.LAMPS, 5)?.div(10.0)
+    val volts: Double? get() = byte(BikeUuids.LAMPS, 5)?.takeIf { it > 0 }?.div(10.0)
     /** Those that are on, as far as the bike has told. */
-    val lamps: List<Lamp>? get() = bytes[BikeUuids.LAMPS]?.let { on -> Lamp.entries.filter { (on.getOrNull(it.ordinal) ?: 0) != 0 } }
+    val lamps: List<Lamp>? get() = bytes[BikeUuids.LAMPS]?.let { on -> Lamp.entries.filter { on.getOrNull(it.ordinal) == 1 } }
     val allLampsKnown: Boolean get() = bytes[BikeUuids.LAMPS].orEmpty().size >= Lamp.entries.size
 
     operator fun get(address: UUID): List<Int>? = bytes[address]

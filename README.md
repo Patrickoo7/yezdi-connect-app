@@ -39,9 +39,9 @@ A light, clean Android companion app for Yezdi motorcycles, built on **Google Ma
   Bluetooth, with rider markers ("Engine started", "Revving", …). It never writes to the bike.
 - **Maps without network**: Google Maps can also guide you in areas you've downloaded; the Setup tab
   shows how. Google doesn't allow other apps to store its map.
-- **Share diagnostics** (Setup tab): one tap sends a text report with the OBD adapter
-  conversation, the Google Maps turn texts the app saw, and any crash details. Caller and sender
-  names are never included.
+- **Share diagnostics** (Setup tab): one tap sends a text report with the Google Maps turn texts the
+  app saw, the bike's numbers next to the GPS speed of a ride, the OBD adapter conversation, and any
+  crash details. Caller and sender names are never included.
 
 Going to test with the bike? Follow [docs/BIKE-DAY-CHECKLIST.txt](docs/BIKE-DAY-CHECKLIST.txt).
 
@@ -85,8 +85,8 @@ On your Android phone, open this link (or scan the QR code) and install the APK:
 
 The first time, Android asks you to allow installing apps from your browser; allow it once.
 If Android says "App not installed", Google Play Protect has probably stopped it. In India it blocks
-downloaded apps that can read notifications, and this app reads Google Maps' turns that way. Step A5 of
-the [checklist](docs/BIKE-DAY-CHECKLIST.txt) explains what you can do and what to watch out for.
+downloaded apps that can read notifications, and this app reads Google Maps' turns that way. The step
+"Install the app" in the [checklist](docs/BIKE-DAY-CHECKLIST.txt) explains what you can do and what to watch out for.
 To update later: Setup tab → Look for a new version. Or open the same link again. Requires Android 8 or newer.
 
 ## Status

@@ -305,7 +305,10 @@ class BikeRouteScreenTest {
 
     // --- riding: Google Maps guides in the background, the rider looks at our map ---
 
-    @After fun nobodyNavigates() = NavigationState.update(null)
+    @After fun nobodyNavigates() {
+        NavigationState.update(null)
+        NavigationState.comeBack()
+    }
 
     private fun googleMapsSays(distance: String, instruction: String, exit: PendingIntent? = null) {
         compose.runOnUiThread { NavigationState.update(ManeuverParser.parse(distance, instruction, null, "21 min · 8.6 km · 9:15 pm ETA"), active = true, exit, words = distance) }
@@ -407,6 +410,32 @@ class BikeRouteScreenTest {
         compose.onNodeWithText("Start").performClick()
         assertTrue("place-1" in sentToGoogleMaps()!!)
         assertTrue(NavigationState.comeBack())
+    }
+
+    @Test fun `without a way on its map the app stays in the background, and doesn't ask to come back`() {
+        ShadowSettings.setCanDrawOverlays(false)
+        go("shaniwar wada") // no key
+        assertTrue("google.navigation" in sentToGoogleMaps().orEmpty())
+        assertFalse(NavigationState.comeBack())
+
+        app.mapKey.save(KEY)
+        app.web = Web { _, _, _ -> throw IOException() }
+        compose.waitForIdle()
+        compose.onNodeWithText("Go").performClick()
+        waitFor("Open in Google Maps")
+        compose.onNodeWithText("Open in Google Maps").performClick()
+        assertTrue("google.navigation" in sentToGoogleMaps().orEmpty())
+        assertFalse("without network, Google Maps may have a map where this app has none", NavigationState.comeBack())
+    }
+
+    @Test fun `a Start while Google Maps already navigates doesn't take its next turn for the first one`() {
+        app.mapKey.save(KEY)
+        go("shaniwar wada")
+        waitFor("Start")
+        googleMapsSays("350 m", "Turn left onto MG Road")
+        compose.onNodeWithText("Start").performClick()
+        assertTrue("place-1" in sentToGoogleMaps().orEmpty())
+        assertFalse(NavigationState.comeBack())
     }
 
     @Test fun `without notification access the app can't notice when to come back, so it doesn't promise it`() {
