@@ -12,10 +12,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -166,5 +168,31 @@ class YellowFalconThemeTest {
             assertTrue("$name should mention yellow: \"$text\"", "yellow" in text.lowercase())
             assertFalse("$name should not mention orange: \"$text\"", "orange" in text.lowercase())
         }
+    }
+
+    private fun showParked(fuelAndGear: String = "05 00 01", lamps: String = "00 00 00 00 00 7E") {
+        val bike = listOf(
+            BikeUuids.SPEED to "00 00", BikeUuids.REVS to "00 00", BikeUuids.FUEL_AND_GEAR to fuelAndGear,
+            BikeUuids.ODOMETER to "00 3E 8D 00", BikeUuids.LAMPS to lamps, BikeUuids.RANGE to "16 00 70",
+        ).foldIndexed(BikeLive()) { second, live, (address, hex) ->
+            live.with(address, hex.split(' ').map { it.toInt(16) }, whole = address != BikeUuids.SPEED && address != BikeUuids.REVS, now = second * 1_000L)
+        }
+        compose.setContent { YezdiTheme { Column { OwnNumbers(bike, DashState.Connected, riding = false, onAllow = null) } } }
+    }
+
+    @Test fun `a full tank fills the arc on both sides`() {
+        showParked(fuelAndGear = "07 00 01") // seven bars are all that the dash has
+        val arc = compose.onNodeWithTag("fuel_arc").captureToImage().toPixelMap()
+        fun bright(columns: IntRange) = columns.sumOf { x -> (0 until arc.height).count { y -> arc[x, y].red > 0.6f } }
+        val left = bright(0 until arc.width / 2)
+        val right = bright(arc.width / 2 until arc.width)
+        assertTrue("$left bright dots on the left, $right on the right", left > 100 && right > left * 0.95)
+    }
+
+    @Test fun `a weak battery gets no green dot`() {
+        showParked(lamps = "01 00 00 00 00 6D") // 10.9 V, with its lamp on
+        val battery = compose.onAllNodesWithText("Battery").onFirst().assert(hasText("10.9")).captureToImage().toPixelMap()
+        val green = (0 until battery.width).sumOf { x -> (0 until battery.height).count { y -> battery[x, y].toArgb() == YezdiColors.Ok.toArgb() } }
+        assertEquals(0, green)
     }
 }

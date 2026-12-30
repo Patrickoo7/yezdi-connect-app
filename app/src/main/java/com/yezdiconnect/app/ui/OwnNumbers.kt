@@ -55,7 +55,8 @@ import kotlin.math.floor
 import kotlin.math.min
 import kotlin.math.sin
 
-private const val MAX_FUEL_BARS = 8
+/** Counted on photos of the dash: an eighth bar would lie on its letter F. */
+private const val MAX_FUEL_BARS = 7
 private val MicroBentoShape = RoundedCornerShape(20.dp)
 private val HeroAspect = 711f / 440f
 
@@ -140,7 +141,7 @@ private fun Numbers(bike: BikeLive, riding: Boolean) {
         val largeFont = LocalDensity.current.fontScale >= 1.4f
         val rangeFuelTile: @Composable (Modifier) -> Unit = { tileModifier ->
             GlassTile(tileModifier, padding = PaddingValues(14.dp)) {
-                FuelArcGauge(bike.fuelBars, Modifier.fillMaxWidth().height(60.dp))
+                FuelArcGauge(bike.fuelBars, Modifier.fillMaxWidth().height(60.dp).testTag("fuel_arc"))
                 Spacer(Modifier.height(4.dp))
                 BentoReading(range(bike), valueSize = 30.sp)
                 HorizontalDivider(Modifier.padding(vertical = 10.dp), color = Color.White.copy(alpha = 0.07f))
@@ -155,7 +156,7 @@ private fun Numbers(bike: BikeLive, riding: Boolean) {
         }
         val batteryTile: @Composable (Modifier) -> Unit = { tileModifier ->
             GlassTile(tileModifier, shape = MicroBentoShape, padding = PaddingValues(14.dp)) {
-                BentoReading(battery(bike), valueSize = 24.sp, dot = if (bike.volts != null) YezdiColors.Ok else null)
+                BentoReading(battery(bike), valueSize = 24.sp)
             }
         }
         val odometerTile: @Composable (Modifier) -> Unit = { tileModifier ->
@@ -205,7 +206,7 @@ private fun Numbers(bike: BikeLive, riding: Boolean) {
     }
 }
 
-/** Pure-Compose 8-segment swept TFT fuel arc; uses translucent strokes so it never reads as a solid button. */
+/** Pure-Compose swept TFT fuel arc with one segment per bar; uses translucent strokes so it never reads as a solid button. */
 @Composable
 private fun FuelArcGauge(fuelBars: Int?, modifier: Modifier = Modifier) {
     Canvas(modifier) {
@@ -216,8 +217,8 @@ private fun FuelArcGauge(fuelBars: Int?, modifier: Modifier = Modifier) {
         val stroke = 6.dp.toPx()
         val glow = 12.dp.toPx()
         val start = 190.25f
-        val segSweep = 16f
         val gap = 4.5f
+        val segSweep = (159.5f - (MAX_FUEL_BARS - 1) * gap) / MAX_FUEL_BARS
         val filled = fuelBars?.coerceIn(0, MAX_FUEL_BARS) ?: 0
 
         for (i in 0 until MAX_FUEL_BARS) {
@@ -266,12 +267,9 @@ private fun FuelArcGauge(fuelBars: Int?, modifier: Modifier = Modifier) {
 
 /** Stacked Bento reading preserving merged semantics (label, value, unit) for accessibility and tests. */
 @Composable
-private fun BentoReading(r: Reading, valueSize: TextUnit, dot: Color? = null) {
+private fun BentoReading(r: Reading, valueSize: TextUnit) {
     Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(r.label, style = MaterialTheme.typography.bodySmall, color = YezdiColors.Muted, maxLines = 1)
-            if (dot != null) Box(Modifier.size(7.dp).background(dot, CircleShape))
-        }
+        Text(r.label, style = MaterialTheme.typography.bodySmall, color = YezdiColors.Muted, maxLines = 1)
         Spacer(Modifier.height(4.dp))
         Row(Modifier.fillMaxWidth()) {
             Text(r.value, Modifier.alignByBaseline(), fontFamily = InstrumentFont, fontSize = valueSize, lineHeight = 1.15.em, maxLines = 1)
