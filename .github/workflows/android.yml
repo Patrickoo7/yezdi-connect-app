@@ -19,6 +19,9 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+          # Keeps ~/.m2, where the tests put their simulated Android: Maven Central sometimes refuses GitHub's machines.
+          cache: maven
+          cache-dependency-path: gradle/libs.versions.toml
 
       - uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
 
