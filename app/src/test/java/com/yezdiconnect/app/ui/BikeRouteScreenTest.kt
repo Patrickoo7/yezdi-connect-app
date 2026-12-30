@@ -20,10 +20,13 @@ import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.WindowInsets
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
@@ -39,6 +42,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
+import androidx.core.graphics.Insets
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -567,5 +572,31 @@ class BikeRouteScreenTest {
         assertTrue("place-1" in sentToGoogleMaps()!!)
         assertNull(shadowOf(app).nextStartedService)
         assertEquals(before, app.rideRecorder.live.value?.rideId)
+    }
+
+    @Test fun `with the keyboard open all five places are visible, and the tabs come back`() {
+        app.mapKey.save(KEY)
+        app.web = Web { url, _, _ -> if ("autocomplete" in url) Web.Answer(200, five) else google(url) }
+        val density = app.resources.displayMetrics.density
+        fun insets(keyboard: Int) = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, (30 * density).toInt(), 0, 0))
+            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, (48 * density).toInt()))
+            .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, (keyboard * density).toInt()))
+            .setVisible(WindowInsetsCompat.Type.ime(), keyboard > 0).build()
+        var keyboard by mutableIntStateOf(320)
+        compose.setContent { DeviceConfigurationOverride(DeviceConfigurationOverride.WindowInsets(insets(keyboard))) { YezdiAppUi(app) } }
+        compose.onNodeWithText("Where to?").performTextInput("laxmi")
+        compose.waitForIdle()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+        waitFor("Laxmi Place 5")
+        gone("Setup")
+        for (n in 1..5) {
+            val place = compose.onNodeWithText("Laxmi Place $n").fetchSemanticsNode()
+            assertEquals("place $n is cut off", place.size.height.toFloat(), place.boundsInRoot.height, 1f)
+            assertTrue("place $n is behind the keyboard", place.boundsInRoot.bottom <= (891 - 320) * density)
+        }
+        keyboard = 0
+        compose.waitForIdle()
+        compose.onNodeWithText("Setup").assertIsDisplayed()
     }
 }

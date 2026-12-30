@@ -9,16 +9,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -100,13 +104,18 @@ fun YezdiAppUi(app: YezdiApp) {
                 }
             },
             bottomBar = {
-                FloatingNavDock(
-                    currentTab = currentTab,
-                    onSelect = { tab ->
-                        // Tapping the tab you are in goes to its first screen.
-                        if (tab == currentTab) nav.popBackStack(tab.route, inclusive = false) else open(tab)
-                    },
-                )
+                // On top of the keyboard it would only take room from the places to choose from.
+                if (WindowInsets.ime.getBottom(LocalDensity.current) > 0) {
+                    Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.safeDrawing))
+                } else {
+                    FloatingNavDock(
+                        currentTab = currentTab,
+                        onSelect = { tab ->
+                            // Tapping the tab you are in goes to its first screen.
+                            if (tab == currentTab) nav.popBackStack(tab.route, inclusive = false) else open(tab)
+                        },
+                    )
+                }
             },
         ) { padding ->
             NavHost(nav, startDestination = Tab.Map.route, modifier = Modifier.padding(padding)) {

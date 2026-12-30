@@ -195,4 +195,11 @@ class YellowFalconThemeTest {
         val green = (0 until battery.width).sumOf { x -> (0 until battery.height).count { y -> battery[x, y].toArgb() == YezdiColors.Ok.toArgb() } }
         assertEquals(0, green)
     }
+
+    @Test @Config(qualifiers = "w891dp-h411dp-land-420dpi")
+    fun `sideways the numbers come first`() {
+        showParked()
+        compose.onNodeWithTag("yellow_falcon_hero").assertDoesNotExist()
+        for (label in listOf("Range", "Fuel", "Battery", "Odometer")) compose.onAllNodesWithText(label).onFirst().assertIsDisplayed()
+    }
 }

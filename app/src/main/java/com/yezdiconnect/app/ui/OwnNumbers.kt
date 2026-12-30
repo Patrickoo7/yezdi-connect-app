@@ -95,9 +95,10 @@ fun OwnNumbers(bike: BikeLive?, state: DashState, riding: Boolean, onAllow: (() 
     }
 }
 
-/** Studio Yellow Falcon render faded seamlessly into the obsidian background, with no bounding box. */
+/** Studio Yellow Falcon render faded seamlessly into the obsidian background, with no bounding box. Sideways it would push the numbers off the screen. */
 @Composable
 private fun YellowFalconHero(modifier: Modifier = Modifier, compact: Boolean = false) {
+    if (isSideways()) return
     Box(modifier.fillMaxWidth().testTag("yellow_falcon_hero"), contentAlignment = Alignment.Center) {
         Box(Modifier.widthIn(max = if (compact) 256.dp else 312.dp).fillMaxWidth().aspectRatio(HeroAspect)) {
             Image(
