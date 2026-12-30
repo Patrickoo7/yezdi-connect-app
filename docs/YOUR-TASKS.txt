@@ -27,16 +27,18 @@ A. BIKE TEST, PARKED  (about 10 minutes)
 5. Take a PHOTO of the dash with traction control off, and one with it on.
 6. "Stop & share": send me the file.
 
-B. SHORT RIDE  (about 10 minutes)
-1. Let the dash show the total km. Open the Bike tab and wait two minutes.
-   Take a PHOTO of the dash and a SCREENSHOT of the app.
-2. Map tab: type a place about 10 minutes away, pick a suggestion, tap
-   "Start". The recording starts by itself. Google Maps opens for a few
-   seconds, then our app comes back.
-3. Ride. The dash should show the turns, the time and your signal bars.
-4. When you have stopped, tap "End" on the map and take a PHOTO of the dash.
-5. Leave the ignition ON for ten more seconds, then Map tab -> "Stop ride".
-6. Ignition off. Walk a few steps away and tap "My bike" on the Map tab:
+B. RIDE WITH THE NEW ARROWS  (about 15 minutes)
+1. Map tab: type a place you know, with a few turns in town and a big road on
+   the way. Pick a suggestion, tap "Start". The recording starts by itself.
+   Google Maps opens for a few seconds, then our app comes back.
+2. Ride. The dash should show the turns, the time and your signal bars. A new
+   kind of turn shows only its distance the first time.
+3. When you arrive, the dash shows the destination flag for half a minute.
+   Take a PHOTO of it. Leave the ignition ON for ten more seconds, then
+   Map tab -> "Stop ride".
+4. Is there a card "New turns from Google Maps" on the Map tab? Tap "Show me"
+   and tell the app which way each arrow goes.
+5. Ignition off. Walk a few steps away and tap "My bike" on the Map tab:
    Google Maps should show the way back.
 
 C. YOUR OWNER'S MANUAL
@@ -44,8 +46,9 @@ Take PHOTOS of three pages: warning lamps, service table, tyre pressures.
 
 SEND ME:
   - the file of the bike test
-  - the photos and the screenshot
-  - Setup tab -> Share diagnostics
+  - the photos
+  - Setup tab -> Share diagnostics. Google's small pictures are in it, so
+    that the next version knows them from the start.
   - what looked wrong, if anything
 
 

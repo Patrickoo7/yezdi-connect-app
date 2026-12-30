@@ -18,10 +18,13 @@ A light, clean Android companion app for Yezdi motorcycles, built on **Google Ma
   front by itself and shows its own map with your way, the next turn, what is left of the trip, and
   **End**.
 - **On the bike's dash**: while Google Maps navigates, the app reads its next turn from the
-  notification, connects to the paired bike by itself and shows arrow, distance and remaining km on
-  the dash. On every connection it also sets the bike's clock and sends your phone's signal bars.
-  The arrows are those of a Yezdi Adventure; if one looks wrong, the arrow test (Bike tab) corrects
-  it. A turn that the app can't read shows only its distance, never a guessed arrow.
+  notification's words or its turn picture, connects to the paired bike by itself and shows arrow,
+  distance and remaining km on the dash. It learns Google's turn pictures from Google's own words
+  and asks you once about unknown ones, so your dash shows their arrows from then on. A turn that
+  the app doesn't know yet shows only its distance, never a guessed arrow. When you arrive, the
+  dash shows the destination flag for half a minute. On every connection it also sets the bike's
+  clock and sends your phone's signal bars. The arrows are those of a Yezdi Adventure; if one looks
+  wrong, the arrow test (Bike tab) corrects it.
 - **Rides**: starts recording when you tap **Start** (and ends by itself once you've been off the
   bike for 30 minutes), or start and stop it yourself. Route, distance, duration, average and top
   speed are saved on your phone. If the phone closes the app during a ride, the ride is rebuilt the
@@ -45,9 +48,9 @@ A light, clean Android companion app for Yezdi motorcycles, built on **Google Ma
   you when it is ready for the next step. It never writes to the bike.
 - **Maps without network**: Google Maps can also guide you in areas you've downloaded; the Setup tab
   shows how. Google doesn't allow other apps to store its map.
-- **Share diagnostics** (Setup tab): one tap sends a text report with the Google Maps turn texts the
-  app saw, the bike's numbers next to the GPS speed of a ride, the OBD adapter conversation, and any
-  crash details. Caller and sender names are never included.
+- **Share diagnostics** (Setup tab): one tap sends a text report with the Google Maps turn texts
+  and small turn pictures the app saw, the bike's numbers next to the GPS speed of a ride, the OBD
+  adapter conversation, and any crash details. Caller and sender names are never included.
 
 Going to test with the bike? Follow [docs/BIKE-DAY-CHECKLIST.txt](docs/BIKE-DAY-CHECKLIST.txt).
 
@@ -74,6 +77,7 @@ and what you type when you look for a place, as in Google Maps itself.
   <img src="docs/screenshots/4-setup.png" width="200" alt="Setup tab">
   <img src="docs/screenshots/6b-recorder.png" width="200" alt="Bike data recorder">
   <img src="docs/screenshots/7-arrow-test.png" width="200" alt="Arrow test for the dash">
+  <img src="docs/screenshots/7b-turn-pictures.png" width="200" alt="Naming an unknown turn picture from Google Maps">
 </p>
 
 Screenshots are rendered by the tests in `app/src/test/java/com/yezdiconnect/app/ui/` at Galaxy M31 size with
@@ -103,7 +107,7 @@ To update later: Setup tab → Look for a new version. Or open the same link aga
 | Bike routes with live traffic, fastest or fuel-saving | ✅ |
 | Navigate via Google Maps (two-wheeler mode) | ✅ |
 | Update from within the app | ✅ |
-| Read Google Maps turn instructions | ✅ (English) |
+| Read Google Maps turn instructions | ✅ (English words and turn pictures) |
 | Read incoming call / message alerts | ✅ |
 | Ride recording + history | ✅ |
 | OBD-2 adapter (Bluetooth LE or classic) | ✅ tested with a simulated adapter; real-bike test pending |
@@ -153,9 +157,9 @@ Open the **Setup** tab and allow:
   (Android 12+).
 - **Notifications**: the "recording your ride" notification (Android 13+).
 - **Notification access**: lets the app read Google Maps' turn instructions, to show them on its map
-  and on the dash. It also notices calls and messages, for a later version. Nothing is uploaded. Turn texts are kept in the
-  diagnostics, which only leave the phone when you share them; names of callers and senders are
-  never kept.
+  and on the dash. It also notices calls and messages, for a later version. Nothing is uploaded.
+  Turn texts and small turn pictures are kept in the diagnostics, which only leave the phone when
+  you share them; names of callers and senders are never kept.
 - **Come back to Yezdi Connect**: after Start, Google Maps opens for a few seconds. With this, the app
   comes back to the front by itself. Android calls it "Appear on top". Nothing is drawn over other apps.
 - **Run in background**: turns off battery optimization so rides and the dash link keep working
@@ -175,7 +179,7 @@ care → Battery → Background usage limits → Never sleeping apps**.
 app/src/main/java/com/yezdiconnect/app/
   protocol/   The bike's Bluetooth addresses and what they are for
   map/        The rider's own map key, places, bike routes, and why Google may refuse them (the map's page is res/raw/map.html)
-  nav/        Google Maps notification reader + turn instruction parser
+  nav/        Google Maps notification reader, turn parser and turn pictures
   dash/       The Bluetooth connection to the bike: turns on its dash, and its own numbers
   obd/        OBD-2 adapter: connection, readings, fault codes, fuel economy
   bike/       Bike data recorder

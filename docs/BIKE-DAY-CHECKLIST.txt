@@ -82,17 +82,20 @@ B. AT THE BIKE  (in this order)
 [ ] 4. Take a photo of the dash with traction control off, and one with it
        on. Then tap "Stop & share" and send me the file.
 
-[ ] 5. Short ride: let the dash show the total km. Open the Bike tab, wait
-       two minutes, and take a photo of the dash and a screenshot of the app.
+[ ] 5. Ride with the new arrows (about 15 minutes): Map tab -> type a place
+       you know, with a few turns in town and a big road on the way. Pick a
+       suggestion, tap "Start" (the recording starts by itself; Google Maps
+       opens for a few seconds, then our app comes back).
 
-[ ] 6. Map tab: type a place about 10 minutes away, pick a suggestion, tap
-       "Start" (the recording starts by itself). Ride: the dash should show
-       the turns, the time and your signal bars.
+[ ] 6. Ride: the dash should show the turns, the time and your signal bars. A
+       new kind of turn shows only its distance the first time.
 
-[ ] 7. Stop, tap "End" on the map and take a photo of the dash.
+[ ] 7. When you arrive, the dash shows the destination flag for half a
+       minute. Take a photo of it. Leave the ignition ON for ten more
+       seconds, then Map tab -> "Stop ride".
 
-[ ] 8. Leave the ignition ON for ten more seconds, then Map tab -> "Stop
-       ride".
+[ ] 8. Is there a card "New turns from Google Maps" on the Map tab? Tap
+       "Show me" and tell the app which way each arrow goes.
 
 [ ] 9. Ignition off. Walk a few steps away and tap "My bike" on the Map tab:
        Google Maps should show the way back.
@@ -100,7 +103,8 @@ B. AT THE BIKE  (in this order)
 [ ] 10. Owner's manual: take photos of three pages (warning lamps, service
         table, tyre pressures).
 
-[ ] 11. Setup tab -> Share diagnostics.
+[ ] 11. Setup tab -> Share diagnostics. Google's small pictures are in it, so
+        that the next version knows them from the start.
 
 If something fails, don't retry many times: tap Share diagnostics on the
 Setup tab and send me the file.
@@ -110,8 +114,9 @@ C. SEND ME AFTERWARDS
 ------------------------------------------------------------
 
   - The file of the bike test
-  - The photos and the screenshot
-  - Setup tab -> Share diagnostics
+  - The photos
+  - Setup tab -> Share diagnostics. Google's small pictures are in it, so
+    that the next version knows them from the start.
   - What looked wrong, if anything
 
 
