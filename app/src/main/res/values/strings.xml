@@ -328,6 +328,8 @@
     <string name="dash_test">Test the arrows</string>
     <string name="banner_dash_connected">Turns show on your bike\'s dash</string>
     <string name="banner_dash_searching">Looking for your bike\'s dash…</string>
+    <string name="banner_dash_no_bluetooth">No turns on the dash: allow Bluetooth in Setup</string>
+    <string name="banner_dash_no_bike">No turns on the dash: Bluetooth is off, or your bike isn\'t paired</string>
     <string name="arrow_title">Arrow test</string>
     <string name="arrow_subtitle">You tell the app what your dash shows. It takes about 3 minutes, and only once. Do it parked, with the ignition on.</string>
     <string name="arrow_navigating">Stop the navigation in Google Maps first.</string>
@@ -357,6 +359,8 @@
 
     <string name="perm_location">Location</string>
     <string name="perm_location_why">Shows you on the map and records rides.</string>
+    <string name="perm_bluetooth">Bluetooth</string>
+    <string name="perm_bluetooth_why">Shows the turns on your bike\'s dash, and the bike\'s own numbers in the Bike tab.</string>
     <string name="perm_notifications">Notifications</string>
     <string name="perm_notifications_why">Shows the \"recording your ride\" notification.</string>
     <string name="perm_notification_access">Notification access</string>

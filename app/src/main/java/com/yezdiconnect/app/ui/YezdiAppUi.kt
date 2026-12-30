@@ -19,11 +19,17 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -36,7 +42,6 @@ import com.yezdiconnect.app.YezdiApp
 import com.yezdiconnect.app.bike.RecorderState
 import com.yezdiconnect.app.dash.DashState
 import com.yezdiconnect.app.obd.ObdState
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 private const val RECORDER_ROUTE = "recorder"
 
@@ -73,7 +78,7 @@ fun YezdiAppUi(app: YezdiApp) {
                     // Sideways, the content needs all of the height.
                     if (!isSideways()) {
                         Wordmark(Modifier.padding(horizontal = 16.dp, vertical = 14.dp))
-                        StatusStrip(app, onBikeScreen = route == Tab.Bike.route)
+                        StatusStrip(app, route)
                     }
                 }
             },
@@ -129,7 +134,11 @@ private fun ClearOfSides(content: @Composable () -> Unit) = Box(Modifier.windowI
 
 /** What the app is connected to right now. Shows nothing when there is nothing to say. */
 @Composable
-private fun StatusStrip(app: YezdiApp, onBikeScreen: Boolean) {
+private fun StatusStrip(app: YezdiApp, route: String?) {
+    val context = LocalContext.current
+    // Re-checked on resume so allowing Bluetooth in Setup or Settings updates the banner right away.
+    var resumed by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) { resumed++; onPauseOrDispose { } }
     val dash by app.dash.state.collectAsStateWithLifecycle()
     // The app is also connected to read the bike's numbers. The Bike tab says so itself.
     val turns = app.dash.wanted.collectAsStateWithLifecycle().value != null
@@ -142,9 +151,16 @@ private fun StatusStrip(app: YezdiApp, onBikeScreen: Boolean) {
         rec is RecorderState.Connecting -> StatusBanner(stringResource(R.string.banner_recorder_connecting), BannerKind.Warn)
         turns && dash == DashState.Connected -> StatusBanner(stringResource(R.string.banner_dash_connected), BannerKind.Ok)
         turns && dash == DashState.Searching -> StatusBanner(stringResource(R.string.banner_dash_searching), BannerKind.Warn)
+        turns && dash == DashState.NoBike -> {
+            val allowed = remember(resumed, route, dash, turns) { Permissions.hasBluetooth(context) }
+            StatusBanner(
+                stringResource(if (allowed) R.string.banner_dash_no_bike else R.string.banner_dash_no_bluetooth),
+                BannerKind.Warn,
+            )
+        }
         o is ObdState.Connected -> StatusBanner(stringResource(R.string.banner_obd_connected, o.adapterName), BannerKind.Ok)
         o is ObdState.Connecting -> StatusBanner(stringResource(R.string.banner_obd_connecting), BannerKind.Warn)
         // The Bike screen says so itself, in larger words.
-        o is ObdState.Failed && !onBikeScreen -> StatusBanner(stringResource(R.string.banner_obd_failed), BannerKind.Warn)
+        o is ObdState.Failed && route != Tab.Bike.route -> StatusBanner(stringResource(R.string.banner_obd_failed), BannerKind.Warn)
     }
 }

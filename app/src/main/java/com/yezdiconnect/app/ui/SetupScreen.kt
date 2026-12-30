@@ -50,6 +50,7 @@ fun SetupScreen(app: YezdiApp) {
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refresh++ }
 
     val hasLocation = remember(refresh) { Permissions.hasLocation(context) }
+    val hasBluetooth = remember(refresh) { Permissions.hasBluetooth(context) }
     val hasPostNotifications = remember(refresh) { Permissions.hasPostNotifications(context) }
     val hasNotificationAccess = remember(refresh) { Permissions.hasNotificationAccess(context) }
     val canComeBack = remember(refresh) { Permissions.canComeBack(context) }
@@ -75,6 +76,14 @@ fun SetupScreen(app: YezdiApp) {
             why = stringResource(R.string.perm_location_why),
             granted = hasLocation,
         ) { launcher.launch(Permissions.location) }
+
+        if (Build.VERSION.SDK_INT >= 31) {
+            PermissionItem(
+                title = stringResource(R.string.perm_bluetooth),
+                why = stringResource(R.string.perm_bluetooth_why),
+                granted = hasBluetooth,
+            ) { launcher.launch(Permissions.bluetooth) }
+        }
 
         if (Build.VERSION.SDK_INT >= 33) {
             PermissionItem(

@@ -7,14 +7,27 @@ import android.bluetooth.BluetoothProfile
 import android.os.Looper
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.core.app.ActivityOptionsCompat
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -150,5 +163,77 @@ class ArrowTestTest {
         compose.onNodeWithText("Looking for your bike's dash…").assertIsDisplayed()
         bikeAnswers()
         compose.onNodeWithText("Turns show on your bike's dash").assertIsDisplayed()
+    }
+
+    private fun bannerBackground(text: String): Int {
+        val bounds = compose.onNodeWithText(text).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val screen = compose.onRoot().captureToImage().asAndroidBitmap()
+        return screen.getPixel(0, bounds.center.y.toInt())
+    }
+
+    @Test fun `the line at the top says why the dash shows no turns`() {
+        shadowOf(app).denyPermissions(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN)
+        shadowOf(adapter).setBondedDevices(emptySet())
+        compose.setContent { YezdiAppUi(app) }
+        compose.waitForIdle()
+        assertTrue(!isThere("No turns on the dash"))
+
+        app.dash.showManeuver(ManeuverParser.parse("350 m", "Turn left onto MG Road")!!)
+        compose.waitForIdle()
+        val noPerm = "No turns on the dash: allow Bluetooth in Setup"
+        assertEquals(YezdiColors.WarnBg.toArgb(), bannerBackground(noPerm))
+
+        shadowOf(app).grantPermissions(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.waitForIdle()
+        val noBike = "No turns on the dash: Bluetooth is off, or your bike isn't paired"
+        assertEquals(YezdiColors.WarnBg.toArgb(), bannerBackground(noBike))
+
+        app.dash.clear()
+        compose.waitForIdle()
+        assertTrue(!isThere("No turns on the dash"))
+    }
+
+    @Test fun `Setup asks for Bluetooth after Location from Android 12 on`() {
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+        shadowOf(app).denyPermissions(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN)
+        val asked = mutableListOf<String>()
+        val owner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
+                    asked += (input as Array<*>).map { it.toString() }
+                    shadowOf(app).grantPermissions(*Permissions.bluetooth)
+                    @Suppress("UNCHECKED_CAST")
+                    dispatchResult(requestCode, Permissions.bluetooth.associateWith { true } as O)
+                }
+            }
+        }
+        compose.setContent { CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) { YezdiAppUi(app) } }
+        compose.onNodeWithText("Setup").performClick()
+        compose.waitForIdle()
+
+        val locationTop = compose.onNodeWithText("Location").fetchSemanticsNode().positionInRoot.y
+        val bluetoothTop = compose.onNodeWithText("Bluetooth").assertIsDisplayed().fetchSemanticsNode().positionInRoot.y
+        val notifTop = compose.onNodeWithText("Notification access").fetchSemanticsNode().positionInRoot.y
+        assertTrue("Bluetooth should appear directly after Location", bluetoothTop in (locationTop + 1f)..(notifTop - 1f))
+        compose.onNodeWithText("Shows the turns on your bike's dash, and the bike's own numbers in the Bike tab.").assertIsDisplayed()
+
+        compose.onAllNodesWithText("Allowed").assertCountEquals(1)
+        compose.onAllNodesWithText("Allow").onFirst().performClick()
+        compose.waitForIdle()
+        assertEquals(Permissions.bluetooth.toList(), asked)
+        compose.onAllNodesWithText("Allowed").assertCountEquals(2)
+    }
+
+    @Test
+    @Config(sdk = [30])
+    fun `before Android 12 Setup doesn't ask for Bluetooth separately`() {
+        compose.setContent { YezdiAppUi(app) }
+        compose.onNodeWithText("Setup").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Location").assertIsDisplayed()
+        compose.onNodeWithText("Bluetooth").assertDoesNotExist()
+        compose.onNodeWithText("Shows the turns on your bike's dash", substring = true).assertDoesNotExist()
     }
 }
