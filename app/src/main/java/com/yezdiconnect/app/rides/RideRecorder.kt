@@ -80,18 +80,23 @@ class RideRecorder(private val dao: RideDao) {
         val live = _live.value ?: return
         // The bike's own speed is right even under a roof, where GPS makes one up.
         val speed = bikeKmh?.toDouble() ?: speedKmh
-        val bikeThere = bikeKmh != null
+        val accurate = accuracyMeters <= RideMath.MAX_ACCURACY_M
         gpsPace = gpsPace.plus(time, hasSpeed = speedKmh != null)
-        if (accuracyMeters <= RideMath.MAX_ACCURACY_M) {
-            val here = Seen(time, lat, lng)
-            if (bikeThere) withBike = here
-            if (bikeThere || (speed != null && speed >= RIDING_KMH)) rode = here
+        if (bikeKmh != null || (accurate && speed != null && speed >= RIDING_KMH)) {
+            // Standing still, GPS wanders, most of all under a roof. So the place is where the bike last moved.
+            val moved = accurate && (speed ?: 0.0) >= STANDING_KMH
+            val here = rode?.takeUnless { moved }?.copy(time = time)
+                ?: if (accurate) Seen(time, lat, lng) else null
+            if (here != null) {
+                rode = here
+                if (bikeKmh != null) withBike = here
+            }
         }
         val prev = lastAccepted
         // GPS wanders by some metres at a traffic light. Such steps aren't lost: the next fix on the move measures from [prev].
         val standing = speed != null && speed < STANDING_KMH
         val step = if (prev == null || standing) 0.0 else RideMath.usableStep(prev.lat, prev.lng, prev.time, lat, lng, time, accuracyMeters)
-        val accept = prev == null && accuracyMeters <= RideMath.MAX_ACCURACY_M || step > 0.0
+        val accept = prev == null && accurate || step > 0.0
 
         _live.value = live.copy(
             speedKmh = speed,

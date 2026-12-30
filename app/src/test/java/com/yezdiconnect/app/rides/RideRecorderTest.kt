@@ -221,21 +221,53 @@ class RideRecorderTest {
         assertNull(recorder.rode)
         assertNull(recorder.parked)
 
+        // Before any accurate fix, poor accuracy is ignored even with the bike's Bluetooth there.
+        recorder.onLocation(time(0) + 1_000L, lat(0), 73.85, 0.0, RideMath.MAX_ACCURACY_M + 1f, bikeKmh = 0)
+        assertNull(recorder.rode)
+        assertNull(recorder.parked)
+
         recorder.onLocation(time(1), lat(0), 73.85, 0.0, 5f, bikeKmh = 0)
         assertEquals(Seen(time(1), lat(0), 73.85), recorder.rode)
         assertEquals(Seen(time(1), lat(0), 73.85), recorder.parked)
 
-        // Poor accuracy is ignored for both rode and parked.
-        recorder.onLocation(time(2), lat(1), 73.85, 30.0, RideMath.MAX_ACCURACY_M + 1f, bikeKmh = 30)
+        // Without the bike's Bluetooth, poor accuracy is ignored completely.
+        recorder.onLocation(time(1) + 5_000L, lat(1), 73.85, 30.0, RideMath.MAX_ACCURACY_M + 1f, bikeKmh = null)
         assertEquals(Seen(time(1), lat(0), 73.85), recorder.rode)
         assertEquals(Seen(time(1), lat(0), 73.85), recorder.parked)
 
+        // With the bike's Bluetooth, poor accuracy keeps the last good place and only moves the time on.
+        recorder.onLocation(time(2), lat(1), 73.85, 30.0, RideMath.MAX_ACCURACY_M + 1f, bikeKmh = 30)
+        assertEquals(Seen(time(2), lat(0), 73.85), recorder.rode)
+        assertEquals(Seen(time(2), lat(0), 73.85), recorder.parked)
+
         // Readable after stopping until the next ride starts.
         recorder.stop(time(3))
-        assertEquals(Seen(time(1), lat(0), 73.85), recorder.parked)
+        assertEquals(Seen(time(2), lat(0), 73.85), recorder.parked)
         recorder.start(time(4))
         assertNull(recorder.rode)
         assertNull(recorder.parked)
+    }
+
+    @Test fun `with the bike's Bluetooth there, standing counts as riding, but the place stays`() = runBlocking {
+        recorder.start(time(0))
+        recorder.onLocation(time(0), lat(0), 73.85, 30.0, 5f, bikeKmh = 30)
+        assertEquals(Seen(time(0), lat(0), 73.85), recorder.rode)
+        assertEquals(Seen(time(0), lat(0), 73.85), recorder.parked)
+
+        // Standing still while GPS wanders to B (with good accuracy): place stays at A, time moves on.
+        recorder.onLocation(time(1), lat(1), 73.85, 30.0, 5f, bikeKmh = 0)
+        assertEquals(Seen(time(1), lat(0), 73.85), recorder.rode)
+        assertEquals(Seen(time(1), lat(0), 73.85), recorder.parked)
+
+        // Same with poor GPS accuracy while standing under a roof.
+        recorder.onLocation(time(2), lat(2), 73.85, 30.0, RideMath.MAX_ACCURACY_M + 1f, bikeKmh = 0)
+        assertEquals(Seen(time(2), lat(0), 73.85), recorder.rode)
+        assertEquals(Seen(time(2), lat(0), 73.85), recorder.parked)
+
+        // Once the bike moves again with good accuracy, the place moves on too.
+        recorder.onLocation(time(3), lat(3), 73.85, 25.0, 5f, bikeKmh = 25)
+        assertEquals(Seen(time(3), lat(3), 73.85), recorder.rode)
+        assertEquals(Seen(time(3), lat(3), 73.85), recorder.parked)
     }
 
     @Test fun `a train after parking doesn't move the parked bike`() = runBlocking {
@@ -244,7 +276,7 @@ class RideRecorderTest {
         recorder.onLocation(time(1), lat(1), 73.85, 0.0, 5f, bikeKmh = 0)
         recorder.onLocation(time(2), lat(2), 73.85, 60.0, 5f, bikeKmh = null)
         assertEquals(Seen(time(2), lat(2), 73.85), recorder.rode)
-        assertEquals(Seen(time(1), lat(1), 73.85), recorder.parked)
+        assertEquals(Seen(time(1), lat(0), 73.85), recorder.parked)
 
         // Without Bluetooth during a ride, parked falls back to rode.
         recorder.stop(time(3))
