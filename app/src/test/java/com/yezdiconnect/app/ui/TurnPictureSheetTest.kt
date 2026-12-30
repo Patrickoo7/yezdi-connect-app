@@ -189,8 +189,10 @@ class TurnPictureSheetTest {
         tap("Keep left at a fork")
         compose.onNodeWithText("2 of 2").performScrollTo().assertIsDisplayed()
 
-        // "I can't tell" marks the picture skipped and closes the sheet after the last one.
+        // "I can't tell" marks the picture skipped. After the last one the sheet waits for Done, so that this answer can be taken back too.
         tap("I can't tell")
+        compose.onNodeWithText("That's all. Your dash shows these turns from now on.").performScrollTo().assertIsDisplayed()
+        tap("Done")
 
         assertEquals(ManeuverType.KEEP_LEFT, app.turnPictures.type(first, null))
         assertNull(app.turnPictures.type(second, null))
@@ -206,6 +208,7 @@ class TurnPictureSheetTest {
         tap("Show me")
         compose.onNodeWithText("1 of 1").performScrollTo().assertIsDisplayed()
         tap("U-turn")
+        tap("Done")
 
         assertEquals(ManeuverType.U_TURN, app.turnPictures.type(third, null))
         assertTrue(app.turnPictures.unknown.value.isEmpty())
@@ -261,5 +264,33 @@ class TurnPictureSheetTest {
         compose.onNodeWithText("Straight on").performScrollTo().assertIsDisplayed()
         tap("I can't tell")
         compose.onNodeWithText("2 of 2").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun `a wrong tap can be taken back`() {
+        val first = rampLeft()
+        val second = forkRight()
+        app.turnPictures.type(first, null)
+        app.turnPictures.type(second, null)
+
+        compose.setContent { YezdiAppUi(app) }
+        compose.waitForIdle()
+        tap("Show me")
+        assertTrue("there is nothing to go back to yet", !isThere("Back"))
+
+        tap("Right")
+        assertEquals(ManeuverType.TURN_RIGHT, app.turnPictures.type(first, null))
+        tap("Back")
+        compose.onNodeWithText("1 of 2").performScrollTo().assertIsDisplayed()
+        tap("Left")
+        assertEquals(ManeuverType.TURN_LEFT, app.turnPictures.type(first, null))
+
+        // The last answer too.
+        tap("Left")
+        tap("Back")
+        compose.onNodeWithText("2 of 2").performScrollTo().assertIsDisplayed()
+        tap("Keep right at a fork")
+        tap("Done")
+        assertEquals(ManeuverType.KEEP_RIGHT, app.turnPictures.type(second, null))
+        assertTrue("sheet should be closed", !isThere("That's all."))
     }
 }

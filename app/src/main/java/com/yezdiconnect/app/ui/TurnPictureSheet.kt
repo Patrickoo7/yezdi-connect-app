@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,7 +33,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yezdiconnect.app.R
 import com.yezdiconnect.app.nav.ManeuverType
 import com.yezdiconnect.app.nav.TurnPictures
@@ -56,19 +56,15 @@ fun TurnPicturesCard(onOpen: () -> Unit) {
     }
 }
 
-/** Shows each unknown turn picture from Google Maps so the rider can name it once. Closes after the last one. */
+/** Shows each unknown turn picture from Google Maps so the rider can name it once. Until the sheet closes, a wrong tap can be taken back. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TurnPictureSheet(pictures: TurnPictures, onDismiss: () -> Unit) {
-    val unknown by pictures.unknown.collectAsStateWithLifecycle()
-    val current = unknown.firstOrNull()
-    LaunchedEffect(current) { if (current == null) onDismiss() }
-    if (current == null) return
-    var done by rememberSaveable { mutableIntStateOf(0) }
-    val initial = rememberSaveable { unknown.size }
-    val total = maxOf(initial, done + unknown.size)
+    // As they were when the sheet opened: an answered one is no longer unknown, but Back still has to find it.
+    val asked = rememberSaveable { ArrayList(pictures.unknown.value) }
+    var step by rememberSaveable { mutableIntStateOf(0) }
     val scroll = rememberScrollState()
-    LaunchedEffect(current) { scroll.scrollTo(0) }
+    LaunchedEffect(step) { scroll.scrollTo(0) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -76,50 +72,45 @@ fun TurnPictureSheet(pictures: TurnPictures, onDismiss: () -> Unit) {
         containerColor = YezdiColors.Background,
         contentColor = YezdiColors.Text,
     ) {
-        TurnPictureQuestion(
-            picture = current,
-            step = total - unknown.size + 1,
-            total = total,
-            onAnswer = { type ->
-                pictures.teach(current, type)
-                if (pictures.unknown.value.isEmpty()) onDismiss() else done++
-            },
-            modifier = Modifier.verticalScroll(scroll),
-        )
+        Column(
+            Modifier.verticalScroll(scroll).fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            val picture = asked.getOrNull(step)
+            if (picture == null) {
+                Text(stringResource(R.string.turn_pictures_thanks), style = MaterialTheme.typography.bodyLarge)
+                PrimaryButton(stringResource(R.string.done), onDismiss)
+            } else {
+                TurnPictureQuestion(picture, step + 1, asked.size) {
+                    pictures.teach(picture, it)
+                    step++
+                }
+            }
+            if (step > 0) QuietButton(stringResource(R.string.arrow_back), onClick = { step-- })
+        }
     }
 }
 
 @Composable
-private fun TurnPictureQuestion(
-    picture: String,
-    step: Int,
-    total: Int,
-    onAnswer: (ManeuverType?) -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun ColumnScope.TurnPictureQuestion(picture: String, step: Int, total: Int, onAnswer: (ManeuverType?) -> Unit) {
     val bitmap = remember(picture) { bitmapOf(picture).asImageBitmap() }
-    Column(
-        modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    Box(
+        Modifier
+            .align(Alignment.CenterHorizontally)
+            .background(PLATE, MaterialTheme.shapes.small)
+            .border(1.dp, Color.White.copy(alpha = 0.16f), MaterialTheme.shapes.small)
+            .padding(16.dp),
     ) {
-        Box(
-            Modifier
-                .align(Alignment.CenterHorizontally)
-                .background(PLATE, MaterialTheme.shapes.small)
-                .border(1.dp, Color.White.copy(alpha = 0.16f), MaterialTheme.shapes.small)
-                .padding(16.dp),
-        ) {
-            Image(
-                bitmap = bitmap,
-                contentDescription = null,
-                modifier = Modifier.size(96.dp).testTag("turn_picture"),
-                contentScale = ContentScale.Fit,
-                filterQuality = FilterQuality.None,
-            )
-        }
-        Text(stringResource(R.string.turn_pictures_question), style = MaterialTheme.typography.titleLarge)
-        Detail(stringResource(R.string.arrow_progress, step, total))
-        ButtonGrid(TURN_NAMES.map { stringResource(it.first) }) { onAnswer(TURN_NAMES[it].second) }
-        QuietButton(stringResource(R.string.turn_pictures_cant_tell), onClick = { onAnswer(null) })
+        Image(
+            bitmap = bitmap,
+            contentDescription = null,
+            modifier = Modifier.size(96.dp).testTag("turn_picture"),
+            contentScale = ContentScale.Fit,
+            filterQuality = FilterQuality.None,
+        )
     }
+    Text(stringResource(R.string.turn_pictures_question), style = MaterialTheme.typography.titleLarge)
+    Detail(stringResource(R.string.arrow_progress, step, total))
+    ButtonGrid(TURN_NAMES.map { stringResource(it.first) }) { onAnswer(TURN_NAMES[it].second) }
+    QuietButton(stringResource(R.string.turn_pictures_cant_tell), onClick = { onAnswer(null) })
 }

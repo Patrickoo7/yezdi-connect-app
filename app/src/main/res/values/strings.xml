@@ -361,6 +361,7 @@
     <string name="turn_pictures_show">Show me</string>
     <string name="turn_pictures_question">Which way does this arrow go?</string>
     <string name="turn_pictures_cant_tell">I can\'t tell</string>
+    <string name="turn_pictures_thanks">That\'s all. Your dash shows these turns from now on.</string>
 
     <string name="perm_location">Location</string>
     <string name="perm_location_why">Shows you on the map and records rides.</string>
