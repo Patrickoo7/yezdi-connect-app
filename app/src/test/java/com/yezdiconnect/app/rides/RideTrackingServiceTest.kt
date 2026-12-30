@@ -9,8 +9,15 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.yezdiconnect.app.YezdiApp
 import com.yezdiconnect.app.dash.BikeLive
 import com.yezdiconnect.app.dash.DashState
+import com.yezdiconnect.app.nav.ManeuverParser
+import com.yezdiconnect.app.nav.NavigationState
 import com.yezdiconnect.app.protocol.BikeUuids
+import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,8 +36,13 @@ class RideTrackingServiceTest {
     private val service = controller.get()
     private val gps get() = shadowOf(app.getSystemService(LocationManager::class.java))
     private val start get() = Intent(app, RideTrackingService::class.java)
+    private val autoStart get() = start.putExtra(RideTrackingService.EXTRA_ENDS_BY_ITSELF, true)
     private val stop get() = start.setAction("com.yezdiconnect.app.STOP_RIDE")
     private val live get() = app.rideRecorder.live.value
+
+    @After fun cleanUp() {
+        NavigationState.update(null)
+    }
 
     /** The database works on its own threads and comes back to the main one. */
     private fun settle(until: () -> Boolean) {
@@ -46,6 +58,12 @@ class RideTrackingServiceTest {
     private fun fix(millis: Long = 0, speedKmh: Int = 0) = gps.simulateLocation(
         Location(LocationManager.GPS_PROVIDER).apply {
             latitude = 18.52; longitude = 73.85; time = 1 + millis; accuracy = 5f; speed = speedKmh / 3.6f
+        },
+    )
+
+    private fun fixAt(timeMs: Long, speedKmh: Int = 30, lat: Double = 18.52) = gps.simulateLocation(
+        Location(LocationManager.GPS_PROVIDER).apply {
+            latitude = lat; longitude = 73.85; time = timeMs; accuracy = 5f; speed = speedKmh / 3.6f
         },
     )
 
@@ -108,5 +126,63 @@ class RideTrackingServiceTest {
         assertEquals(1, gps.getLocationUpdateListeners(LocationManager.GPS_PROVIDER).size)
         controller.destroy()
         assertEquals(0, gps.getLocationUpdateListeners(LocationManager.GPS_PROVIDER).size)
+    }
+
+    @Test fun `a ride that Start began ends 30 minutes after I last rode`() {
+        service.onStartCommand(autoStart, 0, 5)
+        settle { live != null }
+        val rideId = live!!.rideId
+        val parkedAt = System.currentTimeMillis() - 31 * 60_000L
+        for (i in 0..4) {
+            fixAt(parkedAt - (4 - i) * 10_000L, speedKmh = 30, lat = 18.5200 + i * 0.0009)
+        }
+        fixAt(System.currentTimeMillis() - 5 * 60_000L, speedKmh = 5, lat = 18.5250)
+        settle { app.rideRecorder.gpsPace.fixes == 6 }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(1))
+        settle { shadowOf(service).isStoppedBySelf && live == null }
+        assertEquals(5, shadowOf(service).stopSelfId)
+        assertTrue(app.diag.lines().any { "Ride ended by itself: not on the bike for 30 minutes" in it })
+        assertNull(ShadowToast.getTextOfLatestToast())
+        val saved = runBlocking { app.database.rides().ride(rideId) }!!
+        assertEquals(400.0, saved.distanceMeters, 2.0)
+        assertEquals(parkedAt, saved.endedAt)
+    }
+
+    @Test fun `a ride that Start began doesn't end after 20 minutes`() {
+        service.onStartCommand(autoStart, 0, 1)
+        settle { live != null }
+        fixAt(System.currentTimeMillis() - 20 * 60_000L, speedKmh = 30)
+        settle { app.rideRecorder.gpsPace.fixes == 1 }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(1))
+        assertFalse(shadowOf(service).isStoppedBySelf)
+        assertNotNull(live)
+        controller.destroy()
+    }
+
+    @Test fun `a ride that Start began doesn't end while navigating`() {
+        NavigationState.update(ManeuverParser.parse("350 m", "Turn left", null, null), active = true)
+        service.onStartCommand(autoStart, 0, 1)
+        settle { live != null }
+        fixAt(System.currentTimeMillis() - 31 * 60_000L, speedKmh = 30)
+        settle { app.rideRecorder.gpsPace.fixes == 1 }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(1))
+        assertFalse(shadowOf(service).isStoppedBySelf)
+        assertNotNull(live)
+
+        NavigationState.update(null)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(1))
+        settle { shadowOf(service).isStoppedBySelf && live == null }
+        assertEquals(1, shadowOf(service).stopSelfId)
+    }
+
+    @Test fun `a ride started by hand never ends by itself`() {
+        service.onStartCommand(start, 0, 1)
+        settle { live != null }
+        fixAt(System.currentTimeMillis() - 31 * 60_000L, speedKmh = 30)
+        settle { app.rideRecorder.gpsPace.fixes == 1 }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(2))
+        assertFalse(shadowOf(service).isStoppedBySelf)
+        assertNotNull(live)
+        controller.destroy()
     }
 }

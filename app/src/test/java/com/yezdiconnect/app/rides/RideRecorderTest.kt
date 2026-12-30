@@ -3,10 +3,13 @@ package com.yezdiconnect.app.rides
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -145,5 +148,103 @@ class RideRecorderTest {
         recorder.onSignalLost()
         assertEquals(before.copy(speedKmh = null), recorder.live.value)
         assertEquals(40.0, before.maxSpeedKmh, 0.0)
+    }
+
+    @Test fun `a point that is still being saved when a short ride is deleted can't crash the app`() = runBlocking {
+        val inserting = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        val slowDao = object : RideDao by dao {
+            override suspend fun insertPoint(point: RidePoint) {
+                inserting.complete(Unit)
+                gate.await()
+                dao.insertPoint(point)
+            }
+        }
+        val slow = RideRecorder(slowDao)
+        slow.start(time(0))
+        val id = slow.live.value!!.rideId
+        val saving = launch { slow.onLocation(time(0), lat(0), 73.85, 0.0, 5f) }
+        inserting.await()
+        val stopping = launch { slow.stop(time(1)) }
+        withTimeoutOrNull(100) { stopping.join() }
+        // A second fix arriving while stop() waits for the lock must not insert after the ride is gone either.
+        val late = launch { slow.onLocation(time(0) + 2_000L, lat(0) + 0.0001, 73.85, 20.0, 5f) }
+        yield()
+        gate.complete(Unit)
+        saving.join()
+        stopping.join()
+        late.join()
+        assertNull(dao.ride(id))
+    }
+
+    @Test fun `a walk after parking isn't part of a ride that ends by itself`() = runBlocking {
+        recorder.start(time(0))
+        val id = recorder.live.value!!.rideId
+        for (i in 0..4) fix(i, 30.0 + i)
+        for (i in 1..10) {
+            recorder.onLocation(time(4) + i * 10_000L, lat(4) + i * 0.000126, 73.85, 5.0, 5f)
+        }
+        assertEquals(15, dao.points(id).first().size)
+        assertTrue(recorder.stopParked())
+        assertNull(recorder.live.value)
+        val ride = dao.ride(id)!!
+        assertEquals(400.0, ride.distanceMeters, 2.0)
+        assertEquals(time(4), ride.endedAt)
+        assertEquals(34.0, ride.maxSpeedKmh, 0.0)
+        assertEquals(5, dao.points(id).first().size)
+    }
+
+    @Test fun `with the bike's Bluetooth there, standing counts as riding`() = runBlocking {
+        recorder.start(time(0))
+        recorder.onLocation(time(0), lat(0), 73.85, 0.0, 5f, bikeThere = false)
+        assertNull(recorder.rode)
+        assertNull(recorder.parked)
+
+        recorder.onLocation(time(1), lat(0), 73.85, 0.0, 5f, bikeThere = true)
+        assertEquals(Seen(time(1), lat(0), 73.85), recorder.rode)
+        assertEquals(Seen(time(1), lat(0), 73.85), recorder.parked)
+
+        // Poor accuracy is ignored for both rode and parked.
+        recorder.onLocation(time(2), lat(1), 73.85, 30.0, RideMath.MAX_ACCURACY_M + 1f, bikeThere = true)
+        assertEquals(Seen(time(1), lat(0), 73.85), recorder.rode)
+        assertEquals(Seen(time(1), lat(0), 73.85), recorder.parked)
+
+        // Readable after stopping until the next ride starts.
+        recorder.stop(time(3))
+        assertEquals(Seen(time(1), lat(0), 73.85), recorder.parked)
+        recorder.start(time(4))
+        assertNull(recorder.rode)
+        assertNull(recorder.parked)
+    }
+
+    @Test fun `a train after parking doesn't move the parked bike`() = runBlocking {
+        recorder.start(time(0))
+        recorder.onLocation(time(0), lat(0), 73.85, 30.0, 5f, bikeThere = true)
+        recorder.onLocation(time(1), lat(1), 73.85, 0.0, 5f, bikeThere = true)
+        recorder.onLocation(time(2), lat(2), 73.85, 60.0, 5f, bikeThere = false)
+        assertEquals(Seen(time(2), lat(2), 73.85), recorder.rode)
+        assertEquals(Seen(time(1), lat(1), 73.85), recorder.parked)
+
+        // Without Bluetooth during a ride, parked falls back to rode.
+        recorder.stop(time(3))
+        recorder.start(time(4))
+        recorder.onLocation(time(4), lat(0), 73.85, 10.0, 5f, bikeThere = false)
+        recorder.onLocation(time(5), lat(1), 73.85, 5.0, 5f, bikeThere = false)
+        assertEquals(Seen(time(4), lat(0), 73.85), recorder.rode)
+        assertEquals(Seen(time(4), lat(0), 73.85), recorder.parked)
+    }
+
+    @Test fun `recoverUnfinished tells whether it kept a rebuilt ride`() = runBlocking {
+        assertFalse(recorder.recoverUnfinished())
+        val empty = dao.insert(Ride(startedAt = time(0)))
+        assertFalse(recorder.recoverUnfinished())
+        assertNull(dao.ride(empty))
+
+        val real = rideWithPoints(Ride(startedAt = time(0)))
+        val secondEmpty = dao.insert(Ride(startedAt = time(5)))
+        assertTrue(recorder.recoverUnfinished())
+        assertRebuilt(real)
+        assertNull(dao.ride(secondEmpty))
+        assertFalse(recorder.recoverUnfinished())
     }
 }

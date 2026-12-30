@@ -22,6 +22,7 @@ interface RideDao {
     @Query("SELECT * FROM rides WHERE endedAt IS NOT NULL ORDER BY startedAt DESC") fun finishedRides(): Flow<List<Ride>>
     @Query("SELECT * FROM rides WHERE id = :id") fun observeRide(id: Long): Flow<Ride?>
     @Query("SELECT * FROM ride_points WHERE rideId = :rideId ORDER BY time") fun points(rideId: Long): Flow<List<RidePoint>>
+    @Query("DELETE FROM ride_points WHERE rideId = :rideId AND time > :time") suspend fun deletePointsAfter(rideId: Long, time: Long)
     @Query("DELETE FROM rides WHERE id = :id") suspend fun delete(id: Long)
     /** Rides never saved: left open, or closed with no distance by version 0.4.0. Includes the ride being recorded. */
     @Query("SELECT * FROM rides WHERE endedAt IS NULL OR distanceMeters = 0") suspend fun unfinished(): List<Ride>

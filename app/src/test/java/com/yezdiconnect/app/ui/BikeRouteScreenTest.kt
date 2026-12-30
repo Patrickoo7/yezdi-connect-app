@@ -43,6 +43,7 @@ import com.yezdiconnect.app.nav.ManeuverType.*
 import com.yezdiconnect.app.nav.NavigationState
 import com.yezdiconnect.app.nav.PhoneNotificationListener
 import com.yezdiconnect.app.rides.FillUp
+import com.yezdiconnect.app.rides.RideTrackingService
 import com.yezdiconnect.app.web.Web
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -58,6 +59,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowSettings
+import org.robolectric.shadows.ShadowToast
 import java.io.IOException
 import java.time.Duration
 
@@ -467,5 +469,50 @@ class BikeRouteScreenTest {
         compose.setContent { YezdiAppUi(app) }
         compose.onNodeWithText("Setup").performClick()
         compose.onNodeWithText("Come back to Yezdi Connect").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun `Start also records the ride`() {
+        app.mapKey.save(KEY)
+        go("shaniwar wada")
+        waitFor("Start")
+        compose.onNodeWithText("Start").performClick()
+        assertTrue("place-1" in sentToGoogleMaps()!!)
+        val started = shadowOf(app).nextStartedService
+        assertEquals(RideTrackingService::class.java.name, started?.component?.className)
+        assertTrue(started!!.getBooleanExtra(RideTrackingService.EXTRA_ENDS_BY_ITSELF, false))
+    }
+
+    @Test fun `without location allowed or switched on, Start only navigates`() {
+        app.mapKey.save(KEY)
+        go("shaniwar wada")
+        waitFor("Start")
+        shadowOf(app).denyPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+        compose.onNodeWithText("Start").performClick()
+        assertTrue("place-1" in sentToGoogleMaps()!!)
+        assertNull(shadowOf(app).nextStartedService)
+        assertNull(shadowOf(compose.activity).nextStartedActivity)
+        assertNull(ShadowToast.getTextOfLatestToast())
+
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+        compose.onNodeWithText("Go").performClick()
+        waitFor("Start")
+        shadowOf(app.getSystemService(LocationManager::class.java)).setLocationEnabled(false)
+        compose.onNodeWithText("Start").performClick()
+        assertTrue("place-1" in sentToGoogleMaps()!!)
+        assertNull(shadowOf(app).nextStartedService)
+        assertNull(shadowOf(compose.activity).nextStartedActivity)
+        assertNull(ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test fun `a ride that is recording already goes on`() {
+        app.mapKey.save(KEY)
+        runBlocking { app.rideRecorder.start(System.currentTimeMillis()) }
+        val before = app.rideRecorder.live.value!!.rideId
+        go("shaniwar wada")
+        waitFor("Start")
+        compose.onNodeWithText("Start").performScrollTo().performClick()
+        assertTrue("place-1" in sentToGoogleMaps()!!)
+        assertNull(shadowOf(app).nextStartedService)
+        assertEquals(before, app.rideRecorder.live.value?.rideId)
     }
 }

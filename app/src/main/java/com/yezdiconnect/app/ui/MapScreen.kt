@@ -79,8 +79,9 @@ fun MapScreen(app: YezdiApp) {
     val context = LocalContext.current
     var hasLocation by remember { mutableStateOf(Permissions.hasLocation(context)) }
     var stoppedAt by remember { mutableLongStateOf(-DOUBLE_TAP_MS) }
+    val locationOn = { LocationManagerCompat.isLocationEnabled(context.getSystemService(LocationManager::class.java)) }
     val startRide = {
-        if (LocationManagerCompat.isLocationEnabled(context.getSystemService(LocationManager::class.java))) {
+        if (locationOn()) {
             RideTrackingService.start(context)
         } else {
             Toast.makeText(context, R.string.location_off, Toast.LENGTH_LONG).show()
@@ -112,6 +113,10 @@ fun MapScreen(app: YezdiApp) {
     val start = { link: Uri ->
         app.routePlanner.ride()
         if (comesBack) NavigationState.startedHere()
+        // Before Google Maps opens, while Android still lets this app start a foreground service.
+        if (app.rideRecorder.live.value == null && Permissions.hasLocation(context) && locationOn()) {
+            RideTrackingService.start(context, endsByItself = true)
+        }
         context.openGoogleMaps(link)
     }
     val navigate = { link: Uri ->

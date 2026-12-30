@@ -20,7 +20,9 @@ import androidx.lifecycle.lifecycleScope
 import com.yezdiconnect.app.MainActivity
 import com.yezdiconnect.app.R
 import com.yezdiconnect.app.YezdiApp
+import com.yezdiconnect.app.dash.DashState
 import com.yezdiconnect.app.dash.Watcher
+import com.yezdiconnect.app.nav.NavigationState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -34,6 +36,8 @@ class RideTrackingService : LifecycleService() {
     private val gps by lazy { getSystemService(LocationManager::class.java) }
 
     private var signalWatch: Job? = null
+    private var parkedWatch: Job? = null
+    private var lastStartId = 0
     private var comparedAt = 0L
 
     private val listener = LocationListenerCompat { l ->
@@ -43,7 +47,12 @@ class RideTrackingService : LifecycleService() {
             recorder.onSignalLost()
         }
         lifecycleScope.launch {
-            recorder.onLocation(l.time, l.latitude, l.longitude, if (l.hasSpeed()) l.speed * 3.6 else null, l.accuracy)
+            recorder.onLocation(
+                l.time, l.latitude, l.longitude,
+                if (l.hasSpeed()) l.speed * 3.6 else null,
+                l.accuracy,
+                bikeThere = app.dash.state.value == DashState.Connected,
+            )
             compareWithBike(l)
         }
     }
@@ -60,8 +69,10 @@ class RideTrackingService : LifecycleService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
+        lastStartId = startId
         when (intent?.action) {
             ACTION_STOP -> {
+                parkedWatch?.cancel()
                 app.diag.log("RIDE", "Ride recording stopped")
                 lifecycleScope.launch {
                     if (!recorder.stop(System.currentTimeMillis())) {
@@ -70,13 +81,13 @@ class RideTrackingService : LifecycleService() {
                     stopSelf(startId) // a ride started while this one was saving keeps the service
                 }
             }
-            else -> startRecording()
+            else -> startRecording(intent?.getBooleanExtra(EXTRA_ENDS_BY_ITSELF, false) == true)
         }
         return START_NOT_STICKY
     }
 
     @SuppressLint("MissingPermission") // the UI only starts this after location permission is granted
-    private fun startRecording() {
+    private fun startRecording(endsByItself: Boolean) {
         ServiceCompat.startForeground(
             this, NOTIFICATION_ID, buildNotification(),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
@@ -87,6 +98,28 @@ class RideTrackingService : LifecycleService() {
         // The phone's own GPS, about once a second. With Google's fused location, asked for the same, the speed stood still
         // for 5 s and more on a Galaxy M31. No minimum time or distance: every fix counts, and standing still must report 0.
         gps.requestLocationUpdates(LocationManager.GPS_PROVIDER, 0L, 0f, listener, mainLooper)
+        parkedWatch?.cancel()
+        parkedWatch = if (endsByItself) lifecycleScope.launch { watchParked() } else null
+    }
+
+    /** Ends a ride that Start began once the rider has been off the bike for 30 minutes and isn't navigating. */
+    private suspend fun watchParked() {
+        while (true) {
+            delay(CHECK_PARKED_MS)
+            val live = recorder.live.value ?: continue
+            if (NavigationState.active.value) continue
+            val since = recorder.rode?.time ?: live.startedAt
+            if (System.currentTimeMillis() - since >= PARKED_MS) {
+                val stopId = lastStartId
+                app.diag.log("RIDE", "Ride ended by itself: not on the bike for 30 minutes")
+                // Run outside parkedWatch so a new start while this one is saving doesn't cancel the save.
+                lifecycleScope.launch {
+                    recorder.stopParked()
+                    stopSelf(stopId) // a ride started while this one was saving keeps the service
+                }
+                return
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -119,10 +152,15 @@ class RideTrackingService : LifecycleService() {
         private const val CHANNEL_ID = "ride"
         private const val NOTIFICATION_ID = 1
         private const val SIGNAL_LOST_MS = 5_000L
+        private const val CHECK_PARKED_MS = 60_000L
+        private const val PARKED_MS = 30 * 60_000L
         private const val ACTION_STOP = "com.yezdiconnect.app.STOP_RIDE"
+        internal const val EXTRA_ENDS_BY_ITSELF = "com.yezdiconnect.app.ENDS_BY_ITSELF"
 
-        fun start(context: Context) =
-            ContextCompat.startForegroundService(context, Intent(context, RideTrackingService::class.java))
+        fun start(context: Context, endsByItself: Boolean = false) = ContextCompat.startForegroundService(
+            context,
+            Intent(context, RideTrackingService::class.java).putExtra(EXTRA_ENDS_BY_ITSELF, endsByItself),
+        )
 
         fun stop(context: Context) =
             context.startService(Intent(context, RideTrackingService::class.java).setAction(ACTION_STOP))

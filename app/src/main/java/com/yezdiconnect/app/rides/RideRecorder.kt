@@ -32,6 +32,9 @@ data class GpsPace(val fixes: Int = 0, val withSpeed: Int = 0, val first: Long =
         "$fixes positions in ${(last - first) / 1000} s, longest gap ${longestGap / 1000}.${longestGap % 1000 / 100} s, $withSpeed with speed"
 }
 
+/** A position and when the phone saw it, for parking detection. */
+data class Seen(val time: Long, val lat: Double, val lng: Double)
+
 /** Accumulates GPS fixes into a ride and saves them. Used by [RideTrackingService]. */
 class RideRecorder(private val dao: RideDao) {
     private val _live = MutableStateFlow<LiveRide?>(null)
@@ -43,7 +46,16 @@ class RideRecorder(private val dao: RideDao) {
     var gpsPace = GpsPace()
         private set
 
-    // Start, stop and recovery suspend on the database; they must not interleave.
+    /** Last position on the bike during this ride (or the last one): at 10 km/h or more, or with its Bluetooth there. */
+    var rode: Seen? = null
+        private set
+
+    private var withBike: Seen? = null
+
+    /** Where the bike was last seen: with its Bluetooth there, or else [rode]. A train after parking is fast too. */
+    val parked: Seen? get() = withBike ?: rode
+
+    // Start, stop, point inserts and recovery suspend on the database; they must not interleave.
     private val mutex = Mutex()
 
     suspend fun start(now: Long) = mutex.withLock {
@@ -52,12 +64,26 @@ class RideRecorder(private val dao: RideDao) {
         val id = dao.insert(Ride(startedAt = now))
         lastAccepted = null
         gpsPace = GpsPace()
+        rode = null
+        withBike = null
         _live.value = LiveRide(id, now, 0.0, null, 0.0, emptyList())
     }
 
-    suspend fun onLocation(time: Long, lat: Double, lng: Double, speedKmh: Double?, accuracyMeters: Float) {
+    suspend fun onLocation(
+        time: Long,
+        lat: Double,
+        lng: Double,
+        speedKmh: Double?,
+        accuracyMeters: Float,
+        bikeThere: Boolean = false,
+    ) {
         val live = _live.value ?: return
         gpsPace = gpsPace.plus(time, hasSpeed = speedKmh != null)
+        if (accuracyMeters <= RideMath.MAX_ACCURACY_M) {
+            val here = Seen(time, lat, lng)
+            if (bikeThere) withBike = here
+            if (bikeThere || (speedKmh != null && speedKmh >= RIDING_KMH)) rode = here
+        }
         val prev = lastAccepted
         // GPS wanders by some metres at a traffic light. Such steps aren't lost: the next fix on the move measures from [prev].
         val standing = speedKmh != null && speedKmh < STANDING_KMH
@@ -74,7 +100,8 @@ class RideRecorder(private val dao: RideDao) {
             val point = RidePoint(rideId = live.rideId, time = time, lat = lat, lng = lng, speedKmh = speedKmh ?: 0.0, accuracyMeters = accuracyMeters)
             // Update before the (suspending) insert, so a fix arriving meanwhile measures from this one.
             lastAccepted = point
-            dao.insertPoint(point)
+            // Short rides are deleted in stop(); inserting a point after that fails the foreign key.
+            mutex.withLock { if (_live.value?.rideId == live.rideId) dao.insertPoint(point) }
         }
     }
 
@@ -89,22 +116,38 @@ class RideRecorder(private val dao: RideDao) {
         save(Ride(live.rideId, live.startedAt, now, live.distanceMeters, live.maxSpeedKmh))
     }
 
-    /** Rebuilds rides that ended without being saved (the phone closed the app mid-ride) from their stored GPS points. */
-    suspend fun recoverUnfinished() = mutex.withLock { rebuildUnfinished() }
+    /** Ends a ride that ended by itself after parking, cutting off the walk afterwards. False when it was too short to keep. */
+    suspend fun stopParked(): Boolean = mutex.withLock {
+        val live = _live.value ?: return@withLock true
+        _live.value = null
+        lastAccepted = null
+        val end = rode?.time ?: live.startedAt
+        dao.deletePointsAfter(live.rideId, end)
+        saveFromPoints(Ride(live.rideId, live.startedAt), endedAt = end)
+    }
 
-    private suspend fun rebuildUnfinished() {
+    /** Rebuilds rides that ended without being saved (the phone closed the app mid-ride) from their stored GPS points. True if any was kept. */
+    suspend fun recoverUnfinished(): Boolean = mutex.withLock { rebuildUnfinished() }
+
+    private suspend fun rebuildUnfinished(): Boolean {
+        var kept = false
         for (ride in dao.unfinished()) {
             if (ride.id == _live.value?.rideId) continue
-            val points = dao.points(ride.id).first()
-            save(
-                ride.copy(
-                    endedAt = points.lastOrNull()?.time,
-                    // The stored points were already filtered while recording.
-                    distanceMeters = points.zipWithNext { a, b -> RideMath.haversineMeters(a.lat, a.lng, b.lat, b.lng) }.sum(),
-                    maxSpeedKmh = points.maxOfOrNull { it.speedKmh } ?: 0.0,
-                ),
-            )
+            if (saveFromPoints(ride)) kept = true
         }
+        return kept
+    }
+
+    private suspend fun saveFromPoints(ride: Ride, endedAt: Long? = null): Boolean {
+        val points = dao.points(ride.id).first()
+        return save(
+            ride.copy(
+                endedAt = endedAt ?: points.lastOrNull()?.time,
+                // The stored points were already filtered while recording.
+                distanceMeters = points.zipWithNext { a, b -> RideMath.haversineMeters(a.lat, a.lng, b.lat, b.lng) }.sum(),
+                maxSpeedKmh = points.maxOfOrNull { it.speedKmh } ?: 0.0,
+            ),
+        )
     }
 
     /** Keeps a ride, or removes it when it is too short to be one. */
@@ -117,5 +160,6 @@ class RideRecorder(private val dao: RideDao) {
     companion object {
         const val MIN_RIDE_METERS = 100.0
         private const val STANDING_KMH = 2.0
+        private const val RIDING_KMH = 10.0
     }
 }
