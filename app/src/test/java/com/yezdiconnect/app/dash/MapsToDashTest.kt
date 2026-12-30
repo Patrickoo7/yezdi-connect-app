@@ -12,6 +12,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.drawable.Icon
+import android.os.Looper
 import android.os.Process
 import android.service.notification.StatusBarNotification
 import androidx.test.core.app.ApplicationProvider
@@ -28,6 +29,7 @@ import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+import java.time.Duration
 
 /** From Google Maps' notification to the bike's dash, with texts in the form of the rider's phone. */
 @RunWith(AndroidJUnit4::class)
@@ -137,5 +139,134 @@ class MapsToDashTest {
         // An empty title with "towards MG Rd" and picture L gives arrow 5, not rerouting (0x28).
         listener.onNotificationPosted(maps("", "towards MG Rd", "21 min · 8.6 km · 9:15\u202fpm ETA", picL))
         assertEquals("8210=05, 8220=00 00, 8230=08 00 06", shown())
+    }
+
+    private fun connectBike() {
+        shadowOf(app).grantPermissions(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN)
+        val bike = BluetoothAdapter.getDefaultAdapter().getRemoteDevice("00:11:22:33:44:55").also { shadowOf(it).setName("MY YEZDI") }
+        shadowOf(BluetoothAdapter.getDefaultAdapter()).setBondedDevices(setOf(bike))
+        BikeGatt.reset()
+        listener.onListenerConnected()
+    }
+
+    private fun answerBike() {
+        val bike = BluetoothAdapter.getDefaultAdapter().getRemoteDevice("00:11:22:33:44:55")
+        val gatt = shadowOf(bike).bluetoothGatts.single()
+        BikeGatt.services().forEach(shadowOf(gatt)::addDiscoverableService)
+        BikeGatt.onItsOwnThread { shadowOf(gatt).gattCallback.onConnectionStateChange(gatt, BluetoothGatt.GATT_SUCCESS, BluetoothProfile.STATE_CONNECTED) }
+    }
+
+    private fun pass(seconds: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(seconds))
+
+    @Test fun `arriving shows the destination flag, while a turn word or picture goes first`() {
+        connectBike()
+        val picL = arrowIcon(2f, 2f)
+        val picPin = arrowIcon(14f, 4f)
+
+        listener.onNotificationPosted(maps("650 m", "Turn left onto MG Road", "5 min · 2.0 km · 9:15\u202fpm ETA", picL))
+        answerBike()
+        assertEquals("8210=05, 8220=8A 02, 8230=02 00 00", shown().substringAfter(", "))
+
+        // 5.3 km with 5.3 km left is no arrival.
+        listener.onNotificationPosted(maps("5.3 km", "Lalbagh", "12 min · 5.3 km · 3:24\u202fpm ETA"))
+        assertEquals("8210=1A, 8220=B4 14, 8230=05 00 03", shown())
+
+        // Words that name a turn go first: "Turn left", 20 m of 20 m, stays arrow 5.
+        listener.onNotificationPosted(maps("20 m", "Turn left", "0 min · 20 m · 3:12\u202fpm ETA"))
+        assertEquals("8210=05, 8220=14 00, 8230=00 00 00", shown())
+
+        // A known picture that names a turn also goes first.
+        listener.onNotificationPosted(maps("30 m", "Lalbagh", "0 min · 30 m · 3:12\u202fpm ETA", picL))
+        assertEquals("8210=05, 8220=1E 00, 8230=00 00 00", shown())
+
+        // "20 m" with the destination's name and 20 m left gives the flag (8210=24).
+        listener.onNotificationPosted(maps("20 m", "Lalbagh", "0 min · 20 m · 3:12\u202fpm ETA"))
+        assertEquals("8210=24, 8220=14 00, 8230=00 00 00", shown())
+
+        // And so does the next notification without a distance.
+        listener.onNotificationPosted(maps("", "Lalbagh", "0 min · 20 m · 3:12\u202fpm ETA"))
+        assertEquals("8210=24, 8220=00 00, 8230=00 00 00", shown())
+
+        // Same with an unknown destination picture.
+        listener.onNotificationPosted(maps("20 m", "Lalbagh", "0 min · 20 m · 3:12\u202fpm ETA", picPin))
+        assertEquals("8210=24, 8220=14 00, 8230=00 00 00", shown())
+        listener.onNotificationPosted(maps("", "Lalbagh", "0 min · 20 m · 3:12\u202fpm ETA", picPin))
+        assertEquals("8210=24, 8220=00 00, 8230=00 00 00", shown())
+    }
+
+    @Test fun `after arriving the flag stays for half a minute, then the dash is empty`() {
+        connectBike()
+        val arriving = maps("20 m", "Lalbagh", "0 min · 20 m · 3:12\u202fpm ETA")
+        listener.onNotificationPosted(arriving)
+        answerBike()
+        assertEquals("8210=24, 8220=14 00, 8230=00 00 00", shown().substringAfter(", "))
+
+        // Removing the notification after arriving switches cleanly to 0 m flag with no empty-dash flicker.
+        listener.onNotificationRemoved(arriving)
+        assertEquals("8210=24, 8220=00 00, 8230=00 00 00", shown())
+
+        pass(29)
+        assertEquals("", shown())
+        pass(2)
+        assertEquals("8210=1A, 8220=00 00, 8230=00 00 00", shown())
+    }
+
+    @Test fun `a new navigation takes its place at once`() {
+        connectBike()
+        val arriving = maps("20 m", "Lalbagh", "0 min · 20 m · 3:12\u202fpm ETA")
+        listener.onNotificationPosted(arriving)
+        answerBike()
+        shown()
+
+        listener.onNotificationRemoved(arriving)
+        assertEquals("8210=24, 8220=00 00, 8230=00 00 00", shown())
+
+        pass(10)
+        listener.onNotificationPosted(maps("650 m", "Turn left onto MG Road", "5 min · 2.0 km · 9:15\u202fpm ETA"))
+        assertEquals("8210=05, 8220=8A 02, 8230=02 00 00", shown())
+
+        pass(30)
+        assertEquals("", shown())
+    }
+
+    @Test fun `who ends the navigation earlier gets an empty dash at once`() {
+        connectBike()
+        val early = maps("150 m", "Lalbagh", "1 min · 150 m · 3:12\u202fpm ETA")
+        listener.onNotificationPosted(early)
+        answerBike()
+        assertEquals("8210=24, 8220=96 00, 8230=00 00 01", shown().substringAfter(", "))
+
+        listener.onNotificationRemoved(early)
+        assertEquals("8210=1A, 8220=00 00, 8230=00 00 00", shown())
+
+        // Ending at <= 50 m left when the last maneuver was a turn (not DESTINATION) also clears at once.
+        val nearTurn = maps("20 m", "Turn left", "0 min · 20 m · 3:12\u202fpm ETA")
+        listener.onNotificationPosted(nearTurn)
+        assertEquals("8210=05, 8220=14 00, 8230=00 00 00", shown())
+        listener.onNotificationRemoved(nearTurn)
+        assertEquals("8210=1A, 8220=00 00, 8230=00 00 00", shown())
+    }
+
+    @Test fun `rerouting or searching for GPS near the destination shows rerouting, not the flag`() {
+        connectBike()
+        val picL = arrowIcon(2f, 2f)
+        listener.onNotificationPosted(maps("650 m", "Turn left onto MG Road", "5 min · 2.0 km · 9:15\u202fpm ETA", picL))
+        answerBike()
+        assertEquals("8210=05, 8220=8A 02, 8230=02 00 00", shown().substringAfter(", "))
+
+        listener.onNotificationPosted(maps("Rerouting…", "", "0 min · 30 m · 3:12\u202fpm ETA"))
+        assertEquals("8210=28, 8220=00 00, 8230=00 00 00", shown())
+
+        listener.onNotificationPosted(maps("20 m", "Lalbagh", "0 min · 20 m · 3:12\u202fpm ETA"))
+        assertEquals("8210=24, 8220=14 00, 8230=00 00 00", shown())
+
+        listener.onNotificationPosted(maps("Searching for GPS…", "", "0 min · 40 m · 3:12\u202fpm ETA", picL))
+        assertEquals("8210=28, 8220=00 00, 8230=00 00 00", shown())
+
+        listener.onNotificationPosted(maps("20 m", "Lalbagh", "0 min · 20 m · 3:12\u202fpm ETA"))
+        assertEquals("8210=24, 8220=14 00, 8230=00 00 00", shown())
+
+        listener.onNotificationPosted(maps("Starting navigation…", "", "0 min · 30 m · 3:12\u202fpm ETA"))
+        assertEquals("8210=28, 8220=00 00, 8230=00 00 00", shown())
     }
 }

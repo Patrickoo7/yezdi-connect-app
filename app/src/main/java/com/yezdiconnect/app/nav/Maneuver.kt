@@ -35,3 +35,10 @@ data class Maneuver(
     /** What Google Maps wrote. Shown when [type] is unknown. */
     val instruction: String,
 )
+
+/** Whether nothing is left behind this step. Only near the end: further away, Google's rounding can hide a last turn. */
+val Maneuver.arrives: Boolean get() {
+    val left = remaining?.meters ?: return false
+    val step = distance?.meters ?: return left <= 50
+    return left <= 200 && step >= left
+}

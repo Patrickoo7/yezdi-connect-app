@@ -17,6 +17,7 @@ import com.yezdiconnect.app.ble.subscribe
 import com.yezdiconnect.app.ble.write
 import com.yezdiconnect.app.diag.DiagLog
 import com.yezdiconnect.app.nav.Maneuver
+import com.yezdiconnect.app.nav.ManeuverType
 import com.yezdiconnect.app.protocol.BikeUuids
 import com.yezdiconnect.app.ui.Permissions
 import kotlinx.coroutines.CompletableDeferred
@@ -80,6 +81,7 @@ class BikeDash(
     /** Nobody looks at the bike's numbers, and no turn is left on the dash. Then the phone's battery counts more than a quick connection. */
     private val patient get() = clean && _wanted.value == null && watchers.value == setOf(Watcher.Ride)
     private var job: Job? = null
+    private var arrival: Job? = null
     private var lastNote: String? = null
     /** False while a turn may be left on the dash from a connection that broke. */
     private var clean = true
@@ -116,12 +118,33 @@ class BikeDash(
     /** For the arrow test: shows arrow [number] together with that number as its distance. */
     fun test(number: Int) = show(DashFrame(number, number, number * 1000))
 
+    /** Shows the destination flag for half a minute after arriving, then clears the dash unless something else is shown. */
+    fun arrived() {
+        arrival?.cancel()
+        arrival = null
+        leftOpen = 0
+        if (_state.value != DashState.Connected) {
+            _wanted.value = null
+            return
+        }
+        val flag = DashFrame(arrows.number(ManeuverType.DESTINATION), 0, 0)
+        _wanted.value = flag
+        arrival = scope.launch(Dispatchers.Main.immediate) {
+            delay(ARRIVED_MS)
+            if (_wanted.value == flag) clear()
+        }
+    }
+
     fun clear() {
+        arrival?.cancel()
+        arrival = null
         _wanted.value = null
         leftOpen = 0
     }
 
     private fun show(frame: DashFrame) {
+        arrival?.cancel()
+        arrival = null
         _wanted.value = frame
         connect()
     }
@@ -178,6 +201,7 @@ class BikeDash(
             }
         } finally {
             _live.value = null
+            if (arrival?.isActive == true) clear()
             gatt.disconnect()
             gatt.close()
         }
@@ -383,6 +407,7 @@ class BikeDash(
         const val LOOK_MS = 1_000L
         /** Google Maps often starts anew right after it has ended, and after connecting the bike needs 100 seconds for its slow values. */
         const val LINGER_MS = 60_000L
+        const val ARRIVED_MS = 30_000L
         const val BARS_MS = 10_000L
         /** What the bike only tells now and then. Its messages have two bytes, so the rest has to be read. */
         val SLOW = listOf(BikeUuids.FUEL_AND_GEAR, BikeUuids.ODOMETER, BikeUuids.LAMPS, BikeUuids.RANGE)

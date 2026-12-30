@@ -268,4 +268,30 @@ class PhoneNotificationListenerTest {
         service.onNotificationPosted(posted(PhoneNotificationListener.GOOGLE_MAPS, shared))
         assertTrue(app.turnPictures.all().isEmpty())
     }
+
+    private fun arriving(title: String, text: String?, sub: String): StatusBarNotification {
+        val n = Notification.Builder(app, "c").setContentTitle(title).setContentText(text).setSubText(sub)
+            .setCategory(Notification.CATEGORY_NAVIGATION).setOngoing(true).build()
+        return posted(PhoneNotificationListener.GOOGLE_MAPS, n)
+    }
+
+    @Test fun `the last step becomes destination when nothing is left behind it, and not far away`() {
+        service.onNotificationPosted(arriving("5.3 km", "Lalbagh", "12 min · 5.3 km · 3:24 pm ETA"))
+        assertEquals(ManeuverType.UNKNOWN, NavigationState.maneuver.value!!.type)
+
+        service.onNotificationPosted(arriving("20 m", "Turn left", "0 min · 20 m · 3:12 pm ETA"))
+        assertEquals(ManeuverType.TURN_LEFT, NavigationState.maneuver.value!!.type)
+
+        service.onNotificationPosted(arriving("20 m", "Lalbagh", "0 min · 20 m · 3:12 pm ETA"))
+        assertEquals(ManeuverType.DESTINATION, NavigationState.maneuver.value!!.type)
+
+        val noDist = arriving("", "Lalbagh", "0 min · 20 m · 3:12 pm ETA")
+        service.onNotificationPosted(noDist)
+        assertEquals(ManeuverType.DESTINATION, NavigationState.maneuver.value!!.type)
+        assertNull(NavigationState.maneuver.value!!.distance)
+
+        service.onNotificationRemoved(noDist)
+        assertFalse(NavigationState.active.value)
+        assertNull(NavigationState.maneuver.value)
+    }
 }

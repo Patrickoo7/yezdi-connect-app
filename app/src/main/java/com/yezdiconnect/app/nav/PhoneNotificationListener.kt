@@ -61,17 +61,21 @@ class PhoneNotificationListener : NotificationListenerService() {
         lastMapsLog = null
         if (sbn.key == turnKey) turnKey = null
         if (wasNavigation) {
-            clearNavigation()
+            val arrived = lastSentManeuver?.let {
+                it.type == ManeuverType.DESTINATION && (it.remaining?.meters ?: Double.MAX_VALUE) <= 50.0
+            } == true
+            clearNavigation(clearDash = !arrived)
+            if (arrived) dash.arrived()
             app.routePlanner.arrived()
         }
     }
 
-    private fun clearNavigation() {
+    private fun clearNavigation(clearDash: Boolean = true) {
         navKey = null
         turnKey = null
         lastSentManeuver = null
         NavigationState.update(null)
-        dash.clear()
+        if (clearDash) dash.clear()
     }
 
     /**
@@ -89,11 +93,11 @@ class PhoneNotificationListener : NotificationListenerService() {
             null
         }
         val parsed = if (ongoing) ManeuverParser.parse(*lines.toTypedArray(), picture = picture != null) else null
-        val maneuver = if (picture != null && parsed != null) {
-            val said = parsed.type.takeUnless { it == ManeuverType.UNKNOWN }
-            parsed.copy(type = app.turnPictures.type(picture, said) ?: ManeuverType.UNKNOWN)
-        } else {
-            parsed
+        val maneuver = parsed?.let {
+            val said = it.type.takeUnless { t -> t == ManeuverType.UNKNOWN }
+            val type = (if (picture != null) app.turnPictures.type(picture, said) else said)
+                ?: if (it.arrives) ManeuverType.DESTINATION else ManeuverType.UNKNOWN
+            if (type == it.type) it else it.copy(type = type)
         }
         // "Arriving at 10:42" under a friend's name reads as a destination, so that alone proves no navigation.
         if (maneuver?.distance != null && maneuver.type != ManeuverType.DESTINATION && maneuver.type != ManeuverType.UNKNOWN) turnKey = sbn.key

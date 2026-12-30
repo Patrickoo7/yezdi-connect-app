@@ -22,6 +22,8 @@ object ManeuverParser {
     private val roadRegex = Regex("""\b(?:onto|on to|toward|towards|on|into|via)\s+([^,\n]+)""", RegexOption.IGNORE_CASE)
     /** "ETA", a duration or a clock time. No "." clock: "1.25 km" is a distance. */
     private val tripSummaryRegex = Regex("""\bETA\b|\b\d+\s*(?:mins?|h|hrs?|hours?)\b|\b\d{1,2}:\d{2}\b""", RegexOption.IGNORE_CASE)
+    /** Google Maps status lines that are neither a turn nor a destination. */
+    private val statusRegex = Regex("""^(?:rerouting|starting navigation|searching for gps)[.…]*$""", RegexOption.IGNORE_CASE)
 
     /** Ordered: more specific phrases must come before the general ones they contain. */
     private val typeRules: List<Pair<Regex, ManeuverType>> = listOf(
@@ -94,9 +96,9 @@ object ManeuverParser {
                 ?: ManeuverType.UNKNOWN
         }
 
-        if (distance == null && instruction == null && !(picture && trip.isNotEmpty())) return null
+        if (distance == null && instruction == null && step.any(statusRegex::containsMatchIn)) return null
 
-        return Maneuver(
+        val maneuver = Maneuver(
             type = type,
             distance = distance,
             road = instruction?.let(::parseRoad),
@@ -104,6 +106,8 @@ object ManeuverParser {
             trip = trip.firstOrNull(),
             instruction = instruction ?: step.firstOrNull { parseDistance(it) == null } ?: texts.first(),
         )
+        if (distance == null && instruction == null && !(picture && trip.isNotEmpty()) && !maneuver.arrives) return null
+        return maneuver
     }
 
     fun parseDistance(text: String): Distance? {

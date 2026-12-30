@@ -1,7 +1,9 @@
 package com.yezdiconnect.app.nav
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ManeuverParserTest {
@@ -181,5 +183,34 @@ class ManeuverParserTest {
         assertEquals("towards MG Rd", noDist.instruction)
         assertNull(ManeuverParser.parse("Starting navigation…", null, null, null, picture = true))
         assertNull(ManeuverParser.parse("Rerouting…", null, null, null, picture = true))
+    }
+
+    @Test fun `arrives only near the end when nothing is left behind this step`() {
+        assertTrue(ManeuverParser.parse("20 m", "Lalbagh", null, "0 min · 20 m · 3:12 pm ETA")!!.arrives)
+        assertTrue(ManeuverParser.parse("200 m", "Lalbagh", null, "1 min · 200 m · 3:12 pm ETA")!!.arrives)
+        assertFalse(ManeuverParser.parse("150 m", "Lalbagh", null, "1 min · 200 m · 3:12 pm ETA")!!.arrives)
+        assertFalse(ManeuverParser.parse("5.3 km", "Lalbagh", null, "12 min · 5.3 km · 3:24 pm ETA")!!.arrives)
+        assertFalse(ManeuverParser.parse("20 m", "Lalbagh")!!.arrives)
+
+        val noDist = ManeuverParser.parse("", "Lalbagh", null, "0 min · 20 m · 3:12 pm ETA")!!
+        assertNull(noDist.distance)
+        assertEquals(20.0, noDist.remaining!!.meters, 0.001)
+        assertEquals("Lalbagh", noDist.instruction)
+        assertTrue(noDist.arrives)
+
+        val atEdge = ManeuverParser.parse("Lalbagh", null, null, "0 min · 50 m · 3:12 pm ETA")!!
+        assertNull(atEdge.distance)
+        assertTrue(atEdge.arrives)
+
+        assertNull(ManeuverParser.parse("", "Lalbagh", null, "1 min · 60 m · 3:12 pm ETA"))
+        assertFalse(ManeuverParser.parse("", "Lalbagh", null, "1 min · 60 m · 3:12 pm ETA", picture = true)!!.arrives)
+        assertNull(ManeuverParser.parse("Starting navigation…", null, null, null))
+    }
+
+    @Test fun `status updates near the destination are never mistaken for arriving`() {
+        for (status in listOf("Rerouting…", "Rerouting...", "Searching for GPS…", "Starting navigation…")) {
+            assertNull(status, ManeuverParser.parse(status, "", null, "0 min · 30 m · 3:12 pm ETA"))
+            assertNull("$status (picture)", ManeuverParser.parse(status, "", null, "0 min · 30 m · 3:12 pm ETA", picture = true))
+        }
     }
 }

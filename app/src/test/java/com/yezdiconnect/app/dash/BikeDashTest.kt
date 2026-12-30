@@ -646,4 +646,74 @@ class BikeDashTest {
         dash.showManeuver(leftNearer); pass()
         assertEquals(leftNearerOnDash, written())
     }
+
+    @Test fun `after arriving the flag stays for half a minute, then the dash is empty`() {
+        dash.showManeuver(left); bikeAnswers(); written()
+        dash.arrived(); pass()
+        assertEquals(listOf("8210: 24", "8220: 00 00", "8230: 00 00 00"), written())
+        pass(29)
+        assertEquals(emptyList<String>(), written())
+        pass(2)
+        assertEquals(nothingOnDash, written())
+    }
+
+    @Test fun `a new navigation takes its place at once`() {
+        dash.showManeuver(left); bikeAnswers(); written()
+        dash.arrived(); pass()
+        assertEquals(listOf("8210: 24", "8220: 00 00", "8230: 00 00 00"), written())
+        pass(10)
+        dash.showManeuver(leftNearer); pass()
+        assertEquals(leftNearerOnDash, written())
+        pass(30)
+        assertEquals("the old arrival timer was cancelled", emptyList<String>(), written())
+    }
+
+    @Test fun `arriving without a connection does not start looking for the bike, and clear cancels the flag`() {
+        dash.arrived(); pass(35)
+        assertEquals(0, connections.size)
+        assertEquals(DashState.Off, dash.state.value)
+
+        dash.showManeuver(left)
+        assertEquals(DashState.Searching, dash.state.value)
+        dash.arrived(); pass()
+        assertTrue(closed(connections[0]))
+        assertEquals(DashState.Off, dash.state.value)
+        pass(60)
+        assertEquals(1, connections.size)
+
+        dash.showManeuver(left); bikeAnswers(); written()
+        dash.arrived(); pass(); written()
+        dash.clear(); pass()
+        assertEquals(nothingOnDash, written())
+        pass(35)
+        assertEquals(emptyList<String>(), written())
+    }
+
+    @Test fun `arriving resets only-turns mode so a recorded ride listens again`() {
+        BikeGatt.ignored += "8410"
+        watch(who = Watcher.Ride)
+        dash.showManeuver(left); bikeAnswers()
+        for (n in 0..1) {
+            written()
+            pass(5)
+            pass(5); bikeAnswers()
+        }
+        BikeGatt.ignored.clear()
+        BikeGatt.subscribed.clear()
+        dash.arrived(); pass(2)
+        assertEquals(6, BikeGatt.subscribed.size)
+    }
+
+    @Test fun `losing the bike during the arrival flag stops at once instead of searching again`() {
+        dash.showManeuver(left); bikeAnswers(); written()
+        dash.arrived(); pass()
+        assertEquals(listOf("8210: 24", "8220: 00 00", "8230: 00 00 00"), written())
+        pass(5)
+        answer(8, BluetoothProfile.STATE_DISCONNECTED)
+        assertEquals(DashState.Off, dash.state.value)
+        assertTrue(closed(connections[0]))
+        pass(35)
+        assertEquals(1, connections.size)
+        assertEquals(DashState.Off, dash.state.value)
+    }
 }
