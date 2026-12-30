@@ -24,8 +24,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.LastBaseline
@@ -155,25 +157,63 @@ private fun RevStrip(rpm: Double?, left: Dp, right: Dp) {
         val red = YezdiColors.Stop
         val top = 40.dp.toPx()
         val bar = 22.dp.toPx()
+        val cap = 2.dp.toPx()
 
+        // Base track: stays exact YezdiColors.Outline across the middle band when rpm is unknown.
         drawRect(YezdiColors.Outline, Offset(0f, top), Size(size.width, bar))
+        // Subtle TFT redzone wash and diagonal hatching.
+        drawRect(red.copy(alpha = 0.14f), Offset(x(redShare), top), Size(size.width - x(redShare), bar))
         clipRect(left = x(redShare), top = top, bottom = top + bar) {
             val gap = 8.dp.toPx()
             var line = x(redShare) - bar
             while (line < size.width) {
-                drawLine(red, Offset(line, top + bar), Offset(line + bar, top), strokeWidth = 3.dp.toPx())
+                drawLine(red, Offset(line, top + bar), Offset(line + bar, top), strokeWidth = 2.5.dp.toPx())
                 line += gap
             }
         }
-        if (at != null) drawRect(YezdiColors.Text, Offset(0f, top), Size(x(at.coerceAtMost(redShare)), bar))
-        if (at != null && at > redShare) drawRect(red, Offset(x(redShare), top), Size(x(at) - x(redShare), bar))
+        // Subtle under-bar OLED reflection below the bar (strictly below top + bar so y = 50.dp stays solid).
+        if (at != null) {
+            val aura = if (at > redShare) red else YezdiColors.Accent
+            val auraH = 10.dp.toPx()
+            drawRect(
+                Brush.verticalGradient(listOf(aura.copy(alpha = 0.22f), Color.Transparent), top + bar, top + bar + auraH),
+                Offset(0f, top + bar),
+                Size(x(at), auraH),
+            )
+            drawRect(YezdiColors.Text, Offset(0f, top), Size(x(at.coerceAtMost(redShare)), bar))
+            if (at > redShare) drawRect(red, Offset(x(redShare), top), Size(x(at) - x(redShare), bar))
+            // Thin translucent Falcon Yellow top cap along the non-red active sweep (never hits exact Accent or y = 50.dp).
+            drawRect(YezdiColors.Accent.copy(alpha = 0.72f), Offset(0f, top), Size(x(at.coerceAtMost(redShare)), cap))
+        }
+        // Machined hairline specular borders along the track edges.
+        drawLine(Color.White.copy(alpha = 0.10f), Offset(0f, top), Offset(size.width, top), strokeWidth = 1.dp.toPx())
+        drawLine(Color.White.copy(alpha = 0.06f), Offset(0f, top + bar), Offset(size.width, top + bar), strokeWidth = 1.dp.toPx())
 
+        // Fine quarter-thousand ticks (strictly below y = 27.dp so numerals stay invariant).
+        for (revs in 250 until BikeCheck.MAX_RPM.toInt() step 500) {
+            val tick = x(revs / BikeCheck.MAX_RPM.toFloat())
+            val color = if (revs >= BikeCheck.RED_ZONE_RPM) red.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.18f)
+            drawLine(color, Offset(tick, top - 3.dp.toPx()), Offset(tick, top), strokeWidth = 1.dp.toPx())
+        }
+        // Major and half-thousand machined ticks + numerals.
         for (revs in 0..BikeCheck.MAX_RPM.toInt() step 500) {
             val tick = x(revs / BikeCheck.MAX_RPM.toFloat())
-            val color = if (revs >= BikeCheck.RED_ZONE_RPM) red else YezdiColors.Text
+            val inRed = revs >= BikeCheck.RED_ZONE_RPM
             val thousand = revs % 1_000 == 0
-            drawLine(color, Offset(tick, top - (if (thousand) 10.dp else 6.dp).toPx()), Offset(tick, top), strokeWidth = 2.dp.toPx())
+            val color = when {
+                inRed -> red
+                thousand -> YezdiColors.Text
+                else -> YezdiColors.Muted
+            }
+            drawLine(
+                color,
+                Offset(tick, top - (if (thousand) 10.dp else 6.dp).toPx()),
+                Offset(tick, top),
+                strokeWidth = (if (thousand) 2.dp else 1.5.dp).toPx(),
+            )
             if (thousand) {
+                // Subtle bottom-edge notch on the track without touching the bar centre line.
+                drawLine(YezdiColors.Background.copy(alpha = 0.35f), Offset(tick, top + bar - 4.dp.toPx()), Offset(tick, top + bar), strokeWidth = 1.dp.toPx())
                 val n = texts.measure("${revs / 1_000}", numeral)
                 drawText(n, color, Offset(tick - n.size.width / 2f, 25.dp.toPx() - n.firstBaseline))
             }
@@ -181,9 +221,23 @@ private fun RevStrip(rpm: Double?, left: Dp, right: Dp) {
         val u = texts.measure(unit, small)
         drawText(u, YezdiColors.Muted, Offset(left.toPx(), size.height - u.lastBaseline))
 
-        // The dark edge keeps the needle visible in front of the red fill.
-        if (at != null) for ((color, w) in listOf(YezdiColors.Background to 9.dp.toPx(), YezdiColors.Accent to 5.dp.toPx())) {
-            drawRect(color, Offset(x(at) - w / 2, 28.dp.toPx()), Size(w, 38.dp.toPx()))
+        // Illuminated Falcon Yellow needle: starts at 28.dp (below top 27.dp) and glow stays within +/- 6.dp (< 8.dp).
+        if (at != null) {
+            val nx = x(at)
+            val glowHalf = 6.dp.toPx()
+            drawRect(
+                Brush.horizontalGradient(
+                    listOf(Color.Transparent, YezdiColors.Accent.copy(alpha = 0.32f), Color.Transparent),
+                    nx - glowHalf,
+                    nx + glowHalf,
+                ),
+                Offset(nx - glowHalf, 28.dp.toPx()),
+                Size(glowHalf * 2f, 38.dp.toPx()),
+            )
+            // The dark edge keeps the needle razor-sharp over white and red fills.
+            for ((color, w) in listOf(YezdiColors.Background to 8.dp.toPx(), YezdiColors.Accent to 4.5.dp.toPx())) {
+                drawRect(color, Offset(nx - w / 2, 28.dp.toPx()), Size(w, 38.dp.toPx()))
+            }
         }
     }
 }
@@ -231,13 +285,21 @@ private fun WarningRoom(warning: RidingWarning?, size: Dp, left: Dp) {
 
 @Composable
 private fun Warning(warning: RidingWarning, size: Dp, left: Dp, modifier: Modifier = Modifier) {
+    // Non-stop warnings pair crisp ivory text with deep dark amber-brown + aviation amber-orange borders for outdoor readability.
     Text(
         warning.text,
         modifier
             .fillMaxWidth()
-            .background(if (warning.stop) YezdiColors.StopBg else YezdiColors.Warn)
+            .background(if (warning.stop) YezdiColors.StopBg else YezdiColors.WarnBg)
+            .drawBehind {
+                if (!warning.stop) {
+                    val rule = 2.dp.toPx()
+                    drawRect(YezdiColors.Warn, Offset.Zero, Size(this.size.width, rule))
+                    drawRect(YezdiColors.Warn, Offset(0f, this.size.height - rule), Size(this.size.width, rule))
+                }
+            }
             .padding(start = left, end = MARGIN, top = 10.dp, bottom = 10.dp),
-        color = if (warning.stop) Color.White else YezdiColors.Background,
+        color = if (warning.stop) Color.White else YezdiColors.Text,
         fontWeight = FontWeight.Bold,
         style = fixedStyle(size).copy(lineBreak = LineBreak.Heading),
     )
@@ -247,7 +309,7 @@ private fun Warning(warning: RidingWarning, size: Dp, left: Dp, modifier: Modifi
 private fun Readings(readings: List<Reading>, size: Dp, modifier: Modifier) {
     Column(modifier) {
         for (r in readings) {
-            HorizontalDivider(color = YezdiColors.Outline)
+            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
             ReadingRow(r, Modifier.padding(vertical = 8.dp), size.fixed(), labelSize = (size * 0.65f).fixed())
         }
     }

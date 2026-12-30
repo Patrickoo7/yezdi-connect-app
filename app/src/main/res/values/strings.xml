@@ -157,8 +157,8 @@
     <string name="obd_vin">VIN</string>
     <string name="obd_values">Values available</string>
     <string name="obd_pick_title">Choose your OBD adapter</string>
-    <string name="obd_scanning">Searching… Likely adapters are shown in orange.</string>
-    <string name="obd_pick_hint">Tap your adapter. Likely adapters are shown in orange.</string>
+    <string name="obd_scanning">Searching… Likely adapters are shown in yellow.</string>
+    <string name="obd_pick_hint">Tap your adapter. Likely adapters are shown in yellow.</string>
     <string name="obd_no_bluetooth">This phone has no Bluetooth.</string>
     <string name="obd_need_permission">Allow Bluetooth access to find the adapter.</string>
     <string name="obd_bluetooth_off">Turn on Bluetooth, then open this again.</string>
@@ -278,8 +278,8 @@
     <string name="rec_needs_pairing">The bike asked to be paired. Accept the pairing request (enter the PIN if asked; it may show on the bike\'s display), then start the recording again. Please note where you found the PIN.</string>
     <string name="rec_what_bike_sends">What the bike sends</string>
     <string name="rec_pick_title">Choose your bike</string>
-    <string name="rec_pick_scanning">Searching… Likely bikes are shown in orange. If your bike doesn\'t show up, force-stop the official app first.</string>
-    <string name="rec_pick_hint">Tap your bike. Likely bikes are shown in orange.</string>
+    <string name="rec_pick_scanning">Searching… Likely bikes are shown in yellow. If your bike doesn\'t show up, force-stop the official app first.</string>
+    <string name="rec_pick_hint">Tap your bike. Likely bikes are shown in yellow.</string>
     <string name="rec_step_1">Force-stop the official Jawa/Yezdi app: Settings → Apps → the app → Force stop. The bike talks to one app at a time.</string>
     <string name="rec_step_2">Put the bike on its stand. Ignition on, kill switch on RUN, engine off.</string>
     <string name="rec_step_3">Tap Find bike and choose your bike.</string>

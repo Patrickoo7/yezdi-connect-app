@@ -3,10 +3,12 @@ package com.yezdiconnect.app.ui
 import android.content.res.Configuration
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -20,19 +22,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
@@ -44,6 +48,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.yezdiconnect.app.R
+
+private val GlassShape = RoundedCornerShape(22.dp)
+internal val GlassFill = Brush.verticalGradient(listOf(Color(0xFF171B24), Color(0xFF0D1016)))
+internal val GlassBorder = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.04f)))
 
 /** Two-tone, wide-spaced app name: "YEZDI" in text color, "CONNECT" in accent. */
 @Composable
@@ -65,7 +73,7 @@ fun Wordmark(modifier: Modifier = Modifier) {
 @Composable
 fun ScreenHeader(title: String, subtitle: String? = null, modifier: Modifier = Modifier) {
     Column(modifier) {
-        Text(title.uppercase(), style = MaterialTheme.typography.headlineLarge)
+        Text(title.uppercase(), style = MaterialTheme.typography.headlineLarge, color = YezdiColors.Text)
         if (subtitle != null) {
             Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = YezdiColors.Muted)
         }
@@ -83,32 +91,37 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** Surface card with the thin outline used throughout the app. */
+/** Smoked obsidian glass container with top-lit specular hairline border. */
+@Composable
+internal fun GlassTile(
+    modifier: Modifier = Modifier,
+    shape: Shape = GlassShape,
+    padding: PaddingValues = PaddingValues(16.dp),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(
+        modifier = modifier,
+        shape = shape,
+        color = Color.Transparent,
+        contentColor = YezdiColors.Text,
+        border = BorderStroke(1.dp, GlassBorder),
+    ) {
+        Column(Modifier.fillMaxWidth().background(GlassFill).padding(padding), content = content)
+    }
+}
+
+/** Smoked-glass surface card used throughout the app. */
 @Composable
 fun SurfaceCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = YezdiColors.Surface, contentColor = YezdiColors.Text),
-        border = BorderStroke(1.dp, YezdiColors.Outline),
-    ) {
-        Column(Modifier.padding(18.dp), content = content)
-    }
+    GlassTile(modifier = modifier.fillMaxWidth(), shape = GlassShape, padding = PaddingValues(18.dp), content = content)
 }
 
 /** A big number with a small label, used in two-column grids. */
 @Composable
 fun StatTile(value: String, label: String, modifier: Modifier = Modifier, valueColor: Color = YezdiColors.Text) {
-    Card(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = YezdiColors.Surface, contentColor = YezdiColors.Text),
-        border = BorderStroke(1.dp, YezdiColors.Outline),
-    ) {
-        Column(Modifier.padding(18.dp)) {
-            Text(value, style = MaterialTheme.typography.headlineMedium, color = valueColor, maxLines = 1)
-            Text(label, style = MaterialTheme.typography.bodySmall, color = YezdiColors.Muted, maxLines = 1)
-        }
+    GlassTile(modifier = modifier, shape = GlassShape, padding = PaddingValues(18.dp)) {
+        Text(value, style = MaterialTheme.typography.headlineMedium, color = valueColor, maxLines = 1)
+        Text(label, style = MaterialTheme.typography.bodySmall, color = YezdiColors.Muted, maxLines = 1)
     }
 }
 
@@ -129,8 +142,8 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
         colors = ButtonDefaults.buttonColors(
             containerColor = YezdiColors.Accent,
             contentColor = YezdiColors.OnAccent,
-            disabledContainerColor = YezdiColors.Accent.copy(alpha = 0.45f),
-            disabledContentColor = Color.White.copy(alpha = 0.6f),
+            disabledContainerColor = YezdiColors.Accent.copy(alpha = 0.35f),
+            disabledContentColor = YezdiColors.OnAccent.copy(alpha = 0.6f),
         ),
     ) { Text(text, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center) }
 }
@@ -144,8 +157,11 @@ fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
         modifier = modifier.fillMaxWidth().heightIn(min = 52.dp),
         shape = MaterialTheme.shapes.small,
         // Lighter than the card outlines: in the sun, those are hard to see.
-        border = BorderStroke(1.dp, YezdiColors.Muted.copy(alpha = 0.6f)),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = YezdiColors.Text),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = YezdiColors.Surface.copy(alpha = 0.72f),
+            contentColor = YezdiColors.Text,
+        ),
     ) { Text(text, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center) }
 }
 
@@ -159,7 +175,7 @@ fun ButtonGrid(labels: List<String>, onClick: (Int) -> Unit) {
                     onClick = { onClick(index) },
                     modifier = Modifier.weight(1f).height(60.dp),
                     shape = MaterialTheme.shapes.small,
-                    border = BorderStroke(1.dp, YezdiColors.Accent),
+                    border = BorderStroke(1.dp, YezdiColors.Accent.copy(alpha = 0.72f)),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = YezdiColors.Text, containerColor = YezdiColors.Surface),
                 ) { Text(label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center) }
             }
@@ -200,7 +216,7 @@ fun StatusBanner(text: String, kind: BannerKind, modifier: Modifier = Modifier) 
 fun ConfirmDelete(title: String, body: String, onDismiss: () -> Unit, onDelete: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = YezdiColors.Surface,
+        containerColor = YezdiColors.SurfaceHigh,
         title = { Text(title) },
         text = { Text(body) },
         confirmButton = {
@@ -217,7 +233,7 @@ fun ConfirmDelete(title: String, body: String, onDismiss: () -> Unit, onDelete: 
 @Composable
 fun Detail(text: String) = Text(text, style = MaterialTheme.typography.bodySmall, color = YezdiColors.Muted)
 
-/** Yellow notice box, e.g. for a missing setting. */
+/** Amber notice box, e.g. for a missing setting. */
 @Composable
 fun NoticeBox(text: String, modifier: Modifier = Modifier) {
     Text(
@@ -225,6 +241,7 @@ fun NoticeBox(text: String, modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxWidth()
             .background(YezdiColors.WarnBg, MaterialTheme.shapes.small)
+            .border(1.dp, YezdiColors.Warn.copy(alpha = 0.35f), MaterialTheme.shapes.small)
             .padding(14.dp),
         color = YezdiColors.Warn,
         style = MaterialTheme.typography.bodyMedium,

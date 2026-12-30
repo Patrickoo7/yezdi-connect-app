@@ -2,32 +2,49 @@ package com.yezdiconnect.app.ui
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -83,30 +100,13 @@ fun YezdiAppUi(app: YezdiApp) {
                 }
             },
             bottomBar = {
-                Column {
-                    HorizontalDivider(color = YezdiColors.OutlineVariant)
-                    NavigationBar(containerColor = YezdiColors.Surface) {
-                        Tab.entries.forEach { tab ->
-                            val selected = tab == currentTab
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = {
-                                    // Tapping the tab you are in goes to its first screen.
-                                    if (selected) nav.popBackStack(tab.route, inclusive = false) else open(tab)
-                                },
-                                icon = { Icon(painterResource(tab.icon), contentDescription = null) },
-                                label = { Text(stringResource(tab.label), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = YezdiColors.Accent,
-                                    selectedTextColor = YezdiColors.Accent,
-                                    indicatorColor = YezdiColors.Accent.copy(alpha = 0.16f),
-                                    unselectedIconColor = YezdiColors.Muted,
-                                    unselectedTextColor = YezdiColors.Muted,
-                                ),
-                            )
-                        }
-                    }
-                }
+                FloatingNavDock(
+                    currentTab = currentTab,
+                    onSelect = { tab ->
+                        // Tapping the tab you are in goes to its first screen.
+                        if (tab == currentTab) nav.popBackStack(tab.route, inclusive = false) else open(tab)
+                    },
+                )
             },
         ) { padding ->
             NavHost(nav, startDestination = Tab.Map.route, modifier = Modifier.padding(padding)) {
@@ -124,6 +124,78 @@ fun YezdiAppUi(app: YezdiApp) {
                 composable(Tab.Bike.route) { BikeScreen(app, onOpenRecorder = { nav.navigate(RECORDER_ROUTE) }) }
                 composable(RECORDER_ROUTE) { ClearOfSides { RecorderScreen(app) } }
                 composable(Tab.Setup.route) { ClearOfSides { SetupScreen(app) } }
+            }
+        }
+    }
+}
+
+private val DockShape = RoundedCornerShape(28.dp)
+private val DockPillShape = RoundedCornerShape(22.dp)
+private val DockFill = Brush.verticalGradient(listOf(Color(0xFF161B25), Color(0xFF0E1118)))
+private val DockBorder = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.04f)))
+
+/** Floating smoked-glass pill dock kept compact so the riding cockpit still fits at 2x font scale. */
+@Composable
+private fun FloatingNavDock(currentTab: Tab?, onSelect: (Tab) -> Unit) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .background(YezdiColors.Background)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().height(64.dp),
+            shape = DockShape,
+            color = Color.Transparent,
+            contentColor = YezdiColors.Text,
+            border = BorderStroke(1.dp, DockBorder),
+        ) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(DockFill)
+                    .padding(horizontal = 6.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Tab.entries.forEach { tab ->
+                    val selected = tab == currentTab
+                    val activePill = if (selected) {
+                        Modifier
+                            .background(YezdiColors.Accent.copy(alpha = 0.16f), DockPillShape)
+                            .border(1.dp, YezdiColors.Accent.copy(alpha = 0.28f), DockPillShape)
+                    } else {
+                        Modifier
+                    }
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(DockPillShape)
+                            .then(activePill)
+                            .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(tab) })
+                            .padding(horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(
+                            painterResource(tab.icon),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = if (selected) YezdiColors.Accent else YezdiColors.Muted,
+                        )
+                        Text(
+                            stringResource(tab.label),
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, lineHeight = 14.sp),
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) YezdiColors.Accent else YezdiColors.Muted,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         }
     }

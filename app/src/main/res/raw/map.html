@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <style>
-  html, body, #map { height: 100%; margin: 0; background: #0f1115; }
+  html, body, #map { height: 100%; margin: 0; background: #060709; }
   #center {
     position: absolute; right: 12px; bottom: 32px; width: 48px; height: 48px; padding: 11px;
-    border: 1px solid #2a2f3a; border-radius: 12px; background: #171a21; color: #e8eaf0;
+    border: 1px solid #252b37; border-radius: 14px; background: #11141b; color: #f3f4f6;
   }
 </style>
 </head>
@@ -92,7 +92,7 @@
   function pick(picked) {
     ways.forEach((way, n) => way.setOptions(n === picked
       ? { strokeColor: '#4285f4', strokeWeight: 7, zIndex: 2 }
-      : { strokeColor: '#8a90a2', strokeWeight: 5, zIndex: 1 }));
+      : { strokeColor: '#949ba6', strokeWeight: 5, zIndex: 1 }));
   }
 
   function hide() {
@@ -142,9 +142,9 @@
     map = new google.maps.Map(document.getElementById('map'), {
       center: { lat: 20.59, lng: 78.96 }, zoom: 4, // India, until there is a position
       disableDefaultUI: true, clickableIcons: false, gestureHandling: 'greedy',
-      backgroundColor: '#0f1115', colorScheme: 'DARK',
+      backgroundColor: '#060709', colorScheme: 'DARK',
     });
-    line = new google.maps.Polyline({ map, strokeColor: '#ff5a1f', strokeWeight: 5, zIndex: 1, clickable: false });
+    line = new google.maps.Polyline({ map, strokeColor: '#f4c414', strokeWeight: 5, zIndex: 1, clickable: false });
     // Many rides end where they began. Only the arrows show which way round.
     past = new google.maps.Polyline({
       map, strokeColor: '#4285f4', strokeWeight: 7, zIndex: 0, clickable: false,
@@ -157,7 +157,7 @@
     });
     goal = new google.maps.Marker({
       clickable: false,
-      icon: { path: 'M0 0C-2-20-10-22-10-30A10 10 0 1 1 10-30C10-22 2-20 0 0z', fillColor: '#ff5a1f', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2 },
+      icon: { path: 'M0 0C-2-20-10-22-10-30A10 10 0 1 1 10-30C10-22 2-20 0 0z', fillColor: '#f4c414', fillOpacity: 1, strokeColor: '#060709', strokeWeight: 2 },
     });
     flag = new google.maps.Marker({
       clickable: false,

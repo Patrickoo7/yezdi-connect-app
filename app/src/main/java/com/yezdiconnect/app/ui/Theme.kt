@@ -16,27 +16,29 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.yezdiconnect.app.R
 
-/** Palette from docs/design-notes.md. The app is dark-only. */
+/** Yellow Falcon obsidian palette. The app is dark-only. */
 object YezdiColors {
-    val Background = Color(0xFF0F1115)
-    val Surface = Color(0xFF171A21)
-    val SurfaceHigh = Color(0xFF1E2330)
-    val Outline = Color(0xFF2A2F3A)
-    val OutlineVariant = Color(0xFF232836)
-    val Text = Color(0xFFE8EAF0)
-    val Muted = Color(0xFF8A90A2)
-    val Accent = Color(0xFFFF5A1F)
-    /** Text on [Accent]: dark, because white on this orange is hard to read in the sun (3.1 to 1). */
-    val OnAccent = Color(0xFF0F1115)
-    val Ok = Color(0xFF2FB673)
-    val Warn = Color(0xFFE8C547)
-    val WarnBg = Color(0xFF3A3420)
+    val Background = Color(0xFF060709)
+    val Surface = Color(0xFF11141B)
+    val SurfaceHigh = Color(0xFF191E28)
+    val Outline = Color(0xFF252B37)
+    val OutlineVariant = Color(0xFF1A1F29)
+    val Text = Color(0xFFF3F4F6)
+    val Muted = Color(0xFF949BA6)
+    val Accent = Color(0xFFF4C414)
+    /** Text on [Accent]: pure obsidian, for crisp daylight contrast (~12:1 indoors, ~2.7:1 outdoors). */
+    val OnAccent = Color(0xFF060709)
+    val Ok = Color(0xFF2EC971)
+    /** Aviation amber-orange, kept strictly separate from Falcon Yellow [Accent]. */
+    val Warn = Color(0xFFFF7A1A)
+    /** Deep dark amber-brown behind [Text] or [Warn], keeping outdoor contrast readable. */
+    val WarnBg = Color(0xFF261406)
     val Error = Color(0xFFFF7A6B)
-    val ErrorBg = Color(0xFF3A1F1F)
+    val ErrorBg = Color(0xFF2D1414)
     /** Red as on a warning lamp: stop. [Error] is for text about things that went wrong. */
-    val Stop = Color(0xFFF03A31)
+    val Stop = Color(0xFFE53935)
     /** Behind white text: in daylight, dark text on red is the hardest to read. */
-    val StopBg = Color(0xFFD32F2F)
+    val StopBg = Color(0xFFC62828)
 }
 
 /** B612, made for cockpit screens: only for instrument numbers on the Bike tab, never for words. */
@@ -45,7 +47,7 @@ val InstrumentFont = FontFamily(Font(R.font.b612_bold, FontWeight.Bold))
 private val colors = darkColorScheme(
     primary = YezdiColors.Accent,
     onPrimary = YezdiColors.OnAccent,
-    primaryContainer = YezdiColors.Accent.copy(alpha = 0.18f),
+    primaryContainer = YezdiColors.Accent.copy(alpha = 0.16f),
     onPrimaryContainer = YezdiColors.Accent,
     secondary = YezdiColors.Ok,
     onSecondary = Color.White,
@@ -83,10 +85,10 @@ private val type = Typography(
 
 private val shapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(13.dp),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(18.dp),
-    extraLarge = RoundedCornerShape(24.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(22.dp),
+    large = RoundedCornerShape(22.dp),
+    extraLarge = RoundedCornerShape(28.dp),
 )
 
 @Composable
