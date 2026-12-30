@@ -734,4 +734,16 @@ class BikeDashTest {
         assertEquals(1, connections.size)
         assertEquals(DashState.Off, dash.state.value)
     }
+
+    @Test fun `a bike that leaves the new reads open keeps its turns after two broken connections`() {
+        watch(who = Watcher.Ride)
+        dash.showManeuver(left); bikeAnswers(); pass(2)
+        repeat(2) {
+            BikeGatt.ignored += "8460"; says(0x8460, "00 01"); pass(7)
+            BikeGatt.ignored.clear(); pass(5); bikeAnswers(); pass(2)
+        }
+        BikeGatt.ignored += "8460"; says(0x8460, "00 01"); pass(12)
+        assertEquals("after the third message nothing is asked any more", 3, connections.size)
+        assertFalse(closed(connections[2]))
+    }
 }

@@ -285,7 +285,8 @@ class BikeDash(
                 val characteristic = gatt.find(address, BluetoothGattCharacteristic.PROPERTY_READ) ?: continue
                 link.alone { ask(address) { gatt.readCharacteristic(characteristic) } }
             }
-            if (link.up.value == true) leftOpen = 0
+            // Only an answer proves that the bike answers.
+            if (link.up.value == true && questions.isNotEmpty()) leftOpen = 0
             delay(1_000)
         }
     }
