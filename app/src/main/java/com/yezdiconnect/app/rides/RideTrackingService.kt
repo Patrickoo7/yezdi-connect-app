@@ -56,7 +56,7 @@ class RideTrackingService : LifecycleService() {
                 l.time, l.latitude, l.longitude,
                 if (l.hasSpeed()) l.speed * 3.6 else null,
                 l.accuracy,
-                bikeThere = app.dash.state.value == DashState.Connected,
+                bikeKmh = app.dash.live.value?.takeIf { !it.stale }?.speedKmh,
             )
             compareWithBike(l)
         }

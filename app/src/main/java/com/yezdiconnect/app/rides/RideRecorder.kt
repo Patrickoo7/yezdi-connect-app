@@ -75,29 +75,32 @@ class RideRecorder(private val dao: RideDao) {
         lng: Double,
         speedKmh: Double?,
         accuracyMeters: Float,
-        bikeThere: Boolean = false,
+        bikeKmh: Int? = null,
     ) {
         val live = _live.value ?: return
+        // The bike's own speed is right even under a roof, where GPS makes one up.
+        val speed = bikeKmh?.toDouble() ?: speedKmh
+        val bikeThere = bikeKmh != null
         gpsPace = gpsPace.plus(time, hasSpeed = speedKmh != null)
         if (accuracyMeters <= RideMath.MAX_ACCURACY_M) {
             val here = Seen(time, lat, lng)
             if (bikeThere) withBike = here
-            if (bikeThere || (speedKmh != null && speedKmh >= RIDING_KMH)) rode = here
+            if (bikeThere || (speed != null && speed >= RIDING_KMH)) rode = here
         }
         val prev = lastAccepted
         // GPS wanders by some metres at a traffic light. Such steps aren't lost: the next fix on the move measures from [prev].
-        val standing = speedKmh != null && speedKmh < STANDING_KMH
+        val standing = speed != null && speed < STANDING_KMH
         val step = if (prev == null || standing) 0.0 else RideMath.usableStep(prev.lat, prev.lng, prev.time, lat, lng, time, accuracyMeters)
         val accept = prev == null && accuracyMeters <= RideMath.MAX_ACCURACY_M || step > 0.0
 
         _live.value = live.copy(
-            speedKmh = speedKmh,
+            speedKmh = speed,
             distanceMeters = live.distanceMeters + step,
-            maxSpeedKmh = if (accept) maxOf(live.maxSpeedKmh, speedKmh ?: 0.0) else live.maxSpeedKmh,
+            maxSpeedKmh = if (accept) maxOf(live.maxSpeedKmh, speed ?: 0.0) else live.maxSpeedKmh,
             path = if (accept) live.path + (lat to lng) else live.path,
         )
         if (accept) {
-            val point = RidePoint(rideId = live.rideId, time = time, lat = lat, lng = lng, speedKmh = speedKmh ?: 0.0, accuracyMeters = accuracyMeters)
+            val point = RidePoint(rideId = live.rideId, time = time, lat = lat, lng = lng, speedKmh = speed ?: 0.0, accuracyMeters = accuracyMeters)
             // Update before the (suspending) insert, so a fix arriving meanwhile measures from this one.
             lastAccepted = point
             // Short rides are deleted in stop(); inserting a point after that fails the foreign key.

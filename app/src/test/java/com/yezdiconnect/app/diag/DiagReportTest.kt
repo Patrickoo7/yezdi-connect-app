@@ -49,7 +49,7 @@ class DiagReportTest {
         app.parkedBike.at(Seen(1_000_000L, 19.123456, 72.987654))
         runBlocking {
             app.rideRecorder.start(1_000_000L)
-            app.rideRecorder.onLocation(1_010_000L, 18.654321, 73.112233, 30.0, 5f, bikeThere = true)
+            app.rideRecorder.onLocation(1_010_000L, 18.654321, 73.112233, 30.0, 5f, bikeKmh = 30)
             app.rideRecorder.parked?.let(app.parkedBike::at)
             app.rideRecorder.stop(1_020_000L)
         }

@@ -401,6 +401,24 @@ class BikeDashTest {
         assertEquals(1, connections.size)
     }
 
+    @Test fun `on the way with the map a message of the bike is followed by one read`() {
+        watch(who = Watcher.Ride)
+        dash.showManeuver(left)
+        bikeAnswers()
+        pass(2)
+        BikeGatt.values["8460"] = "00 01 00 00 00 93"
+        BikeGatt.read.clear()
+        says(0x8460, "00 01")
+        pass(2)
+        assertEquals(listOf("8460"), BikeGatt.read)
+        assertEquals(listOf(Lamp.Engine), live!!.lamps)
+        assertTrue(live!!.allLampsKnown)
+        assertEquals(14.7, live!!.volts!!, 0.001)
+        BikeGatt.read.clear()
+        pass(10)
+        assertEquals(emptyList<String>(), BikeGatt.read)
+    }
+
     @Test fun `after a pause it reads everything at once, so that no old number looks new`() {
         BikeGatt.values["8470"] = "16 00 70"
         watch(); bikeAnswers()

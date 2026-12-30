@@ -140,6 +140,27 @@ class RideRecorderTest {
         assertEquals(111.0, recorder.live.value!!.distanceMeters, 1.0)
     }
 
+    @Test fun `under a roof the bike's own 0 kmh counts, not what GPS makes up`() = runBlocking {
+        recorder.start(time(0))
+        for (i in 0..4) recorder.onLocation(time(i), lat(i), 73.85, 30.0, 5f, bikeKmh = 0)
+        val underRoof = recorder.live.value!!
+        assertEquals(0.0, underRoof.distanceMeters, 0.0)
+        assertEquals(0.0, underRoof.maxSpeedKmh, 0.0)
+        assertEquals(0.0, underRoof.speedKmh!!, 0.0)
+        assertEquals(1, underRoof.path.size)
+        assertEquals(listOf(0.0), dao.points(underRoof.rideId).first().map { it.speedKmh })
+        assertFalse(recorder.stop(time(5)))
+
+        // Without bikeKmh everything stays as it is.
+        recorder.start(time(10))
+        for (i in 0..4) recorder.onLocation(time(10 + i), lat(i), 73.85, 30.0, 5f)
+        val gpsOnly = recorder.live.value!!
+        assertEquals(400.0, gpsOnly.distanceMeters, 2.0)
+        assertEquals(30.0, gpsOnly.maxSpeedKmh, 0.0)
+        assertEquals(30.0, gpsOnly.speedKmh!!, 0.0)
+        assertTrue(recorder.stop(time(15)))
+    }
+
     @Test fun lostSignalClearsOnlyTheSpeed() = runBlocking {
         recorder.start(time(0))
         fix(0, 40.0)
@@ -196,16 +217,16 @@ class RideRecorderTest {
 
     @Test fun `with the bike's Bluetooth there, standing counts as riding`() = runBlocking {
         recorder.start(time(0))
-        recorder.onLocation(time(0), lat(0), 73.85, 0.0, 5f, bikeThere = false)
+        recorder.onLocation(time(0), lat(0), 73.85, 0.0, 5f, bikeKmh = null)
         assertNull(recorder.rode)
         assertNull(recorder.parked)
 
-        recorder.onLocation(time(1), lat(0), 73.85, 0.0, 5f, bikeThere = true)
+        recorder.onLocation(time(1), lat(0), 73.85, 0.0, 5f, bikeKmh = 0)
         assertEquals(Seen(time(1), lat(0), 73.85), recorder.rode)
         assertEquals(Seen(time(1), lat(0), 73.85), recorder.parked)
 
         // Poor accuracy is ignored for both rode and parked.
-        recorder.onLocation(time(2), lat(1), 73.85, 30.0, RideMath.MAX_ACCURACY_M + 1f, bikeThere = true)
+        recorder.onLocation(time(2), lat(1), 73.85, 30.0, RideMath.MAX_ACCURACY_M + 1f, bikeKmh = 30)
         assertEquals(Seen(time(1), lat(0), 73.85), recorder.rode)
         assertEquals(Seen(time(1), lat(0), 73.85), recorder.parked)
 
@@ -219,17 +240,17 @@ class RideRecorderTest {
 
     @Test fun `a train after parking doesn't move the parked bike`() = runBlocking {
         recorder.start(time(0))
-        recorder.onLocation(time(0), lat(0), 73.85, 30.0, 5f, bikeThere = true)
-        recorder.onLocation(time(1), lat(1), 73.85, 0.0, 5f, bikeThere = true)
-        recorder.onLocation(time(2), lat(2), 73.85, 60.0, 5f, bikeThere = false)
+        recorder.onLocation(time(0), lat(0), 73.85, 30.0, 5f, bikeKmh = 30)
+        recorder.onLocation(time(1), lat(1), 73.85, 0.0, 5f, bikeKmh = 0)
+        recorder.onLocation(time(2), lat(2), 73.85, 60.0, 5f, bikeKmh = null)
         assertEquals(Seen(time(2), lat(2), 73.85), recorder.rode)
         assertEquals(Seen(time(1), lat(1), 73.85), recorder.parked)
 
         // Without Bluetooth during a ride, parked falls back to rode.
         recorder.stop(time(3))
         recorder.start(time(4))
-        recorder.onLocation(time(4), lat(0), 73.85, 10.0, 5f, bikeThere = false)
-        recorder.onLocation(time(5), lat(1), 73.85, 5.0, 5f, bikeThere = false)
+        recorder.onLocation(time(4), lat(0), 73.85, 10.0, 5f, bikeKmh = null)
+        recorder.onLocation(time(5), lat(1), 73.85, 5.0, 5f, bikeKmh = null)
         assertEquals(Seen(time(4), lat(0), 73.85), recorder.rode)
         assertEquals(Seen(time(4), lat(0), 73.85), recorder.parked)
     }

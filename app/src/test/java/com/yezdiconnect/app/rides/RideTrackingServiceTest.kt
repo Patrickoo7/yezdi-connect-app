@@ -210,7 +210,12 @@ class RideTrackingServiceTest {
         BikeGatt.onItsOwnThread {
             shadowOf(gatt).gattCallback.onConnectionStateChange(gatt, BluetoothGatt.GATT_SUCCESS, BluetoothProfile.STATE_CONNECTED)
         }
-        settle { app.dash.state.value == DashState.Connected }
+        settle { app.dash.state.value == DashState.Connected && app.dash.live.value != null }
+        val speed = gatt.getService(BikeUuids.of(0x8400)).getCharacteristic(BikeUuids.of(0x8410))
+        @Suppress("DEPRECATION")
+        speed.value = BikeGatt.bytes("00 00")
+        BikeGatt.onItsOwnThread { shadowOf(gatt).gattCallback.onCharacteristicChanged(gatt, speed) }
+        settle { app.dash.live.value?.speedKmh == 0 }
 
         fixAt(timeMs = 10_000L, speedKmh = 0, lat = 18.5210, lng = 73.8510)
         settle { app.rideRecorder.parked == Seen(10_000L, 18.5210, 73.8510) }
@@ -257,5 +262,47 @@ class RideTrackingServiceTest {
         assertEquals(fromAuto, app.parkedBike.place.value)
         assertEquals(fromAuto, ParkedBike(app).place.value)
         third.destroy()
+    }
+
+    @Test fun `the bike's speed counts while it is fresh, and falls back to GPS when silent or gone`() {
+        service.onStartCommand(start, 0, 1)
+        settle { live != null }
+
+        val standing = BikeLive().with(BikeUuids.SPEED, listOf(0, 0), whole = false, now = 0)
+        app.dash.showSample(standing)
+        fixAt(timeMs = 10_000L, speedKmh = 30, lat = 18.5200)
+        fixAt(timeMs = 20_000L, speedKmh = 30, lat = 18.5209)
+        settle { app.rideRecorder.gpsPace.fixes == 2 }
+        assertEquals(0.0, live!!.speedKmh!!, 0.0)
+        assertEquals(0.0, live!!.distanceMeters, 0.0)
+        assertEquals(0.0, live!!.maxSpeedKmh, 0.0)
+
+        app.dash.showSample(BikeLive().with(BikeUuids.SPEED, listOf(42, 0), whole = false, now = 0))
+        fixAt(timeMs = 30_000L, speedKmh = 30, lat = 18.5218)
+        settle { app.rideRecorder.gpsPace.fixes == 3 }
+        assertEquals(42.0, live!!.speedKmh!!, 0.0)
+        assertEquals(42.0, live!!.maxSpeedKmh, 0.0)
+        val atBike = Seen(30_000L, 18.5218, 73.85)
+        assertEquals(atBike, app.rideRecorder.parked)
+
+        // Stale bike numbers are ignored: GPS counts again and parked stays where the bike was.
+        app.dash.showSample(standing.aged(5_000))
+        val distanceBeforeStale = live!!.distanceMeters
+        fixAt(timeMs = 40_000L, speedKmh = 30, lat = 18.5227)
+        settle { app.rideRecorder.gpsPace.fixes == 4 }
+        assertEquals(30.0, live!!.speedKmh!!, 0.01)
+        assertEquals(distanceBeforeStale + 100.0, live!!.distanceMeters, 2.0)
+        assertEquals(atBike, app.rideRecorder.parked)
+
+        // Disconnected (no BikeLive): GPS counts again and parked stays where the bike was.
+        app.dash.showSample(null)
+        val distanceBeforeGone = live!!.distanceMeters
+        fixAt(timeMs = 50_000L, speedKmh = 35, lat = 18.5236)
+        settle { app.rideRecorder.gpsPace.fixes == 5 }
+        assertEquals(35.0, live!!.speedKmh!!, 0.01)
+        assertEquals(distanceBeforeGone + 100.0, live!!.distanceMeters, 2.0)
+        assertEquals(atBike, app.rideRecorder.parked)
+
+        controller.destroy()
     }
 }

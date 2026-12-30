@@ -44,6 +44,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalTime
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 enum class DashState { Off, NoBike, Searching, Connected }
 
@@ -258,6 +259,7 @@ class BikeDash(
         var asking = false
         while (link.up.value == true) {
             if (onlyTurns) {
+                link.messages.clear()
                 delay(1_000)
                 continue
             }
@@ -268,11 +270,18 @@ class BikeDash(
                 else if (link.complaints.add(address)) diag.log("BIKE", "${RecordingWriter.shortId(address)} doesn't start: ${GattText.status(status)}")
             }
             // On the way with the map it only listens: a question that stays open would keep a turn off the dash.
+            // Only when the bike sends a slow message does it read that address once, for the bytes left out.
             val mayAsk = _wanted.value == null || Watcher.BikeTab in watchers.value
             // After a pause all of them, so that no old one looks new. Then the gear every second, in case the bike has a new one that fast, and the others in turn.
-            val questions = if (!mayAsk) emptyList() else if (asking) listOf(SLOW[0], SLOW[1 + round++ % (SLOW.size - 1)]) else SLOW
+            val questions = if (!mayAsk) {
+                SLOW.filter { it in link.messages }
+            } else {
+                link.messages.clear()
+                if (asking) listOf(SLOW[0], SLOW[1 + round++ % (SLOW.size - 1)]) else SLOW
+            }
             asking = mayAsk
             for (address in questions) {
+                if (!mayAsk && !link.messages.remove(address)) continue
                 val characteristic = gatt.find(address, BluetoothGattCharacteristic.PROPERTY_READ) ?: continue
                 link.alone { ask(address) { gatt.readCharacteristic(characteristic) } }
             }
@@ -324,6 +333,8 @@ class BikeDash(
         val subscribed = mutableSetOf<UUID>()
         /** Addresses whose failure is in the diagnostics already. */
         val complaints = mutableSetOf<UUID>()
+        /** Slow addresses whose message came and whose remaining bytes haven't been read yet. */
+        val messages: MutableSet<UUID> = ConcurrentHashMap.newKeySet()
         private val requests = Mutex()
         @Volatile private var asked: Pair<UUID, CompletableDeferred<Answer>>? = null
 
@@ -381,8 +392,10 @@ class BikeDash(
             answer(characteristic.uuid, Answer(status))
         }
 
-        override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray) =
+        override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray) {
+            if (characteristic.uuid in SLOW) messages += characteristic.uuid
             heard(characteristic.uuid, value, false)
+        }
 
         // Android 12 and older
         @Suppress("DEPRECATION")
