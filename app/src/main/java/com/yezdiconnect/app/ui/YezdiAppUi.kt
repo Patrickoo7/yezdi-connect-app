@@ -51,6 +51,7 @@ private enum class Tab(val route: String, @StringRes val label: Int, @DrawableRe
 fun YezdiAppUi(app: YezdiApp) {
     YezdiTheme {
         val nav = rememberNavController()
+        val liveMap = rememberMap()
         val backStack by nav.currentBackStackEntryAsState()
         // Inner screens are not nested under their tab's route, so name their tab here.
         val route = backStack?.destination?.route
@@ -104,7 +105,7 @@ fun YezdiAppUi(app: YezdiApp) {
             },
         ) { padding ->
             NavHost(nav, startDestination = Tab.Map.route, modifier = Modifier.padding(padding)) {
-                composable(Tab.Map.route) { ClearOfSides { MapScreen(app) } }
+                composable(Tab.Map.route) { ClearOfSides { MapScreen(app, liveMap) } }
                 composable(Tab.Rides.route) { ClearOfSides { RidesScreen(app, onOpen = { id -> nav.navigate("ride/$id") }) } }
                 composable(
                     "ride/{id}",

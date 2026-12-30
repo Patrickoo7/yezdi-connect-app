@@ -1,10 +1,20 @@
 package com.yezdiconnect.app.ui
 
+import android.Manifest
+import android.content.ComponentName
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.ConsoleMessage
+import android.webkit.ValueCallback
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -14,8 +24,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.yezdiconnect.app.MainActivity
 import com.yezdiconnect.app.YezdiApp
 import com.yezdiconnect.app.diag.DiagReport
 import com.yezdiconnect.app.rides.Ride
@@ -24,17 +36,38 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowWebView
 
 private const val KEY = "AIzaSyA0000000000000000000000000000000"
 
+/** Keeps every JS call and page load, not only the last one. */
+@Implements(WebView::class)
+class RecordingWebView : ShadowWebView() {
+    val calls = mutableListOf<String>()
+    var loads = 0
+
+    @Implementation override fun evaluateJavascript(script: String, callback: ValueCallback<String>?) {
+        calls += script
+        super.evaluateJavascript(script, callback)
+    }
+
+    @Implementation override fun loadDataWithBaseURL(baseUrl: String?, data: String, mimeType: String?, encoding: String?, historyUrl: String?) {
+        loads++
+        super.loadDataWithBaseURL(baseUrl, data, mimeType, encoding, historyUrl)
+    }
+}
+
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [31], qualifiers = "w411dp-h891dp-port-420dpi")
+@Config(sdk = [31], qualifiers = "w411dp-h891dp-port-420dpi", shadows = [RecordingWebView::class])
 class MapAreaTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
@@ -177,5 +210,112 @@ class MapAreaTest {
         assertMapBeside("Delete ride")
         app.mapKey.save(KEY)
         assertTrue(page.contains("const LIVE = false;"))
+    }
+
+    @Test fun `another tab and back is the same map`() {
+        app.mapKey.save(KEY)
+        open()
+        val first = web
+        compose.onNodeWithText("Rides").performClick()
+        compose.waitForIdle()
+        assertNull(webView())
+        assertTrue(shadowOf(first).wasOnPauseCalled())
+        assertFalse(shadowOf(first).wasDestroyCalled())
+        compose.onNodeWithText("Map").performClick()
+        assertSame(first, web)
+        assertFalse(shadowOf(first).wasDestroyCalled())
+        assertEquals(1, (shadowOf(first) as RecordingWebView).loads)
+    }
+
+    @Test fun `turned sideways it is still the same map`() {
+        app.mapKey.save(KEY)
+        var orientation by mutableIntStateOf(Configuration.ORIENTATION_PORTRAIT)
+        compose.setContent {
+            val config = Configuration(LocalConfiguration.current).apply { this.orientation = orientation }
+            CompositionLocalProvider(LocalConfiguration provides config) { YezdiAppUi(app) }
+        }
+        val first = web
+        orientation = Configuration.ORIENTATION_LANDSCAPE
+        compose.waitForIdle()
+        assertSame(first, web)
+        assertFalse(shadowOf(first).wasDestroyCalled())
+        assertEquals(1, (shadowOf(first) as RecordingWebView).loads)
+
+        val flags = app.packageManager.getActivityInfo(ComponentName(app, MainActivity::class.java), 0).configChanges
+        val needed = ActivityInfo.CONFIG_ORIENTATION or ActivityInfo.CONFIG_SCREEN_SIZE or
+            ActivityInfo.CONFIG_SMALLEST_SCREEN_SIZE or ActivityInfo.CONFIG_SCREEN_LAYOUT
+        assertEquals(needed, flags and needed)
+    }
+
+    @Test fun `a new ride that began while another tab was open replaces the old line`() {
+        app.mapKey.save(KEY)
+        runBlocking {
+            app.rideRecorder.start(1_000)
+            app.rideRecorder.onLocation(1_000, 18.52, 73.85, 30.0, 5f)
+            app.rideRecorder.onLocation(11_000, 18.521, 73.85, 30.0, 5f)
+        }
+        open()
+        val first = web
+        compose.runOnUiThread { shadowOf(first).webViewClient.onPageFinished(first, "") }
+        compose.waitForIdle()
+        val calls = (shadowOf(first) as RecordingWebView).calls
+        assertEquals(listOf("add([[18.52,73.85],[18.521,73.85]])"), calls)
+
+        compose.onNodeWithText("Rides").performClick()
+        compose.waitForIdle()
+        calls.clear()
+
+        runBlocking {
+            app.rideRecorder.stop(30_000)
+            app.rideRecorder.start(40_000)
+            app.rideRecorder.onLocation(41_000, 19.01, 72.85, 30.0, 5f)
+            app.rideRecorder.onLocation(51_000, 19.011, 72.85, 30.0, 5f)
+            app.rideRecorder.onLocation(61_000, 19.012, 72.85, 30.0, 5f)
+        }
+        compose.onNodeWithText("Map").performClick()
+        assertSame(first, web)
+        assertEquals(
+            listOf("clear()", "add([[19.01,72.85],[19.011,72.85],[19.012,72.85]])"),
+            calls,
+        )
+    }
+
+    @Test fun `once location is allowed the same map asks for the position`() {
+        shadowOf(app).denyPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+        app.mapKey.save(KEY)
+        open()
+        val first = web
+        compose.runOnUiThread { shadowOf(first).webViewClient.onPageFinished(first, "") }
+        compose.waitForIdle()
+        assertTrue(page.contains("function locate()"))
+        assertNull(shadowOf(first).lastEvaluatedJavascript)
+
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.waitForIdle()
+        assertSame(first, web)
+        assertEquals(1, (shadowOf(first) as RecordingWebView).loads)
+        assertEquals("locate()", shadowOf(first).lastEvaluatedJavascript)
+    }
+
+    @Test fun `the map of a finished ride goes with its screen`() {
+        val ride = Ride(startedAt = 1_000, endedAt = 61_000, distanceMeters = 900.0, maxSpeedKmh = 60.0)
+        runBlocking { app.database.rides().insert(ride) }
+        app.mapKey.save(KEY)
+        open()
+        val live = web
+        compose.onNodeWithText("Rides").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText(formatDateTime(ride.startedAt)).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(formatDateTime(ride.startedAt)).performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Delete ride").fetchSemanticsNodes().isNotEmpty() }
+        val finished = web
+        assertNotSame(live, finished)
+        assertTrue(shadowOf(finished).lastLoadDataWithBaseURL.data.contains("const LIVE = false;"))
+
+        compose.onNodeWithText("Rides").performClick()
+        compose.waitForIdle()
+        assertTrue(shadowOf(finished).wasDestroyCalled())
+        assertFalse(shadowOf(live).wasDestroyCalled())
     }
 }
