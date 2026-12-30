@@ -178,7 +178,7 @@ class BikeDashTest {
 
     private val leftOnDash = listOf("8210: 05", "8220: 5E 01", "8230: 08 00 06")
     private val leftNearerOnDash = listOf("8210: 05", "8220: 2C 01", "8230: 08 00 05")
-    private val nothingOnDash = listOf("8210: 64", "8220: 00 00", "8230: 00 00 00")
+    private val nothingOnDash = listOf("8210: 1A", "8220: 00 00", "8230: 00 00 00")
 
     @Test fun `the first turn connects to the paired bike, sets its clock and shows the turn`() {
         dash.showManeuver(left)
@@ -349,6 +349,27 @@ class BikeDashTest {
         pass(10)
         assertEquals(emptyList<String>(), BikeGatt.read)
         assertFalse("there are still turns to show", closed(connections[0]))
+        assertEquals(1, connections.size)
+    }
+
+    @Test fun `on the way with the map it only listens, so that no open question holds up a turn`() {
+        watch(who = Watcher.Ride); bikeAnswers(); pass(3)
+        assertTrue("nobody navigates yet", "8430" in BikeGatt.read)
+        dash.showManeuver(left); pass(2)
+        fun asked(seconds: Long): List<String> {
+            BikeGatt.read.clear()
+            pass(seconds)
+            return BikeGatt.read.toList()
+        }
+        assertEquals(emptyList<String>(), asked(10))
+        says(0x8410, "1B 00")
+        assertEquals("its own messages still count", 27, live!!.speedKmh)
+        watch()
+        assertTrue("the rider looks at the numbers", "8430" in asked(3))
+        watch(false); pass(1)
+        assertEquals(emptyList<String>(), asked(10))
+        dash.clear()
+        assertTrue("arrived", "8430" in asked(3))
         assertEquals(1, connections.size)
     }
 

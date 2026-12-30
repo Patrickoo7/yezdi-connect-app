@@ -81,7 +81,7 @@ class ArrowTestTest {
 
     @Test fun `each arrow I see is remembered, and used for the next turns`() {
         openBikeTab()
-        see("only three are known so far")
+        see("If an arrow looks wrong")
         tap("Test the arrows")
         see("Switch the ignition on and force-stop the official app.")
         bikeAnswers()
@@ -103,9 +103,8 @@ class ArrowTestTest {
         tap("No arrow")
         tap("Done")
         val arrows = DashArrows(app)
-        assertEquals(listOf(2, 2, 4, 6), listOf(TURN_RIGHT, SHARP_RIGHT, SLIGHT_RIGHT, UNKNOWN).map(arrows::number))
+        assertEquals("sharp right as before", listOf(2, 7, 4, 6), listOf(TURN_RIGHT, SHARP_RIGHT, SLIGHT_RIGHT, UNKNOWN).map(arrows::number))
         assertEquals("the dash is empty again", 6, onDash())
-        assertTrue(!isThere("only three are known so far"))
         assertTrue(app.diag.lines().last { "Arrow test" in it }, app.diag.lines().any { "Arrow test: 2 TURN_RIGHT, 3 other, 4 SLIGHT_RIGHT, 6 UNKNOWN" in it })
     }
 

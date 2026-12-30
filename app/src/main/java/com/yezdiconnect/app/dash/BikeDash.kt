@@ -211,9 +211,12 @@ class BikeDash(
                 else if (link.complaints.add(address)) diag.log("BIKE", "${RecordingWriter.shortId(address)} doesn't start: ${GattText.status(status)}")
             }
             // The gear every second, in case the bike has a new one that fast, and the others in turn.
-            for (address in listOf(SLOW[0], SLOW[1 + round++ % (SLOW.size - 1)])) {
-                val characteristic = gatt.find(address, BluetoothGattCharacteristic.PROPERTY_READ) ?: continue
-                link.alone { ask(address) { gatt.readCharacteristic(characteristic) } }
+            // On the way with the map it only listens: a question that stays open would keep a turn off the dash.
+            if (_wanted.value == null || Watcher.BikeTab in watchers.value) {
+                for (address in listOf(SLOW[0], SLOW[1 + round++ % (SLOW.size - 1)])) {
+                    val characteristic = gatt.find(address, BluetoothGattCharacteristic.PROPERTY_READ) ?: continue
+                    link.alone { ask(address) { gatt.readCharacteristic(characteristic) } }
+                }
             }
             delay(1_000)
         }

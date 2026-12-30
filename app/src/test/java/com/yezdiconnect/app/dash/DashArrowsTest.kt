@@ -4,10 +4,9 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.yezdiconnect.app.YezdiApp
 import com.yezdiconnect.app.nav.ManeuverParser
+import com.yezdiconnect.app.nav.ManeuverType
 import com.yezdiconnect.app.nav.ManeuverType.*
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -17,31 +16,29 @@ import org.robolectric.annotation.Config
 class DashArrowsTest {
     private val app = ApplicationProvider.getApplicationContext<YezdiApp>()
     private val arrows = DashArrows(app)
-    private val nothing = 100
 
-    @Test fun `the arrows from the photos are known, others show only the distance`() {
-        assertEquals(listOf(1, 5, 13), listOf(STRAIGHT, TURN_LEFT, SLIGHT_LEFT).map(arrows::number))
-        for (unknown in listOf(TURN_RIGHT, SLIGHT_RIGHT, SHARP_RIGHT, KEEP_RIGHT, U_TURN, ROUNDABOUT, MERGE, DESTINATION, UNKNOWN)) {
-            assertEquals("$unknown", nothing, arrows.number(unknown))
-        }
-        assertFalse(arrows.tested.value)
-    }
+    /** The line in the rider's diagnostics after the arrow test at the bike. */
+    private val seenOnTheBike = "2 STRAIGHT, 3 TURN_RIGHT, 4 TURN_RIGHT, 6 TURN_LEFT, 7 SHARP_RIGHT, 8 SHARP_RIGHT, 9 SLIGHT_RIGHT, " +
+        "10 SLIGHT_RIGHT, 11 SLIGHT_RIGHT, 12 SLIGHT_RIGHT, 14 SLIGHT_LEFT, 15 SLIGHT_LEFT, 16 SLIGHT_LEFT, 17 U_TURN, 18 U_TURN, " +
+        "19 KEEP_LEFT, 20 KEEP_LEFT, 21 SHARP_LEFT, 22 KEEP_LEFT, 23 KEEP_LEFT, 24 KEEP_RIGHT, 25 TURN_LEFT, 26 UNKNOWN, 27 SLIGHT_LEFT, " +
+        "28 SLIGHT_RIGHT, 29 STRAIGHT, 30 STRAIGHT, 31 STRAIGHT, 32 STRAIGHT, 33 STRAIGHT, 34 STRAIGHT, 35 MERGE, 36 DESTINATION, " +
+        "37 DESTINATION, 38 DESTINATION, 39 ROUNDABOUT, 40 other, 100 other"
 
-    @Test fun `an arrow in the same direction stands in for one that isn't known`() {
-        assertEquals(5, arrows.number(SHARP_LEFT))
-        assertEquals(13, arrows.number(KEEP_LEFT))
+    @Test fun `a new installation knows every arrow that the rider saw in the arrow test`() {
+        val fresh = ManeuverType.entries.associateWith(arrows::number)
+        val answers = seenOnTheBike.split(", ").map { it.split(" ") }.filter { it[1] != "other" }
+        arrows.save(answers.associate { (number, type) -> number.toInt() to ManeuverType.valueOf(type) })
+        assertEquals(ManeuverType.entries.associateWith(arrows::number), fresh)
+        assertEquals("a turn that isn't known, and no turn: an empty place", 26, fresh[UNKNOWN])
     }
 
     @Test fun `what the rider sees in the arrow test counts, also after a restart`() {
-        arrows.save(mapOf(3 to TURN_RIGHT, 7 to SHARP_LEFT, 9 to TURN_RIGHT, 14 to SLIGHT_RIGHT, 20 to UNKNOWN))
+        arrows.save(mapOf(4 to TURN_RIGHT, 8 to SHARP_LEFT, 10 to TURN_RIGHT, 20 to UNKNOWN))
         val again = DashArrows(app)
-        assertTrue(again.tested.value)
-        assertEquals("the first one found", 3, again.number(TURN_RIGHT))
-        assertEquals("stands in", 3, again.number(SHARP_RIGHT))
-        assertEquals(14, again.number(KEEP_RIGHT))
-        assertEquals(7, again.number(SHARP_LEFT))
-        assertEquals("the one that shows no arrow", 20, again.number(U_TURN))
-        assertEquals("not seen in the test, so as before", 5, again.number(TURN_LEFT))
+        assertEquals("the first one found", 4, again.number(TURN_RIGHT))
+        assertEquals(8, again.number(SHARP_LEFT))
+        assertEquals("the one that shows no arrow", DashFrame(20, 0, 0), again.nothing)
+        assertEquals("not seen in the test, so as before", 17, again.number(U_TURN))
     }
 
     @Test fun `a second test corrects the first, and one given up early keeps the rest`() {

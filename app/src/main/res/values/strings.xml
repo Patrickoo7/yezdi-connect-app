@@ -313,8 +313,7 @@
     <string name="stat_max_speed">Top speed</string>
     <string name="setup_subtitle">Allow these once so everything works on the move</string>
     <string name="section_permissions">Permissions</string>
-    <string name="dash_how">While Google Maps navigates, its next turn shows on your bike\'s dash, with the distance and the remaining km. The app connects by itself when the ignition is on.</string>
-    <string name="dash_how_untested">While Google Maps navigates, its next turn shows on your bike\'s dash, with the distance and the remaining km. Every dash has its own numbers for the arrows, and only three are known so far. Until you\'ve done the arrow test, the other turns show only their distance.</string>
+    <string name="dash_how">While Google Maps navigates, its next turn shows on your bike\'s dash, with the distance and the remaining km. The app connects by itself when the ignition is on. If an arrow looks wrong, test the arrows.</string>
     <string name="dash_open_bluetooth">Open Bluetooth settings</string>
     <string name="dash_test">Test the arrows</string>
     <string name="banner_dash_connected">Turns show on your bike\'s dash</string>

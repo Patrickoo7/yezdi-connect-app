@@ -156,11 +156,7 @@ fun BikeScreen(app: YezdiApp, onOpenRecorder: () -> Unit = {}) {
 @Composable
 private fun Dash(app: YezdiApp, bikeFound: Boolean) {
     var testing by rememberSaveable { mutableStateOf(false) }
-    val tested by app.dash.arrows.tested.collectAsStateWithLifecycle()
-    Text(
-        stringResource(if (tested) R.string.dash_how else R.string.dash_how_untested),
-        style = MaterialTheme.typography.bodyMedium, color = YezdiColors.Muted,
-    )
+    Text(stringResource(R.string.dash_how), style = MaterialTheme.typography.bodyMedium, color = YezdiColors.Muted)
     if (bikeFound) SecondaryButton(stringResource(R.string.dash_test), { testing = true }, Modifier.padding(top = 16.dp))
     if (testing) ArrowTestSheet(app, onDismiss = { testing = false })
 }

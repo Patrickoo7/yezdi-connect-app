@@ -4,28 +4,19 @@ import android.content.Context
 import com.yezdiconnect.app.nav.Maneuver
 import com.yezdiconnect.app.nav.ManeuverType
 import com.yezdiconnect.app.nav.ManeuverType.*
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlin.math.roundToInt
 
 /**
- * Which number stands for which arrow on this dash. No public list fits it. Three numbers are known from photos taken
- * during a ride with the official app; the rider finds the others once, with the arrow test.
- * An arrow that isn't known is never guessed: the dash then shows only the distance.
+ * Which number stands for which arrow on the bike's dash. No public list fits it, so the numbers come from a Yezdi Adventure:
+ * three from photos taken during a ride with the official app, the others from the arrow test, which can also correct them.
  */
 class DashArrows(context: Context) {
     private val prefs = context.getSharedPreferences("dash", Context.MODE_PRIVATE)
 
-    private val _tested = MutableStateFlow(prefs.getBoolean("tested", false))
-
-    /** Whether the rider has done the arrow test. */
-    val tested: StateFlow<Boolean> = _tested.asStateFlow()
-
     /** No arrow and no distances. */
     val nothing: DashFrame get() = DashFrame(number(UNKNOWN), 0, 0)
 
-    fun number(type: ManeuverType): Int = known(type) ?: SAME_DIRECTION[type]?.let(::known) ?: known(UNKNOWN)!!
+    fun number(type: ManeuverType): Int = prefs.getInt(type.name, builtIn(type))
 
     fun frame(maneuver: Maneuver) = DashFrame(
         number(maneuver.type),
@@ -38,21 +29,31 @@ class DashArrows(context: Context) {
      * A wrong tap can't change the arrows known from the photos.
      */
     fun save(answers: Map<Int, ManeuverType>) {
-        val edit = prefs.edit().putBoolean("tested", true)
+        val edit = prefs.edit()
         for ((type, numbers) in answers.entries.groupBy({ it.value }, { it.key })) {
-            if (type == UNKNOWN || type !in FROM_PHOTOS) edit.putInt(type.name, numbers.min())
+            if (type !in FROM_PHOTOS) edit.putInt(type.name, numbers.min())
         }
         edit.apply()
-        _tested.value = true
     }
 
-    private fun known(type: ManeuverType): Int? = prefs.getInt(type.name, FROM_PHOTOS[type] ?: -1).takeIf { it >= 0 }
+    private fun builtIn(type: ManeuverType) = when (type) {
+        STRAIGHT -> 1
+        TURN_RIGHT -> 3
+        TURN_LEFT -> 5
+        SHARP_RIGHT -> 7
+        SLIGHT_RIGHT -> 9
+        SLIGHT_LEFT -> 13
+        U_TURN -> 17
+        KEEP_LEFT -> 19
+        SHARP_LEFT -> 21
+        KEEP_RIGHT -> 24
+        UNKNOWN -> 26 // An empty place: never a guessed arrow, only the distance.
+        MERGE -> 35
+        DESTINATION -> 36
+        ROUNDABOUT -> 39
+    }
 
     private companion object {
-        /** 100 is what the official app sends before there is a turn. */
-        val FROM_PHOTOS = mapOf(STRAIGHT to 1, TURN_LEFT to 5, SLIGHT_LEFT to 13, UNKNOWN to 100)
-        val SAME_DIRECTION = mapOf(
-            SHARP_LEFT to TURN_LEFT, SHARP_RIGHT to TURN_RIGHT, KEEP_LEFT to SLIGHT_LEFT, KEEP_RIGHT to SLIGHT_RIGHT,
-        )
+        val FROM_PHOTOS = setOf(STRAIGHT, TURN_LEFT, SLIGHT_LEFT)
     }
 }

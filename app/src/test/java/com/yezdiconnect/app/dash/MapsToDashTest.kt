@@ -41,8 +41,7 @@ class MapsToDashTest {
         shadowOf(app).grantPermissions(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN)
         val bike = BluetoothAdapter.getDefaultAdapter().getRemoteDevice("00:11:22:33:44:55").also { shadowOf(it).setName("MY YEZDI") }
         shadowOf(BluetoothAdapter.getDefaultAdapter()).setBondedDevices(setOf(bike))
-        BikeGatt.written.clear()
-        BikeGatt.answer = BluetoothGatt.GATT_SUCCESS
+        BikeGatt.reset()
 
         listener.onListenerConnected()
         listener.onNotificationPosted(maps("Starting navigation…", null, null))
@@ -67,7 +66,18 @@ class MapsToDashTest {
         listener.onNotificationPosted(left)
         assertEquals("8210=05, 8220=8A 02, 8230=02 00 00", shown())
 
+        val arrows = mapOf(
+            "Turn right onto MG Road" to 3, "Sharp right" to 7, "Slight right onto NH 48" to 9, "Slight left onto NH 48" to 13, "Make a U-turn" to 17,
+            "Keep left at the fork" to 19, "Sharp left" to 21, "Keep right to stay on Outer Ring Road" to 24, "Merge onto NH 48" to 35,
+            "At the roundabout, take the 2nd exit onto MG Road" to 39, "Your destination is on the left" to 36,
+            "Emerge Avenue" to 26, // no turn that the app knows, so no arrow
+        )
+        for ((text, arrow) in arrows) {
+            listener.onNotificationPosted(maps("200 m", text, "5 min · 2.0 km · 9:15\u202fpm ETA"))
+            assertEquals(text, "8210=%02X, 8220=C8 00, 8230=02 00 00".format(arrow), shown())
+        }
+
         listener.onNotificationRemoved(left)
-        assertEquals("8210=64, 8220=00 00, 8230=00 00 00", shown())
+        assertEquals("8210=1A, 8220=00 00, 8230=00 00 00", shown())
     }
 }
