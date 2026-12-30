@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import java.util.Locale
 
 /**
  * A place to go to. [label] is the rider's word for it: what they typed, or the suggestion they picked. Of what else Google
@@ -70,3 +71,8 @@ fun googleMapsAlong(stops: List<Stop>): Uri {
     }
     return link.appendQueryParameter("travelmode", "two-wheeler").appendQueryParameter("dir_action", "navigate").build()
 }
+
+/** Walking directions in Google Maps back to a position (the parked bike). */
+fun googleMapsOnFoot(lat: Double, lng: Double): Uri = Uri.parse(
+    String.format(Locale.ROOT, "https://www.google.com/maps/dir/?api=1&destination=%.6f,%.6f&travelmode=walking", lat, lng),
+)

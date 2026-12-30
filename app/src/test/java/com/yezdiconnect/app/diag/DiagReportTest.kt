@@ -4,7 +4,9 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.yezdiconnect.app.YezdiApp
 import com.yezdiconnect.app.nav.ManeuverType
+import com.yezdiconnect.app.rides.Seen
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -40,5 +42,20 @@ class DiagReportTest {
         app.dash.arrows.save(mapOf(4 to ManeuverType.TURN_RIGHT))
         val report = DiagReport.build(app)
         assertTrue(report, report.contains("Dash arrows:    STRAIGHT 1, TURN_LEFT 5, TURN_RIGHT 4, SLIGHT_LEFT 13, SLIGHT_RIGHT 9,"))
+    }
+
+    @Test fun `the place never gets into the diagnostics`() {
+        val app = ApplicationProvider.getApplicationContext<YezdiApp>()
+        app.parkedBike.at(Seen(1_000_000L, 19.123456, 72.987654))
+        runBlocking {
+            app.rideRecorder.start(1_000_000L)
+            app.rideRecorder.onLocation(1_010_000L, 18.654321, 73.112233, 30.0, 5f, bikeThere = true)
+            app.rideRecorder.parked?.let(app.parkedBike::at)
+            app.rideRecorder.stop(1_020_000L)
+        }
+        val report = DiagReport.build(app)
+        for (secret in listOf("19.12", "72.98", "18.65", "73.11")) {
+            assertFalse("parked place leaked \"$secret\" into:\n$report", report.contains(secret))
+        }
     }
 }

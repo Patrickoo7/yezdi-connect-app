@@ -20,8 +20,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(statusBarStyle = dark, navigationBarStyle = dark)
         super.onCreate(savedInstanceState)
         val app = application as YezdiApp
-        // A ride the phone cut off shows up as soon as the app is opened.
-        app.appScope.launch { app.rideRecorder.recoverUnfinished() }
+        // A ride the phone cut off shows up as soon as the app is opened, and says where the bike was left.
+        app.appScope.launch {
+            app.parkedBike.fromRides(app.database.rides(), cutOff = app.rideRecorder.recoverUnfinished())
+        }
         setContent { YezdiAppUi(app) }
     }
 

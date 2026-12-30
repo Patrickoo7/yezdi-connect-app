@@ -17,6 +17,7 @@ import com.yezdiconnect.app.obd.FillUpEntry
 import com.yezdiconnect.app.obd.FuelEconomy
 import com.yezdiconnect.app.obd.ObdManager
 import com.yezdiconnect.app.rides.OldRide
+import com.yezdiconnect.app.rides.ParkedBike
 import com.yezdiconnect.app.rides.RideDatabase
 import com.yezdiconnect.app.rides.RideRecorder
 import com.yezdiconnect.app.update.AppUpdate
@@ -43,6 +44,7 @@ class YezdiApp : Application() {
     val bikeRecorder by lazy { BikeRecorder(this, appScope, diag) }
     val mapKey by lazy { MapKey(this) }
     val savedTrips by lazy { SavedTrips(this) }
+    val parkedBike by lazy { ParkedBike(this) }
 
     /** An old ride that the rider follows on the map. */
     val followedRide = MutableStateFlow<OldRide?>(null)

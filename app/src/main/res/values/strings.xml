@@ -50,6 +50,7 @@
     <string name="route_save_label">Name, such as Home</string>
     <string name="route_save_replaces">Takes the place of your saved %1$s.</string>
     <string name="route_saved">Saved as %1$s</string>
+    <string name="my_bike">My bike</string>
     <string name="places_edit">Edit</string>
     <string name="places_title">Saved places</string>
     <string name="places_delete">Delete %1$s</string>

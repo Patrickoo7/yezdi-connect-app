@@ -1,5 +1,9 @@
 package com.yezdiconnect.app.rides
 
+import android.Manifest
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothGatt
+import android.bluetooth.BluetoothProfile
 import android.content.Intent
 import android.location.Location
 import android.location.LocationManager
@@ -7,6 +11,7 @@ import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.yezdiconnect.app.YezdiApp
+import com.yezdiconnect.app.dash.BikeGatt
 import com.yezdiconnect.app.dash.BikeLive
 import com.yezdiconnect.app.dash.DashState
 import com.yezdiconnect.app.nav.ManeuverParser
@@ -19,6 +24,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -29,7 +35,7 @@ import java.time.Duration
 import kotlin.math.roundToInt
 
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [31])
+@Config(sdk = [31], shadows = [BikeGatt::class])
 class RideTrackingServiceTest {
     private val app get() = ApplicationProvider.getApplicationContext<YezdiApp>()
     private val controller = Robolectric.buildService(RideTrackingService::class.java).create()
@@ -39,6 +45,10 @@ class RideTrackingServiceTest {
     private val autoStart get() = start.putExtra(RideTrackingService.EXTRA_ENDS_BY_ITSELF, true)
     private val stop get() = start.setAction("com.yezdiconnect.app.STOP_RIDE")
     private val live get() = app.rideRecorder.live.value
+
+    @Before fun resetBike() {
+        BikeGatt.reset()
+    }
 
     @After fun cleanUp() {
         NavigationState.update(null)
@@ -61,9 +71,9 @@ class RideTrackingServiceTest {
         },
     )
 
-    private fun fixAt(timeMs: Long, speedKmh: Int = 30, lat: Double = 18.52) = gps.simulateLocation(
+    private fun fixAt(timeMs: Long, speedKmh: Int = 30, lat: Double = 18.52, lng: Double = 73.85) = gps.simulateLocation(
         Location(LocationManager.GPS_PROVIDER).apply {
-            latitude = lat; longitude = 73.85; time = timeMs; accuracy = 5f; speed = speedKmh / 3.6f
+            latitude = lat; longitude = lng; time = timeMs; accuracy = 5f; speed = speedKmh / 3.6f
         },
     )
 
@@ -184,5 +194,68 @@ class RideTrackingServiceTest {
         assertFalse(shadowOf(service).isStoppedBySelf)
         assertNotNull(live)
         controller.destroy()
+    }
+
+    @Test fun `the place is kept when the bike's Bluetooth goes, and when the ride ends`() {
+        shadowOf(app).grantPermissions(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN)
+        val adapter = BluetoothAdapter.getDefaultAdapter()
+        val bike = adapter.getRemoteDevice("00:11:22:33:44:55").also { shadowOf(it).setName("MY YEZDI") }
+        shadowOf(adapter).setBondedDevices(setOf(bike))
+
+        // 1. Saved immediately when the bike's Bluetooth goes during a ride.
+        service.onStartCommand(start, 0, 1)
+        settle { live != null && shadowOf(bike).bluetoothGatts.isNotEmpty() }
+        val gatt = shadowOf(bike).bluetoothGatts.last()
+        BikeGatt.services().forEach(shadowOf(gatt)::addDiscoverableService)
+        BikeGatt.onItsOwnThread {
+            shadowOf(gatt).gattCallback.onConnectionStateChange(gatt, BluetoothGatt.GATT_SUCCESS, BluetoothProfile.STATE_CONNECTED)
+        }
+        settle { app.dash.state.value == DashState.Connected }
+
+        fixAt(timeMs = 10_000L, speedKmh = 0, lat = 18.5210, lng = 73.8510)
+        settle { app.rideRecorder.parked == Seen(10_000L, 18.5210, 73.8510) }
+        assertNull(app.parkedBike.place.value)
+
+        BikeGatt.onItsOwnThread {
+            shadowOf(gatt).gattCallback.onConnectionStateChange(gatt, BluetoothGatt.GATT_SUCCESS, BluetoothProfile.STATE_DISCONNECTED)
+        }
+        settle { app.dash.state.value != DashState.Connected && app.parkedBike.place.value != null }
+        val fromBt = Seen(10_000L, 18.5210, 73.8510)
+        assertEquals(fromBt, app.parkedBike.place.value)
+        assertEquals(fromBt, ParkedBike(app).place.value)
+        assertNotNull("saved even while the ride is still running", live)
+
+        shadowOf(adapter).setBondedDevices(emptySet())
+        service.onStartCommand(stop, 0, 2)
+        settle { live == null }
+        controller.destroy()
+
+        // 2. Saved when a ride without Bluetooth is stopped by hand.
+        val second = Robolectric.buildService(RideTrackingService::class.java).create()
+        second.get().onStartCommand(start, 0, 1)
+        settle { live != null }
+        fixAt(timeMs = 20_000L, speedKmh = 30, lat = 18.5320, lng = 73.8620)
+        settle { app.rideRecorder.parked == Seen(20_000L, 18.5320, 73.8620) }
+        second.get().onStartCommand(stop, 0, 2)
+        settle { live == null }
+        val fromManual = Seen(20_000L, 18.5320, 73.8620)
+        assertEquals(fromManual, app.parkedBike.place.value)
+        assertEquals(fromManual, ParkedBike(app).place.value)
+        second.destroy()
+
+        // 3. Saved when a ride ends by itself after parking, ignoring the walk afterwards.
+        val third = Robolectric.buildService(RideTrackingService::class.java).create()
+        third.get().onStartCommand(autoStart, 0, 1)
+        settle { live != null }
+        val parkedAt = System.currentTimeMillis() - 31 * 60_000L
+        fixAt(timeMs = parkedAt, speedKmh = 30, lat = 18.5430, lng = 73.8730)
+        fixAt(timeMs = System.currentTimeMillis() - 5 * 60_000L, speedKmh = 5, lat = 18.5490, lng = 73.8790)
+        settle { app.rideRecorder.gpsPace.fixes == 2 }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(1))
+        settle { live == null }
+        val fromAuto = Seen(parkedAt, 18.5430, 73.8730)
+        assertEquals(fromAuto, app.parkedBike.place.value)
+        assertEquals(fromAuto, ParkedBike(app).place.value)
+        third.destroy()
     }
 }

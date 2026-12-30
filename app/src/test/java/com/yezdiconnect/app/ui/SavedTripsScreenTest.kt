@@ -1,8 +1,12 @@
 package com.yezdiconnect.app.ui
 
 import android.Manifest
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothGatt
+import android.bluetooth.BluetoothProfile
 import android.location.Location
 import android.location.LocationManager
+import android.os.Looper
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
@@ -11,6 +15,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
@@ -27,17 +32,23 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.yezdiconnect.app.YezdiApp
+import com.yezdiconnect.app.dash.BikeGatt
+import com.yezdiconnect.app.dash.DashState
+import com.yezdiconnect.app.dash.Watcher
 import com.yezdiconnect.app.map.Plan
 import com.yezdiconnect.app.map.Stop
 import com.yezdiconnect.app.map.Trip
 import com.yezdiconnect.app.rides.Ride
 import com.yezdiconnect.app.rides.RidePoint
+import com.yezdiconnect.app.rides.Seen
 import com.yezdiconnect.app.web.Web
 import java.io.IOException
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -284,5 +295,64 @@ class SavedTripsScreenTest {
         tap("Map")
         compose.waitForIdle()
         assertTrue(!isThere("Your ride of"))
+    }
+
+    @Test
+    @Config(sdk = [31], shadows = [BikeGatt::class])
+    fun `My bike opens the way on foot`() {
+        BikeGatt.reset()
+        shadowOf(app).grantPermissions(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN)
+        val adapter = BluetoothAdapter.getDefaultAdapter()
+        val bike = adapter.getRemoteDevice("00:11:22:33:44:55").also { shadowOf(it).setName("MY YEZDI") }
+        shadowOf(adapter).setBondedDevices(setOf(bike))
+
+        open()
+        assertFalse("hidden without a place", isThere("My bike"))
+        assertFalse("Edit stays tied to saved places", isThere("Edit"))
+
+        app.parkedBike.at(Seen(1_000, 18.5204, 73.8567))
+        compose.waitForIdle()
+        compose.onNodeWithText("My bike").assertIsDisplayed()
+        assertFalse("Edit stays tied to saved places", isThere("Edit"))
+
+        tap("My bike")
+        assertEquals(
+            "https://www.google.com/maps/dir/?api=1&destination=18.520400,73.856700&travelmode=walking",
+            sentToGoogleMaps(),
+        )
+        assertNull("walking back doesn't start a ride", shadowOf(compose.activity).nextStartedService)
+
+        app.savedTrips.save(Trip("Home", listOf(Stop("id-1", "a"))))
+        compose.waitForIdle()
+        compose.onNodeWithText("My bike").assertIsDisplayed()
+        compose.onNodeWithText("Home").assertIsDisplayed()
+        compose.onNodeWithText("Edit").assertIsDisplayed()
+        assertTrue(
+            "My bike is the first button in the row of saved places",
+            compose.onNodeWithText("My bike").getUnclippedBoundsInRoot().left <
+                compose.onNodeWithText("Home").getUnclippedBoundsInRoot().left,
+        )
+
+        app.dash.watch(Watcher.BikeTab, true)
+        shadowOf(Looper.getMainLooper()).idle()
+        val gatt = shadowOf(bike).bluetoothGatts.last()
+        BikeGatt.services().forEach(shadowOf(gatt)::addDiscoverableService)
+        BikeGatt.onItsOwnThread {
+            shadowOf(gatt).gattCallback.onConnectionStateChange(gatt, BluetoothGatt.GATT_SUCCESS, BluetoothProfile.STATE_CONNECTED)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        compose.waitForIdle()
+        assertEquals(DashState.Connected, app.dash.state.value)
+        assertFalse("hidden while the bike is connected", isThere("My bike"))
+        compose.onNodeWithText("Home").assertIsDisplayed()
+        compose.onNodeWithText("Edit").assertIsDisplayed()
+
+        app.dash.watch(Watcher.BikeTab, false)
+        BikeGatt.onItsOwnThread {
+            shadowOf(gatt).gattCallback.onConnectionStateChange(gatt, BluetoothGatt.GATT_SUCCESS, BluetoothProfile.STATE_DISCONNECTED)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        compose.waitForIdle()
+        compose.onNodeWithText("My bike").assertIsDisplayed()
     }
 }

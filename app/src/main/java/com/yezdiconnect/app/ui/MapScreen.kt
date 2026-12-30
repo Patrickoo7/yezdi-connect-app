@@ -62,15 +62,18 @@ import androidx.core.location.LocationManagerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yezdiconnect.app.R
 import com.yezdiconnect.app.YezdiApp
+import com.yezdiconnect.app.dash.DashState
 import com.yezdiconnect.app.map.Place
 import com.yezdiconnect.app.map.Plan
 import com.yezdiconnect.app.map.RoutePlanner
 import com.yezdiconnect.app.map.Trip
 import com.yezdiconnect.app.map.googleMapsAlong
+import com.yezdiconnect.app.map.googleMapsOnFoot
 import com.yezdiconnect.app.map.googleMapsTo
 import com.yezdiconnect.app.nav.NavigationState
 import com.yezdiconnect.app.nav.PhoneNotificationListener
 import com.yezdiconnect.app.rides.RideTrackingService
+import com.yezdiconnect.app.rides.Seen
 
 private const val DOUBLE_TAP_MS = 1_000L
 
@@ -103,6 +106,8 @@ fun MapScreen(app: YezdiApp) {
     val plan = planned
     val hasKey = app.mapKey.value.collectAsStateWithLifecycle().value != null
     val trips by app.savedTrips.trips.collectAsStateWithLifecycle()
+    val dashState by app.dash.state.collectAsStateWithLifecycle()
+    val parked = app.parkedBike.place.collectAsStateWithLifecycle().value.takeIf { dashState != DashState.Connected }
     var editPlaces by rememberSaveable { mutableStateOf(false) }
     val followed = app.followedRide.collectAsStateWithLifecycle().value.takeIf { plan == null }
 
@@ -150,9 +155,11 @@ fun MapScreen(app: YezdiApp) {
         } else {
             // Google only gives bike routes to an app with a key. Without one, its own app does everything.
             NavigateBar(app.routePlanner, suggested, onGo = { if (hasKey) app.routePlanner.find(it) else navigate(googleMapsTo(it)) })
-            if (plan == null && trips.isNotEmpty()) {
+            if (plan == null && (parked != null || trips.isNotEmpty())) {
                 SavedRow(
                     trips,
+                    parked,
+                    onBike = { context.openGoogleMaps(googleMapsOnFoot(it.lat, it.lng)) },
                     onGo = { if (hasKey) app.routePlanner.start(it) else navigate(googleMapsAlong(it.stops)) },
                     onEdit = { editPlaces = true },
                 )
@@ -280,18 +287,24 @@ fun Context.openGoogleMaps(link: Uri?) {
     }
 }
 
-/** The rider's places and trips, each one tap away. */
+/** The parked bike (on foot) and the rider's places and trips, each one tap away. */
 @Composable
-private fun SavedRow(trips: List<Trip>, onGo: (Trip) -> Unit, onEdit: () -> Unit) {
+private fun SavedRow(trips: List<Trip>, parked: Seen?, onBike: (Seen) -> Unit, onGo: (Trip) -> Unit, onEdit: () -> Unit) {
     val focus = LocalFocusManager.current
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+        if (parked != null) {
+            MapButton(stringResource(R.string.my_bike)) {
+                focus.clearFocus() // puts the keyboard away
+                onBike(parked)
+            }
+        }
         for (trip in trips) {
             MapButton(trip.name) {
                 focus.clearFocus() // puts the keyboard away
                 onGo(trip)
             }
         }
-        MapButton(stringResource(R.string.places_edit), YezdiColors.Muted, onEdit)
+        if (trips.isNotEmpty()) MapButton(stringResource(R.string.places_edit), YezdiColors.Muted, onEdit)
     }
 }
 

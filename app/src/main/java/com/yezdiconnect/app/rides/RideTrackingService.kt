@@ -37,8 +37,13 @@ class RideTrackingService : LifecycleService() {
 
     private var signalWatch: Job? = null
     private var parkedWatch: Job? = null
+    private var dashWatch: Job? = null
     private var lastStartId = 0
     private var comparedAt = 0L
+
+    private fun rememberParked() {
+        recorder.parked?.let(app.parkedBike::at)
+    }
 
     private val listener = LocationListenerCompat { l ->
         signalWatch?.cancel()
@@ -73,8 +78,10 @@ class RideTrackingService : LifecycleService() {
         when (intent?.action) {
             ACTION_STOP -> {
                 parkedWatch?.cancel()
+                dashWatch?.cancel()
                 app.diag.log("RIDE", "Ride recording stopped")
                 lifecycleScope.launch {
+                    rememberParked()
                     if (!recorder.stop(System.currentTimeMillis())) {
                         Toast.makeText(this@RideTrackingService, R.string.ride_too_short, Toast.LENGTH_LONG).show()
                     }
@@ -98,6 +105,14 @@ class RideTrackingService : LifecycleService() {
         // The phone's own GPS, about once a second. With Google's fused location, asked for the same, the speed stood still
         // for 5 s and more on a Galaxy M31. No minimum time or distance: every fix counts, and standing still must report 0.
         gps.requestLocationUpdates(LocationManager.GPS_PROVIDER, 0L, 0f, listener, mainLooper)
+        dashWatch?.cancel()
+        dashWatch = lifecycleScope.launch {
+            var wasConnected = app.dash.state.value == DashState.Connected
+            app.dash.state.collect { state ->
+                if (wasConnected && state != DashState.Connected && recorder.live.value != null) rememberParked()
+                wasConnected = state == DashState.Connected
+            }
+        }
         parkedWatch?.cancel()
         parkedWatch = if (endsByItself) lifecycleScope.launch { watchParked() } else null
     }
@@ -111,9 +126,11 @@ class RideTrackingService : LifecycleService() {
             val since = recorder.rode?.time ?: live.startedAt
             if (System.currentTimeMillis() - since >= PARKED_MS) {
                 val stopId = lastStartId
+                dashWatch?.cancel()
                 app.diag.log("RIDE", "Ride ended by itself: not on the bike for 30 minutes")
                 // Run outside parkedWatch so a new start while this one is saving doesn't cancel the save.
                 lifecycleScope.launch {
+                    rememberParked()
                     recorder.stopParked()
                     stopSelf(stopId) // a ride started while this one was saving keeps the service
                 }
