@@ -20,12 +20,11 @@ class ParkedBike(context: Context) {
         _place.value = seen
     }
 
-    /** Takes the last stored point only if a ride was cut off, or no place is known yet. */
+    /** Takes the last point on the bike if a ride was cut off, or no place is known yet, but never an older one than the known place. */
     suspend fun fromRides(dao: RideDao, cutOff: Boolean) {
         if (!cutOff && _place.value != null) return
-        val last = dao.lastPoint() ?: return
-        if (!cutOff && _place.value != null) return
-        at(Seen(last.time, last.lat, last.lng))
+        val last = dao.lastRiddenPoint() ?: return
+        if (last.time > (_place.value?.time ?: 0)) at(Seen(last.time, last.lat, last.lng))
     }
 
     private fun read(): Seen? {

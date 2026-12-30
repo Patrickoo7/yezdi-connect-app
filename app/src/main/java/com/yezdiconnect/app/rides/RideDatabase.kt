@@ -26,9 +26,9 @@ interface RideDao {
     @Query("DELETE FROM rides WHERE id = :id") suspend fun delete(id: Long)
     /** Rides never saved: left open, or closed with no distance by version 0.4.0. Includes the ride being recorded. */
     @Query("SELECT * FROM rides WHERE endedAt IS NULL OR distanceMeters = 0") suspend fun unfinished(): List<Ride>
-    /** Last GPS point of the newest finished ride, for finding where the bike was left. */
-    @Query("SELECT p.* FROM ride_points p JOIN rides r ON r.id = p.rideId WHERE r.endedAt IS NOT NULL ORDER BY p.time DESC LIMIT 1")
-    suspend fun lastPoint(): RidePoint?
+    /** The newest point of all finished ones at 10 km/h or more, for finding where the bike was left. Slower ones can be from walking. */
+    @Query("SELECT p.* FROM ride_points p JOIN rides r ON r.id = p.rideId WHERE r.endedAt IS NOT NULL AND p.speedKmh >= 10 ORDER BY p.time DESC LIMIT 1")
+    suspend fun lastRiddenPoint(): RidePoint?
 
     @Insert suspend fun insertFillUp(fillUp: FillUp): Long
     @Query("SELECT * FROM fill_ups ORDER BY odometerKm DESC") fun fillUps(): Flow<List<FillUp>>

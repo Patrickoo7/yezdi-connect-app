@@ -107,4 +107,20 @@ class ParkedBikeTest {
             Locale.setDefault(before)
         }
     }
+
+    @Test fun `the walk after parking doesn't move the bike`() = runBlocking {
+        val id = insertRide(startedAt = 10_000L, endedAt = null, lastLat = 18.5250, lastLng = 73.8600, lastTime = 50_000L)
+        dao.insertPoint(RidePoint(rideId = id, time = 400_000L, lat = 18.5280, lng = 73.8600, speedKmh = 5.0, accuracyMeters = 5f))
+        val cutOff = recorder.recoverUnfinished()
+
+        val bike = ParkedBike(app)
+        bike.fromRides(dao, cutOff = cutOff)
+        assertEquals("the last point on the bike", Seen(50_000L, 18.5250, 73.8600), bike.place.value)
+
+        // What the bike's Bluetooth said when it went is newer, and closer.
+        val known = Seen(55_000L, 18.5252, 73.8601)
+        bike.at(known)
+        bike.fromRides(dao, cutOff = true)
+        assertEquals(known, bike.place.value)
+    }
 }
