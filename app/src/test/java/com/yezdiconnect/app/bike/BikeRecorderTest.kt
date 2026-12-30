@@ -155,7 +155,7 @@ class BikeRecorderTest {
         await("8430 change ends wait") { recorder.waitingSince.value == null }
 
         // Handlebar button message on 8480 ends the wait.
-        recorder.mark("Handlebar buttons")
+        recorder.mark("Handlebar buttons", buttons = true)
         assertNotNull(recorder.waitingSince.value)
         bikeNotifies(gatt, 0x8480, "01 00")
         await("8480 message ends wait") { recorder.waitingSince.value == null }
@@ -220,5 +220,22 @@ class BikeRecorderTest {
         bikeNotifies(gatt, 0x8410, "20 00")
         await("still records notifications") { "NOTIFY 8410  20 00" in file.readText() }
         assertNull(recorder.waitingSince.value)
+    }
+
+    // The riding mode is switched with buttons too, and the bike tells the new one only every 100 seconds.
+    @Test fun `a pressed button is no answer to the step Rain mode`() {
+        BikeGatt.values["8430"] = "05 00 01"
+        BikeGatt.values["8480"] = "00 00"
+        val gatt = connectRecorder()
+        await("initial wait ends") { recorder.waitingSince.value == null }
+
+        recorder.mark("Rain mode")
+        bikeNotifies(gatt, 0x8480, "01 00")
+        BikeGatt.values["8480"] = "01 00"
+        waitForReads("8480", 2)
+        assertNotNull("a button says nothing about the mode", recorder.waitingSince.value)
+
+        BikeGatt.values["8430"] = "05 00 02"
+        await("the new mode ends the wait") { recorder.waitingSince.value == null }
     }
 }

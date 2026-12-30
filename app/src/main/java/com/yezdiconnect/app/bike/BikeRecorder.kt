@@ -99,6 +99,8 @@ class BikeRecorder(
     private val readyRound = HashSet<UUID>()
     private var primed = false
     private var real8430 = false
+    /** Whether the current step is about the buttons. In the others they only switch what the bike tells much later. */
+    private var buttonStep = false
     @Volatile private var dirty = false
     @Volatile private var generation = 0L
     private var pairingRequested = false
@@ -126,13 +128,14 @@ class BikeRecorder(
         job = scope.launch(Dispatchers.IO) { record(device, name, gen) }
     }
 
-    /** Adds a rider marker ("Rain mode", …) to the recording and waits for the bike's answer. */
-    fun mark(label: String) {
+    /** Adds a rider marker ("Rain mode", …) to the recording and waits for the bike's answer. Pressed [buttons] are one only for their own step. */
+    fun mark(label: String, buttons: Boolean = false) {
         val st = _state.value as? RecorderState.Recording ?: return
         val now = System.currentTimeMillis()
         synchronized(lock) {
             writer?.marker(label, now)
             primed = true
+            buttonStep = buttons
             _waitingSince.value = now
         }
         val secs = (now - st.startedAt) / 1000
@@ -363,8 +366,9 @@ class BikeRecorder(
         }
     }
 
-    /** Bytes whose change counts as an answer from the bike: 8430 without fuel, first five bytes of 8460, 8450, 8480 (also messages), 8610. */
+    /** Bytes whose change counts as an answer from the bike: 8430 without fuel, first five bytes of 8460, 8450, 8610, and in the step for the buttons 8480 (also messages). */
     private fun watchedPart(uuid: UUID, value: ByteArray, message: Boolean): List<Byte>? = when {
+        uuid == BUTTONS && !buttonStep -> null
         message -> if (uuid == BUTTONS) value.toList() else null
         uuid == BikeUuids.FUEL_AND_GEAR -> value.drop(1)
         uuid == BikeUuids.LAMPS -> value.take(5)

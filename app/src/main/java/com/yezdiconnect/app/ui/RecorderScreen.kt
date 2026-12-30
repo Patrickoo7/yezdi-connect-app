@@ -227,10 +227,10 @@ private fun RecordingStatus(
 
 /** Big buttons (usable with gloves) that add a marker to the recording. */
 @Composable
-private fun MarkerGrid(onMark: (String) -> Unit) {
+private fun MarkerGrid(onMark: (label: String, buttons: Boolean) -> Unit) {
     SectionLabel(stringResource(R.string.rec_markers))
     val labels = MARKERS.map { stringResource(it) }
-    ButtonGrid(labels) { onMark(labels[it]) }
+    ButtonGrid(labels) { onMark(labels[it], MARKERS[it] == R.string.mark_buttons) }
 }
 
 @Composable
