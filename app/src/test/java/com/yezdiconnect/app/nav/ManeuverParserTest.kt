@@ -133,4 +133,53 @@ class ManeuverParserTest {
             assertNull(summary, ManeuverParser.parse("Turn right", summary)!!.distance)
         }
     }
+
+    @Test fun `said only trusts Google's turn words at the start, never road names`() {
+        for (nothing in listOf("Head Post Office Rd", "Rotary Club Rd", "NH 48", "towards MG Rd", "MG Road, turn left", "Emerge Avenue", "Bear Creek Rd", "Roundabout Rd", "", null)) {
+            assertNull("$nothing", ManeuverParser.said(nothing))
+        }
+        val spoken = mapOf(
+            "Stay on NH 48" to ManeuverType.STRAIGHT,
+            "Head southeast" to ManeuverType.STRAIGHT,
+            "Head north on MG Road" to ManeuverType.STRAIGHT,
+            "Head N" to ManeuverType.STRAIGHT,
+            "Continue towards Mysuru" to ManeuverType.STRAIGHT,
+            "Go straight" to ManeuverType.STRAIGHT,
+            "Turn left onto MG Road" to ManeuverType.TURN_LEFT,
+            "Turn right" to ManeuverType.TURN_RIGHT,
+            "Slight left onto NH 48" to ManeuverType.SLIGHT_LEFT,
+            "Bear left" to ManeuverType.SLIGHT_LEFT,
+            "Slight right" to ManeuverType.SLIGHT_RIGHT,
+            "Bear right" to ManeuverType.SLIGHT_RIGHT,
+            "Sharp left" to ManeuverType.SHARP_LEFT,
+            "Turn sharp right" to ManeuverType.SHARP_RIGHT,
+            "Keep left" to ManeuverType.KEEP_LEFT,
+            "Stay left" to ManeuverType.KEEP_LEFT,
+            "Keep right to stay on Outer Ring Road" to ManeuverType.KEEP_RIGHT,
+            "Stay right" to ManeuverType.KEEP_RIGHT,
+            "Make a U-turn" to ManeuverType.U_TURN,
+            "At the roundabout, take the 2nd exit onto Hosur Road" to ManeuverType.ROUNDABOUT,
+            "Enter the roundabout" to ManeuverType.ROUNDABOUT,
+            "Exit the roundabout onto NH 48" to ManeuverType.ROUNDABOUT,
+            "Merge onto NH 48" to ManeuverType.MERGE,
+            "You have arrived" to ManeuverType.DESTINATION,
+            "Your destination is on the left" to ManeuverType.DESTINATION,
+            "Arrive at MG Road" to ManeuverType.DESTINATION,
+        )
+        for ((text, type) in spoken) {
+            assertEquals(text, type, ManeuverParser.said(text))
+        }
+    }
+
+    @Test fun `with a picture, road names give unknown and a trip summary suffices without distance`() {
+        assertEquals(ManeuverType.UNKNOWN, ManeuverParser.parse("300 m", "Head Post Office Rd", null, "5 min · 2.0 km · 9:15 pm ETA", picture = true)!!.type)
+        assertEquals(ManeuverType.UNKNOWN, ManeuverParser.parse("300 m", "Rotary Club Rd", null, "5 min · 2.0 km · 9:15 pm ETA", picture = true)!!.type)
+        val noDist = ManeuverParser.parse("", "towards MG Rd", null, "21 min · 8.6 km · 9:15 pm ETA", picture = true)!!
+        assertEquals(ManeuverType.UNKNOWN, noDist.type)
+        assertNull(noDist.distance)
+        assertEquals(8_600.0, noDist.remaining!!.meters, 0.001)
+        assertEquals("towards MG Rd", noDist.instruction)
+        assertNull(ManeuverParser.parse("Starting navigation…", null, null, null, picture = true))
+        assertNull(ManeuverParser.parse("Rerouting…", null, null, null, picture = true))
+    }
 }

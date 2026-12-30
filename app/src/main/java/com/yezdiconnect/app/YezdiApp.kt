@@ -13,6 +13,7 @@ import com.yezdiconnect.app.map.MapKey
 import com.yezdiconnect.app.map.RoutePlanner
 import com.yezdiconnect.app.map.SavedTrips
 import com.yezdiconnect.app.map.currentPosition
+import com.yezdiconnect.app.nav.TurnPictures
 import com.yezdiconnect.app.obd.FillUpEntry
 import com.yezdiconnect.app.obd.FuelEconomy
 import com.yezdiconnect.app.obd.ObdManager
@@ -45,6 +46,7 @@ class YezdiApp : Application() {
     val mapKey by lazy { MapKey(this) }
     val savedTrips by lazy { SavedTrips(this) }
     val parkedBike by lazy { ParkedBike(this) }
+    val turnPictures by lazy { TurnPictures(this) }
 
     /** An old ride that the rider follows on the map. */
     val followedRide = MutableStateFlow<OldRide?>(null)

@@ -4,6 +4,8 @@ import android.Manifest
 import android.app.Notification
 import android.app.PendingIntent
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.drawable.Icon
 import android.location.Location
 import android.location.LocationManager
@@ -240,5 +242,30 @@ class PhoneNotificationListenerTest {
         assertEquals(15_400, app.routePlanner.line.value!!.meters)
         service.onNotificationRemoved(posted(PhoneNotificationListener.GOOGLE_MAPS, turn))
         assertNull(app.routePlanner.line.value)
+    }
+
+    @Test fun `a friend's photo is never kept`() {
+        val photo = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+        val exit = PendingIntent.getBroadcast(app, 0, Intent("exit"), PendingIntent.FLAG_IMMUTABLE)
+
+        // Without category navigation, even with an exit button and a large icon.
+        val noCategory = Notification.Builder(app, "c").setContentTitle("350 m").setContentText("Turn left onto MG Road")
+            .setOngoing(true).setLargeIcon(Icon.createWithBitmap(photo))
+            .addAction(Notification.Action.Builder(null as Icon?, "Exit navigation", exit).build()).build()
+        service.onNotificationPosted(posted(PhoneNotificationListener.GOOGLE_MAPS, noCategory))
+        assertTrue(app.turnPictures.all().isEmpty())
+
+        // With category navigation, but without the exit button.
+        val noExit = Notification.Builder(app, "c").setContentTitle("350 m").setContentText("Turn left onto MG Road")
+            .setCategory(Notification.CATEGORY_NAVIGATION).setOngoing(true).setLargeIcon(Icon.createWithBitmap(photo))
+            .addAction(Notification.Action.Builder(null as Icon?, "Stop sharing", exit).build()).build()
+        service.onNotificationPosted(posted(PhoneNotificationListener.GOOGLE_MAPS, noExit))
+        assertTrue(app.turnPictures.all().isEmpty())
+
+        // A friend's shared trip with a profile photo.
+        val shared = Notification.Builder(app, "c").setContentTitle("Asha Rao").setContentText("4.5 km away")
+            .setOngoing(true).setLargeIcon(Icon.createWithBitmap(photo)).build()
+        service.onNotificationPosted(posted(PhoneNotificationListener.GOOGLE_MAPS, shared))
+        assertTrue(app.turnPictures.all().isEmpty())
     }
 }

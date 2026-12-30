@@ -42,10 +42,39 @@ object ManeuverParser {
     ).map { (pattern, type) -> Regex(pattern, RegexOption.IGNORE_CASE) to type }
 
     /**
+     * Only Google's own turn words, and only at the start of the text: names of roads and places
+     * contain the same words ("Head Post Office Rd", "Rotary Club Rd").
+     */
+    private val saidRules: List<Pair<Regex, ManeuverType>> = listOf(
+        """^(?:make\s+a\s+)?u-?turn\b""" to ManeuverType.U_TURN,
+        """^(?:at|enter|exit)\s+(?:the\s+)?roundabout\b""" to ManeuverType.ROUNDABOUT,
+        """^(?:you\s+have\s+arrived|your\s+destination|arriv(?:e|ed|ing))\b""" to ManeuverType.DESTINATION,
+        """^(?:turn\s+)?sharp\s+left\b""" to ManeuverType.SHARP_LEFT,
+        """^(?:turn\s+)?sharp\s+right\b""" to ManeuverType.SHARP_RIGHT,
+        """^(?:(?:turn\s+)?slight|bear)\s+left\b""" to ManeuverType.SLIGHT_LEFT,
+        """^(?:(?:turn\s+)?slight|bear)\s+right\b""" to ManeuverType.SLIGHT_RIGHT,
+        """^(?:keep|stay)\s+left\b""" to ManeuverType.KEEP_LEFT,
+        """^(?:keep|stay)\s+right\b""" to ManeuverType.KEEP_RIGHT,
+        """^merge\b""" to ManeuverType.MERGE,
+        """^turn\s+left\b""" to ManeuverType.TURN_LEFT,
+        """^turn\s+right\b""" to ManeuverType.TURN_RIGHT,
+        """^head\s+(?:north(?:[\s-]?(?:east|west))?|south(?:[\s-]?(?:east|west))?|east|west|ne|nw|se|sw|n|s|e|w)\b""" to ManeuverType.STRAIGHT,
+        """^(?:stay\s+on|continue|go\s+straight)\b""" to ManeuverType.STRAIGHT,
+    ).map { (pattern, type) -> Regex(pattern, RegexOption.IGNORE_CASE) to type }
+
+    /** The turn in Google's own words at the start of [text], or null when [text] is only a road or place name. */
+    fun said(text: String?): ManeuverType? {
+        val line = text?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return saidRules.firstOrNull { (r, _) -> r.containsMatchIn(line) }?.second
+    }
+
+    /**
      * @param lines the notification's text fields (title, text, big text, sub text), any may be null.
+     * @param picture when the notification carries a turn arrow icon, only [said] is trusted for the type
+     *   and a trip summary suffices even when the step has no distance yet.
      * @return null when no line looks like a navigation step.
      */
-    fun parse(vararg lines: String?): Maneuver? {
+    fun parse(vararg lines: String?, picture: Boolean = false): Maneuver? {
         val texts = lines.filterNotNull().map { it.trim() }.filter { it.isNotEmpty() }
         if (texts.isEmpty()) return null
 
@@ -53,11 +82,19 @@ object ManeuverParser {
         val (trip, step) = texts.partition(tripSummaryRegex::containsMatchIn)
         val distance = step.firstNotNullOfOrNull(::parseDistance)
 
-        val instruction = texts.firstOrNull { line -> typeRules.any { (r, _) -> r.containsMatchIn(line) } }
-        val type = instruction?.let { line -> typeRules.first { (r, _) -> r.containsMatchIn(line) }.second }
-            ?: ManeuverType.UNKNOWN
+        val instruction: String?
+        val type: ManeuverType
+        if (picture) {
+            val spoken = step.firstNotNullOfOrNull { line -> said(line)?.let { line to it } }
+            instruction = spoken?.first
+            type = spoken?.second ?: ManeuverType.UNKNOWN
+        } else {
+            instruction = texts.firstOrNull { line -> typeRules.any { (r, _) -> r.containsMatchIn(line) } }
+            type = instruction?.let { line -> typeRules.first { (r, _) -> r.containsMatchIn(line) }.second }
+                ?: ManeuverType.UNKNOWN
+        }
 
-        if (distance == null && instruction == null) return null
+        if (distance == null && instruction == null && !(picture && trip.isNotEmpty())) return null
 
         return Maneuver(
             type = type,

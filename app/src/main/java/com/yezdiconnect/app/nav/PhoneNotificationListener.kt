@@ -81,7 +81,20 @@ class PhoneNotificationListener : NotificationListenerService() {
     private fun onMapsNotification(sbn: StatusBarNotification, n: Notification) {
         val lines = texts(n)
         val ongoing = n.flags and Notification.FLAG_ONGOING_EVENT != 0
-        val maneuver = if (ongoing) ManeuverParser.parse(*lines.toTypedArray()) else null
+        val exit = exitButton(n)
+        // Shared trips can carry a friend's photo, so only read the icon on a real turn-by-turn navigation notification.
+        val picture = if (ongoing && n.category == Notification.CATEGORY_NAVIGATION && exit != null) {
+            runCatching { n.getLargeIcon()?.loadDrawable(this)?.let(::pictureOf) }.getOrNull()
+        } else {
+            null
+        }
+        val parsed = if (ongoing) ManeuverParser.parse(*lines.toTypedArray(), picture = picture != null) else null
+        val maneuver = if (picture != null && parsed != null) {
+            val said = parsed.type.takeUnless { it == ManeuverType.UNKNOWN }
+            parsed.copy(type = app.turnPictures.type(picture, said) ?: ManeuverType.UNKNOWN)
+        } else {
+            parsed
+        }
         // "Arriving at 10:42" under a friend's name reads as a destination, so that alone proves no navigation.
         if (maneuver?.distance != null && maneuver.type != ManeuverType.DESTINATION && maneuver.type != ManeuverType.UNKNOWN) turnKey = sbn.key
         val navigation = n.category == Notification.CATEGORY_NAVIGATION || sbn.key == turnKey
@@ -91,7 +104,7 @@ class PhoneNotificationListener : NotificationListenerService() {
         // (e.g. a "Rerouting…" update without a turn). A friend's shared trip can read like a turn too.
         if (!navigation || maneuver == null && sbn.key != navKey) return
         navKey = sbn.key
-        NavigationState.update(maneuver, active = true, exit = exitButton(n), words = lines.firstOrNull { !it.isNullOrBlank() }.orEmpty())
+        NavigationState.update(maneuver, active = true, exit = exit, words = lines.firstOrNull { !it.isNullOrBlank() }.orEmpty())
         maneuver?.remaining?.let { app.routePlanner.remaining(it.meters) }
         if (maneuver != null && NavigationState.comeBack()) comeBack()
         // Google Maps reposts the notification often; only send real changes to the dash.

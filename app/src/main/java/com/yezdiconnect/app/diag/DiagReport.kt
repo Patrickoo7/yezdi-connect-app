@@ -48,6 +48,12 @@ object DiagReport {
         appendLine("  Saved adapter: ${app.obd.savedAdapter?.let { "${it.name} (${it.address}, ${if (it.ble) "BLE" else "classic"})" } ?: "none"}")
         appendLine()
         appendLine("Bike recorder:  ${app.bikeRecorder.state.value.javaClass.simpleName}")
+        val pictures = app.turnPictures.all()
+        if (pictures.isNotEmpty()) {
+            appendLine()
+            appendLine("--- turn pictures (${pictures.size}) ---")
+            pictures.forEach { (picture, turn) -> appendLine("$turn $picture") }
+        }
         val transcript = app.obd.lastConnectTranscript
         if (transcript.isNotEmpty()) {
             appendLine()

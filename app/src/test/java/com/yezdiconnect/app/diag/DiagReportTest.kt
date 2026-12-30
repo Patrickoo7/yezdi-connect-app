@@ -58,4 +58,20 @@ class DiagReportTest {
             assertFalse("parked place leaked \"$secret\" into:\n$report", report.contains(secret))
         }
     }
+
+    @Test fun `turn pictures and their turns are listed in the diagnostics, one per line`() {
+        val app = ApplicationProvider.getApplicationContext<YezdiApp>()
+        val known = "A".repeat(192)
+        val unknown = "B".repeat(192)
+        val skipped = "C".repeat(192)
+        app.turnPictures.type(known, ManeuverType.TURN_LEFT)
+        app.turnPictures.type(unknown, null)
+        app.turnPictures.teach(skipped, null)
+
+        val report = DiagReport.build(app)
+        val lines = report.lines()
+        assertTrue(report, lines.any { it == "TURN_LEFT $known" })
+        assertTrue(report, lines.any { it == "? $unknown" })
+        assertTrue(report, lines.any { it == "- $skipped" })
+    }
 }
