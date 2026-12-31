@@ -71,6 +71,10 @@ it as possible (`nav/RideScreens.kt` decides, `ui/TurnView.kt` draws):
 - **White means later, yellow means now.** The lit edge is seen without looking at the phone.
 - **Black counts, not only dark:** on this screen, black dots are switched off. At rest the phone gives
   off less than half a percent of the light of a white screen, and a test watches that.
+- **One map at a time.** Google Maps has to be in memory while it guides, with a map of its own. The app's
+  map takes more memory than the rest of the app, so it goes when Google Maps opens, and a tap loads it
+  anew. That takes a few seconds and needs the network. When the app comes back, it decides what to show
+  before anything is loaded. Outside a navigation the map stays for 5 minutes after the app was left.
 - **Nothing moves.** No fading, no countdown: each would draw 60 pictures a second. For the same reason
   the rev strip jumps from value to value.
 - **All sizes are fixed** (distance 80 dp, road 32, rest of the trip 20, hint 18; at rest 44 and 18). They

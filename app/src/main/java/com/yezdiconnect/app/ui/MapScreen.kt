@@ -127,6 +127,9 @@ fun MapScreen(app: YezdiApp, liveMap: KeptMap = rememberMap(), wish: MapWish = r
         if (app.rideRecorder.live.value == null && Permissions.hasLocation(context) && locationOn()) {
             RideTrackingService.start(context, endsByItself = true)
         }
+        // Google Maps has a map of its own. The phone comes back with the next turn, so ours isn't needed in memory any more.
+        wish.forget()
+        liveMap.done = !wish.keepsMap
         context.openGoogleMaps(link)
     }
     val navigate = { link: Uri ->

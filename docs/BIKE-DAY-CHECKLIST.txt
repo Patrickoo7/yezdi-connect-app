@@ -51,8 +51,8 @@ A. BEFORE YOU GO  (at home, on Wi-Fi)
        b) Map tab -> type three letters of a nearby place -> pick a
           suggestion -> choose "Fastest" or "Saves fuel" -> "Start". Google
           Maps opens for a few seconds, then our app should come back by
-          itself, with your way in blue and the next turn. Walk or ride a
-          little, then tap "End".
+          itself and show the next turn. Tap it once: the map loads, with
+          your way in blue. Walk or ride a little, then tap "End".
        c) (optional) In the same card: "Save" and name it, for example
           Home. A Home button appears under the search bar. "Add a stop"
           makes it a trip.
@@ -85,8 +85,8 @@ B. AT THE BIKE  (in this order)
 [ ] 5. Ride there with the map (about 10 minutes): Map tab -> type a place
        you know, with a few turns in town and a big road on the way. Pick a
        suggestion, tap "Start" (the recording starts by itself; Google Maps
-       opens for a few seconds, then our app comes back). Then tap "Keep the
-       map" (if the phone is dark already, tap it once first).
+       opens for a few seconds, then our app comes back and shows the next
+       turn). Tap the phone once, the map loads, then tap "Keep the map".
 
 [ ] 6. Ride: the dash should show the turns, the time and your signal bars. A
        new kind of turn shows only its distance the first time.

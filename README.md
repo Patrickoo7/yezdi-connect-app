@@ -16,7 +16,7 @@ A light, clean Android companion app for Yezdi motorcycles, built on **Google Ma
 - **Navigate**: **Start** begins recording the ride, opens Google Maps for a moment and then lets it
   guide you in the background, in two-wheeler mode and around traffic. The app comes back to the
   front by itself. Between two turns the phone rests, almost black. About 30 seconds before a turn it
-  lights up with a large arrow, and the edge of the screen shines on the side of the turn. A tap brings
+  lights up with a large arrow, and the edge of the screen shines on the side of the turn. A tap loads
   the map with your way, what is left of the trip and **End** for 20 seconds; **Keep the map** makes it
   stay. If the dash isn't connected, the phone doesn't rest.
 - **On the bike's dash**: while Google Maps navigates, the app reads its next turn from the
@@ -42,9 +42,11 @@ A light, clean Android companion app for Yezdi motorcycles, built on **Google Ma
   The numbers come from the **bike's own Bluetooth**, without an adapter: speed and revs every second,
   the others when the bike sends them. The gear shows once the bike has proven to tell it at once.
   Exact economy comes from a fill-up log (full tank to full tank); you can delete the newest one.
-- **Light on the battery**: while the phone rests, nothing draws the map. GPS only looks once a minute
-  when you've been off the bike for 5 minutes, also if you forget to stop a ride. The app asks the bike
-  only while you look at the Bike tab. What a ride used of your phone's battery is in the diagnostics.
+- **Light on memory and battery**: there is only one map in memory at a time. As soon as Google Maps
+  opens, the app's own map goes, and also 5 minutes after you've left the app. While the phone rests,
+  nothing is drawn. GPS only looks once a minute when you've been off the bike for 5 minutes, also if you
+  forget to stop a ride. The app asks the bike only while you look at the Bike tab. What a ride used of
+  your phone's battery is in the diagnostics.
 - **Fault codes** (optional): with a Bluetooth OBD-2 adapter in the bike's diagnostic port, the app
   reads them by itself and describes them in plain English. It then also shows engine temperature
   and an estimate of the fuel economy. It never clears codes or changes anything on the bike.

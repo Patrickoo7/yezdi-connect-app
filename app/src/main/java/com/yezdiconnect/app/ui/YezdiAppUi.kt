@@ -31,6 +31,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -82,6 +83,8 @@ fun YezdiAppUi(app: YezdiApp) {
         val liveMap = rememberMap()
         val wish = rememberMapWish()
         val screen by rideScreen(app, wish)
+        // Two maps in memory are one too many: Google Maps has its own while it guides. A tap loads ours anew.
+        LaunchedEffect(screen) { if (screen != RideScreen.MAP) liveMap.destroy() }
         val dash by app.dash.state.collectAsStateWithLifecycle()
         val turn by NavigationState.maneuver.collectAsStateWithLifecycle()
         val words by NavigationState.words.collectAsStateWithLifecycle()

@@ -44,6 +44,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
 import androidx.core.graphics.Insets
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -62,6 +63,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -361,7 +363,45 @@ class BikeRouteScreenTest {
     private fun screenStaysOn(v: View = compose.activity.window.decorView): Boolean =
         v.keepScreenOn || (v as? ViewGroup)?.let { g -> (0 until g.childCount).any { screenStaysOn(g.getChildAt(it)) } } == true
 
-    @Test fun `after Start I ride with our map, and Google Maps tells the next turn`() {
+    @Test @Config(shadows = [RecordingWebView::class])
+    fun `after Start the app comes back with the next turn, not with a second map`() {
+        app.mapKey.save(KEY)
+        val loads = RecordingWebView.allLoads
+        go("shaniwar wada")
+        waitFor("Start")
+        val map = webView()!!
+        assertEquals("the counter counts", loads + 1, RecordingWebView.allLoads)
+        compose.onNodeWithText("Start").performClick()
+        sentToGoogleMaps()
+        assertFalse("still on the screen", shadowOf(map).wasDestroyCalled())
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        assertTrue("Google Maps needs the memory now", shadowOf(map).wasDestroyCalled())
+        googleMapsSays("2.4 km", "Turn left onto MG Road")
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.waitForIdle()
+        assertEquals("not even for a moment", loads + 1, RecordingWebView.allLoads)
+        compose.onNodeWithText("Tap for the map", substring = true).assertIsDisplayed()
+        assertNull(webView())
+    }
+
+    @Test fun `who keeps the map finds it after Start as it was`() {
+        app.getSharedPreferences("map", 0).edit().putBoolean("keepMap", true).commit()
+        app.mapKey.save(KEY)
+        go("shaniwar wada")
+        waitFor("Start")
+        val map = webView()!!
+        compose.onNodeWithText("Start").performClick()
+        sentToGoogleMaps()
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        googleMapsSays("2.4 km", "Turn left onto MG Road")
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.waitForIdle()
+        assertSame(map, webView())
+        assertFalse(shadowOf(map).wasDestroyCalled())
+        shows("Rest between turns")
+    }
+
+    @Test fun `after Start and a tap I ride with our map, and Google Maps tells the next turn`() {
         app.mapKey.save(KEY)
         go("shaniwar wada")
         waitFor("Start")
@@ -371,6 +411,9 @@ class BikeRouteScreenTest {
         compose.onNodeWithText("Start").performClick()
         sentToGoogleMaps()
         googleMapsSays("350 m", "Turn left onto MG Road")
+        tapForTheMap()
+        pageLoaded()
+        compose.waitForIdle()
         shows("350 m", "Turn left onto MG Road", "21 min · 8.6 km · 9:15 pm ETA", "Start ride")
         compose.onNodeWithText("Go").assertDoesNotExist()
         assertEquals("show([[[18.5204,73.8567],[18.56,73.84],[18.58,73.9]]],0,true)", lastScript())
@@ -443,7 +486,7 @@ class BikeRouteScreenTest {
         go("shaniwar wada")
         waitFor("Start")
         compose.onNodeWithText("Start").performClick()
-        shows("Ride with this map?")
+        shows("Ride with this app?")
         compose.onNode(isDialog()).captureRoboImage("build/screenshots/1k-come-back.png")
         assertNull(sentToGoogleMaps())
         compose.onNodeWithText("Allow").performClick()
@@ -474,7 +517,7 @@ class BikeRouteScreenTest {
         compose.onNodeWithText("Go").performClick()
         waitFor("Start")
         compose.onNodeWithText("Start").performClick()
-        shows("Ride with this map?")
+        shows("Ride with this app?")
         compose.onNodeWithText("Allow").performClick()
         compose.waitForIdle()
         assertEquals(listOf(Settings.ACTION_MANAGE_OVERLAY_PERMISSION), tried)

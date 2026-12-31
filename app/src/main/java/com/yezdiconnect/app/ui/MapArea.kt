@@ -34,6 +34,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,19 +45,33 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yezdiconnect.app.R
 import com.yezdiconnect.app.YezdiApp
 import com.yezdiconnect.app.map.MapProblem
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
-/** Google's map in a web view. The live one outlives its screen: loading it anew takes seconds, needs the network and costs one of Google's free openings. */
+/** How long a map stays in memory after the app has gone to the background. */
+private const val AWAY_MS = 5 * 60_000L
+
+/**
+ * Google's map in a web view. The live one outlives its screen: loading it anew takes seconds, needs the network and costs one of
+ * Google's free openings. But it also takes more memory than the rest of the app, so it goes when nobody needs it.
+ */
 class KeptMap {
     private var web: WebView? = null
     private var page: String? = null
     /** Whether the page has failed while no screen showed it. */
     private var failed = false
     var ready by mutableStateOf(false)
-    /** Goes up when Android has closed the page's process. That web view is dead. */
+    private var closing: Job? = null
+    /** Whether nobody needs it any more once the app is in the background. */
+    var done = false
+    /** Goes up when a screen that shows the map needs a new web view, because the old one is dead. */
     var generation by mutableIntStateOf(0)
         private set
     /** Gets the page's console lines, for whichever screen shows the map. */
@@ -71,6 +86,20 @@ class KeptMap {
     }
     /** The screen goes. A failure that comes after that would be lost, and the dead page shown again on the next visit. */
     fun leave() { onConsole = { if (MapProblem.from(it) != null) failed = true } }
+    /** The app has gone to the background. */
+    fun away(scope: CoroutineScope) {
+        if (done) return destroy()
+        closing = scope.launch {
+            delay(AWAY_MS)
+            destroy()
+        }
+    }
+    /** The app is back. Only now is it clear whether it still shows a map, so nothing was loaded for nothing. */
+    fun back() {
+        closing?.cancel()
+        done = false
+        if (web == null) generation++
+    }
     fun processGone() { destroy(); generation++ }
     fun destroy() {
         web?.let { (it.parent as? ViewGroup)?.removeView(it); it.destroy() }
@@ -82,6 +111,11 @@ class KeptMap {
 @Composable
 fun rememberMap(): KeptMap {
     val kept = remember { KeptMap() }
+    val scope = rememberCoroutineScope()
+    LifecycleStartEffect(kept) {
+        kept.back()
+        onStopOrDispose { kept.away(scope) }
+    }
     DisposableEffect(kept) { onDispose { kept.destroy() } }
     return kept
 }

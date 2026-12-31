@@ -34,7 +34,9 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -143,10 +145,13 @@ class TurnViewTest {
         compose.runOnUiThread { NavigationState.update(ManeuverParser.parse("2.4 km", "Turn left onto MG Road"), active = true) }
         compose.waitForIdle()
         assertNull("nothing draws the map", map())
+        assertTrue("Google Maps is in memory already, so ours leaves it", shadowOf(map).wasDestroyCalled())
         compose.onNodeWithText("Setup").assertDoesNotExist()
         compose.onNodeWithText("2.4 km").assertIsDisplayed().performClick()
         compose.waitForIdle()
-        assertEquals("the same map, not loaded anew", map, map())
+        val again = map()!!
+        assertNotSame("a new one", map, again)
+        assertFalse(shadowOf(again).wasDestroyCalled())
         compose.onNodeWithText("Setup").assertIsDisplayed()
         compose.onNodeWithText("End").assertIsDisplayed()
 
@@ -158,6 +163,7 @@ class TurnViewTest {
         compose.mainClock.advanceTimeBy(6_000)
         compose.waitForIdle()
         assertNull(map())
+        assertTrue(shadowOf(again).wasDestroyCalled())
 
         compose.runOnUiThread { NavigationState.update(null) }
         compose.waitForIdle()
@@ -188,8 +194,10 @@ class TurnViewTest {
         compose.onNodeWithText("2.4 km").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Keep the map").performClick()
+        val kept = map()
         compose.mainClock.advanceTimeBy(60_000)
-        assertNotNull(map())
+        assertSame(kept, map())
+        assertFalse(shadowOf(kept!!).wasDestroyCalled())
         assertTrue(app.getSharedPreferences("map", 0).getBoolean("keepMap", false))
         compose.onNodeWithText("Rest between turns").performClick()
         compose.mainClock.advanceTimeBy(21_000)

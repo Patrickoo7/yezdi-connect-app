@@ -55,6 +55,11 @@ class RecordingWebView : ShadowWebView() {
     val calls = mutableListOf<String>()
     var loads = 0
 
+    companion object {
+        /** Of all web views together: Google counts each as an opening of the map. */
+        var allLoads = 0
+    }
+
     @Implementation override fun evaluateJavascript(script: String, callback: ValueCallback<String>?) {
         calls += script
         super.evaluateJavascript(script, callback)
@@ -62,6 +67,7 @@ class RecordingWebView : ShadowWebView() {
 
     @Implementation override fun loadDataWithBaseURL(baseUrl: String?, data: String, mimeType: String?, encoding: String?, historyUrl: String?) {
         loads++
+        allLoads++
         super.loadDataWithBaseURL(baseUrl, data, mimeType, encoding, historyUrl)
     }
 }
@@ -225,6 +231,25 @@ class MapAreaTest {
         assertSame(first, web)
         assertFalse(shadowOf(first).wasDestroyCalled())
         assertEquals(1, (shadowOf(first) as RecordingWebView).loads)
+    }
+
+    @Test fun `a short look at another app keeps the map, after 5 minutes it leaves the memory`() {
+        app.mapKey.save(KEY)
+        open()
+        val first = web
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        compose.mainClock.advanceTimeBy(4 * 60_000)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.mainClock.advanceTimeBy(4 * 60_000)
+        assertSame("the time in the app doesn't count", first, web)
+        assertFalse(shadowOf(first).wasDestroyCalled())
+
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        compose.mainClock.advanceTimeBy(5 * 60_000 + 100)
+        assertTrue(shadowOf(first).wasDestroyCalled())
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        assertNotSame("back again, it loads anew", first, web)
+        assertFalse(shadowOf(web).wasDestroyCalled())
     }
 
     @Test fun `turned sideways it is still the same map`() {

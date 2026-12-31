@@ -27,9 +27,9 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -92,6 +92,12 @@ class MapWish(private val prefs: SharedPreferences, private val scope: Coroutine
         }
     }
 
+    /** The tap on Start isn't a wish for this map. */
+    fun forget() {
+        timer?.cancel()
+        touched = false
+    }
+
     fun keepMap(on: Boolean) {
         keepsMap = on
         prefs.edit().putBoolean("keepMap", on).apply()
@@ -118,26 +124,28 @@ fun rideScreen(app: YezdiApp, wish: MapWish): State<RideScreen> {
     val navigating by NavigationState.active.collectAsStateWithLifecycle()
     val plan by app.routePlanner.plan.collectAsStateWithLifecycle()
     val screens = remember(navigating) { RideScreens() }
+    fun decide() = screens.next(
+        turn = NavigationState.maneuver.value,
+        kmh = app.rideRecorder.live.value?.speedKmh,
+        onDash = app.dash.state.value == DashState.Connected,
+        now = SystemClock.elapsedRealtime(),
+    )
+    // The first decision comes at once. A moment later, a map would already be loading when the app comes back after Start.
+    var decided by remember(screens) { mutableStateOf(decide()) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val usual = !navigating || plan != null || wish.wantsMap
-    val screen = produceState(RideScreen.MAP, usual, screens) {
-        value = RideScreen.MAP
-        if (usual) return@produceState
+    LaunchedEffect(screens, lifecycle) {
+        if (!navigating) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                value = screens.next(
-                    turn = NavigationState.maneuver.value,
-                    kmh = app.rideRecorder.live.value?.speedKmh,
-                    onDash = app.dash.state.value == DashState.Connected,
-                    now = SystemClock.elapsedRealtime(),
-                )
+                decided = decide()
                 delay(1_000)
             }
         }
     }
+    val screen = if (!navigating || plan != null || wish.wantsMap) RideScreen.MAP else decided
     // Shows how long the phone rested, next to what the ride cost.
-    LaunchedEffect(navigating, screen.value) { if (navigating) app.diag.log("VIEW", screen.value.name.lowercase()) }
-    return screen
+    LaunchedEffect(navigating, screen) { if (navigating) app.diag.log("VIEW", screen.name.lowercase()) }
+    return rememberUpdatedState(screen)
 }
 
 /**
