@@ -253,6 +253,15 @@ class RideRecorderTest {
         assertEquals(5, dao.points(id).first().size)
     }
 
+    @Test fun `a ride that ends by itself keeps its last positions`() = runBlocking {
+        recorder.start(time(0))
+        val id = recorder.live.value!!.rideId
+        for (i in 0..4) fix(i, 30.0) // less than a packet
+        assertTrue(recorder.stopParked())
+        assertEquals(5, dao.points(id).first().size)
+        assertEquals(400.0, dao.ride(id)!!.distanceMeters, 2.0)
+    }
+
     @Test fun `with the bike's Bluetooth there, standing counts as riding`() = runBlocking {
         recorder.start(time(0))
         recorder.onLocation(time(0), lat(0), 73.85, 0.0, 5f, bikeKmh = null)
