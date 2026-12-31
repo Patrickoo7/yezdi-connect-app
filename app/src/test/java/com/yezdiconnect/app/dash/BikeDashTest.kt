@@ -382,7 +382,6 @@ class BikeDashTest {
 
     @Test fun `on the way with the map it only listens, so that no open question holds up a turn`() {
         watch(who = Watcher.Ride); bikeAnswers(); pass(3)
-        assertTrue("nobody navigates yet", "8430" in BikeGatt.read)
         dash.showManeuver(left); pass(2)
         fun asked(seconds: Long): List<String> {
             BikeGatt.read.clear()
@@ -397,8 +396,17 @@ class BikeDashTest {
         watch(false); pass(1)
         assertEquals(emptyList<String>(), asked(10))
         dash.clear()
-        assertTrue("arrived", "8430" in asked(3))
+        assertEquals("arrived", emptyList<String>(), asked(3))
         assertEquals(1, connections.size)
+    }
+
+    @Test fun `a ride that nobody looks at asks the bike nothing`() {
+        watch(who = Watcher.Ride); bikeAnswers(); pass(60)
+        assertEquals(emptyList<String>(), BikeGatt.read)
+        says(0x8410, "1B 00")
+        assertEquals("its own messages still count", 27, live!!.speedKmh)
+        watch(); pass(2)
+        assertTrue("the rider looks at the numbers", "8430" in BikeGatt.read)
     }
 
     @Test fun `on the way with the map a message of the bike is followed by one read`() {

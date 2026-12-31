@@ -269,9 +269,9 @@ class BikeDash(
                 if (status == BluetoothGatt.GATT_SUCCESS) link.subscribed += address
                 else if (link.complaints.add(address)) diag.log("BIKE", "${RecordingWriter.shortId(address)} doesn't start: ${GattText.status(status)}")
             }
-            // On the way with the map it only listens: a question that stays open would keep a turn off the dash.
-            // Only when the bike sends a slow message does it read that address once, for the bytes left out.
-            val mayAsk = _wanted.value == null || Watcher.BikeTab in watchers.value
+            // It only asks while the rider looks at the numbers. Otherwise it listens: that costs less, and a question that stays
+            // open would keep a turn off the dash. Only when the bike sends a slow message does it read that address once, for the bytes left out.
+            val mayAsk = Watcher.BikeTab in watchers.value
             // After a pause all of them, so that no old one looks new. Then the gear every second, in case the bike has a new one that fast, and the others in turn.
             val questions = if (!mayAsk) {
                 SLOW.filter { it in link.messages }
