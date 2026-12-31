@@ -7,7 +7,9 @@ import android.bluetooth.BluetoothProfile
 import android.content.Intent
 import android.location.Location
 import android.location.LocationManager
+import android.os.BatteryManager
 import android.os.Looper
+import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.yezdiconnect.app.YezdiApp
@@ -74,8 +76,78 @@ class RideTrackingServiceTest {
     private fun fixAt(timeMs: Long, speedKmh: Int = 30, lat: Double = 18.52, lng: Double = 73.85) = gps.simulateLocation(
         Location(LocationManager.GPS_PROVIDER).apply {
             latitude = lat; longitude = lng; time = timeMs; accuracy = 5f; speed = speedKmh / 3.6f
+            elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos() // an app that asks once a minute gets none sooner
         },
     )
+
+    private val gpsEvery get() = gps.getLocationRequests(LocationManager.GPS_PROVIDER).single().intervalMillis
+
+    @Test fun `off the bike for 5 minutes GPS looks once a minute, and riding brings it back`() {
+        service.onStartCommand(start, 0, 1)
+        settle { live != null }
+        fixAt(System.currentTimeMillis() - 6 * 60_000L, speedKmh = 30)
+        settle { app.rideRecorder.gpsPace.fixes == 1 }
+        assertEquals(0, gpsEvery)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(1))
+        assertEquals(60_000, gpsEvery)
+        fixAt(System.currentTimeMillis(), speedKmh = 5, lat = 18.5210)
+        settle { app.rideRecorder.gpsPace.fixes == 2 }
+        assertEquals("walking", 60_000, gpsEvery)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(1))
+        fixAt(System.currentTimeMillis() + 1_000, speedKmh = 30, lat = 18.5220)
+        settle { app.rideRecorder.gpsPace.fixes == 3 }
+        assertEquals(0, gpsEvery)
+        controller.destroy()
+        assertEquals(0, gps.getLocationUpdateListeners(LocationManager.GPS_PROVIDER).size)
+    }
+
+    @Test fun `the bike's Bluetooth brings GPS back at once`() {
+        shadowOf(app).grantPermissions(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN)
+        val adapter = BluetoothAdapter.getDefaultAdapter()
+        val bike = adapter.getRemoteDevice("00:11:22:33:44:55").also { shadowOf(it).setName("MY YEZDI") }
+        shadowOf(adapter).setBondedDevices(setOf(bike))
+        service.onStartCommand(start, 0, 1)
+        settle { live != null && shadowOf(bike).bluetoothGatts.isNotEmpty() }
+        fixAt(System.currentTimeMillis() - 6 * 60_000L, speedKmh = 30)
+        settle { app.rideRecorder.gpsPace.fixes == 1 }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(1))
+        assertEquals(60_000, gpsEvery)
+
+        // It looks for the bike for 30 seconds, then waits for a minute.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(40))
+        val gatt = shadowOf(bike).bluetoothGatts.last()
+        BikeGatt.services().forEach(shadowOf(gatt)::addDiscoverableService)
+        BikeGatt.onItsOwnThread {
+            shadowOf(gatt).gattCallback.onConnectionStateChange(gatt, BluetoothGatt.GATT_SUCCESS, BluetoothProfile.STATE_CONNECTED)
+        }
+        settle { app.dash.state.value == DashState.Connected }
+        settle { gpsEvery == 0L }
+        assertEquals("without a new position", 1, app.rideRecorder.gpsPace.fixes)
+        controller.destroy()
+    }
+
+    @Test fun `GPS doesn't rest at a long red light`() {
+        service.onStartCommand(start, 0, 1)
+        settle { live != null }
+        fixAt(System.currentTimeMillis() - 4 * 60_000L, speedKmh = 30)
+        settle { app.rideRecorder.gpsPace.fixes == 1 }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(1))
+        assertEquals(0, gpsEvery)
+        controller.destroy()
+    }
+
+    @Test fun `the diagnostics show what a ride costs the phone`() {
+        shadowOf(app.getSystemService(BatteryManager::class.java)).run {
+            setIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY, 83)
+            setIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER, 4_512_300)
+        }
+        service.onStartCommand(start, 0, 1)
+        settle { live != null }
+        assertTrue(app.diag.lines().any { "Ride recording started, battery 83 %, 4512 mAh" in it })
+        service.onStartCommand(stop, 0, 2)
+        settle { live == null }
+        assertTrue(app.diag.lines().any { "Ride recording stopped, battery 83 %, 4512 mAh" in it })
+    }
 
     @Test fun `a normal stop ends the service and says why nothing was kept`() {
         service.onStartCommand(start, 0, 1)
