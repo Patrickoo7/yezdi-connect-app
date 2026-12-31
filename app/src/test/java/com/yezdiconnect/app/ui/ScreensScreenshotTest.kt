@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -15,7 +16,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.yezdiconnect.app.R
 import com.yezdiconnect.app.YezdiApp
-import com.yezdiconnect.app.nav.ManeuverParser
 import com.yezdiconnect.app.nav.NavigationState
 import com.yezdiconnect.app.nav.pictureOf
 import com.yezdiconnect.app.bike.CharacteristicStat
@@ -48,7 +48,6 @@ class ScreensScreenshotTest {
     private fun shot(name: String) = compose.onRoot().captureRoboImage("build/screenshots/$name.png")
 
     @Test fun map() {
-        NavigationState.update(ManeuverParser.parse("350 m", "Turn left onto MG Road"))
         compose.setContent { YezdiAppUi(app) }
         shot("1-map")
     }
@@ -84,7 +83,7 @@ class ScreensScreenshotTest {
         }
         compose.setContent { YezdiAppUi(app) }
         compose.onNodeWithText("Rides").performClick()
-        compose.waitForIdle()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("151.1 km").fetchSemanticsNodes().isNotEmpty() }
         shot("2-rides")
     }
 

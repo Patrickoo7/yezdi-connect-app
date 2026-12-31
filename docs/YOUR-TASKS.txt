@@ -1,16 +1,16 @@
 YEZDI CONNECT - YOUR TASKS
 ==========================
 
-Open now: task 1 (about 30 minutes at the bike).
+Open now: task 1 (about 40 minutes at the bike).
 Tasks 2 and 3 can wait, or be left out.
 Done: the arrow test. The app now knows every arrow of your dash.
 
-You need: your Yezdi Adventure and your Galaxy M31 with Yezdi Connect 0.9.1 or
-newer.
+You need: your Yezdi Adventure and your Galaxy M31 with Yezdi Connect 1.0.0 or
+newer. Charge the phone before you go, but don't charge it while you ride.
 
 
 ------------------------------------------------------------
-TASK 1 - One visit to your bike  (about 30 minutes)
+TASK 1 - One visit to your bike  (about 40 minutes)
 ------------------------------------------------------------
 
 First force-stop the official Jawa/Yezdi app:
@@ -27,19 +27,33 @@ A. BIKE TEST, PARKED  (about 10 minutes)
 5. Take a PHOTO of the dash with traction control off, and one with it on.
 6. "Stop & share": send me the file.
 
-B. RIDE WITH THE NEW ARROWS  (about 15 minutes)
+B. TWO SHORT RIDES  (about 25 minutes)
+You ride to a place and back again, once with the map and once with the dark
+phone. The app notes what each ride used of your battery.
+
+THERE, WITH THE MAP
 1. Map tab: type a place you know, with a few turns in town and a big road on
    the way. Pick a suggestion, tap "Start". The recording starts by itself.
    Google Maps opens for a few seconds, then our app comes back.
-2. Ride. The dash should show the turns, the time and your signal bars. A new
+2. Tap "Keep the map". Is the phone dark already? Tap it once, then the button
+   is there.
+3. Ride. The dash should show the turns, the time and your signal bars. A new
    kind of turn shows only its distance the first time.
-3. When you arrive, the dash shows the destination flag for half a minute.
+4. When you arrive, the dash shows the destination flag for half a minute.
    Take a PHOTO of it. Leave the ignition ON for ten more seconds, then
    Map tab -> "Stop ride".
-4. Is there a card "New turns from Google Maps" on the Map tab? Tap "Show me"
+5. Is there a card "New turns from Google Maps" on the Map tab? Tap "Show me"
    and tell the app which way each arrow goes.
-5. Ignition off. Walk a few steps away and tap "My bike" on the Map tab:
-   Google Maps should show the way back.
+
+BACK, WITH THE DARK PHONE
+6. Start the way back like the way there. When our app is back, tap "Rest
+   between turns".
+7. Ride. On long roads the phone is almost black. About 30 seconds before a
+   turn it should light up with a big arrow. Tap it once on the way: the map
+   comes for 20 seconds. Note what you don't like: too early, too late, too
+   dark?
+8. Stop the ride as in step 4. Ignition off. Walk a few steps away and tap "My
+   bike" on the Map tab: Google Maps should show the way back.
 
 C. YOUR OWNER'S MANUAL
 Take PHOTOS of three pages: warning lamps, service table, tyre pressures.
@@ -47,8 +61,8 @@ Take PHOTOS of three pages: warning lamps, service table, tyre pressures.
 SEND ME:
   - the file of the bike test
   - the photos
-  - Setup tab -> Share diagnostics. Google's small pictures are in it, so
-    that the next version knows them from the start.
+  - Setup tab -> Share diagnostics. Google's small pictures and the battery
+    use of both rides are in it. Share it before you close the app.
   - what looked wrong, if anything
 
 

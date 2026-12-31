@@ -15,8 +15,10 @@ A light, clean Android companion app for Yezdi motorcycles, built on **Google Ma
   connected, **My bike** on the Map tab opens walking directions back to it in Google Maps.
 - **Navigate**: **Start** begins recording the ride, opens Google Maps for a moment and then lets it
   guide you in the background, in two-wheeler mode and around traffic. The app comes back to the
-  front by itself and shows its own map with your way, the next turn, what is left of the trip, and
-  **End**.
+  front by itself. Between two turns the phone rests, almost black. About 30 seconds before a turn it
+  lights up with a large arrow, and the edge of the screen shines on the side of the turn. A tap brings
+  the map with your way, what is left of the trip and **End** for 20 seconds; **Keep the map** makes it
+  stay. If the dash isn't connected, the phone doesn't rest.
 - **On the bike's dash**: while Google Maps navigates, the app reads its next turn from the
   notification's words or its turn picture, connects to the paired bike by itself and shows arrow,
   distance and remaining km on the dash. It learns Google's turn pictures from Google's own words
@@ -40,6 +42,9 @@ A light, clean Android companion app for Yezdi motorcycles, built on **Google Ma
   The numbers come from the **bike's own Bluetooth**, without an adapter: speed and revs every second,
   the others when the bike sends them. The gear shows once the bike has proven to tell it at once.
   Exact economy comes from a fill-up log (full tank to full tank); you can delete the newest one.
+- **Light on the battery**: while the phone rests, nothing draws the map. GPS only looks once a minute
+  when you've been off the bike for 5 minutes, also if you forget to stop a ride. The app asks the bike
+  only while you look at the Bike tab. What a ride used of your phone's battery is in the diagnostics.
 - **Fault codes** (optional): with a Bluetooth OBD-2 adapter in the bike's diagnostic port, the app
   reads them by itself and describes them in plain English. It then also shows engine temperature
   and an estimate of the fuel economy. It never clears codes or changes anything on the bike.
@@ -49,8 +54,8 @@ A light, clean Android companion app for Yezdi motorcycles, built on **Google Ma
 - **Maps without network**: Google Maps can also guide you in areas you've downloaded; the Setup tab
   shows how. Google doesn't allow other apps to store its map.
 - **Share diagnostics** (Setup tab): one tap sends a text report with the Google Maps turn texts
-  and small turn pictures the app saw, the bike's numbers next to the GPS speed of a ride, the OBD
-  adapter conversation, and any crash details. Caller and sender names are never included.
+  and small turn pictures the app saw, the bike's numbers next to the GPS speed of a ride, what the
+  ride used of your phone's battery, the OBD adapter conversation, and any crash details. Caller and sender names are never included.
 
 Going to test with the bike? Follow [docs/BIKE-DAY-CHECKLIST.txt](docs/BIKE-DAY-CHECKLIST.txt).
 
@@ -72,7 +77,9 @@ and what you type when you look for a place, as in Google Maps itself.
   <img src="docs/screenshots/3g-not-connected.png" width="200" alt="Bike tab, not connected">
   <img src="docs/screenshots/3j-parked-fuel.png" width="200" alt="Parked check-up, fuel economy">
   <img src="docs/screenshots/1i-suggestions.png" width="200" alt="Map tab, places suggested while typing">
-  <img src="docs/screenshots/1g-riding.png" width="200" alt="Map tab while Google Maps navigates">
+  <img src="docs/screenshots/8a-turn-rest.png" width="200" alt="The phone rests on a long road">
+  <img src="docs/screenshots/8c-turn-now.png" width="200" alt="Large arrow about 30 seconds before a turn">
+  <img src="docs/screenshots/1g-riding.png" width="200" alt="Map tab while Google Maps navigates, after a tap">
   <img src="docs/screenshots/2-rides.png" width="200" alt="Rides tab">
   <img src="docs/screenshots/4-setup.png" width="200" alt="Setup tab">
   <img src="docs/screenshots/6b-recorder.png" width="200" alt="Bike data recorder">
@@ -116,7 +123,9 @@ To update later: Setup tab → Look for a new version. Or open the same link aga
 | Riding view (rev strip, large speed) | ✅ |
 | Bike data recorder | ✅ tried on the bike |
 | Share diagnostics + crash reports | ✅ |
-| Suggestions while typing; riding with our map | ✅ not yet tried on a real phone |
+| Suggestions while typing | ✅ not yet tried on a real phone |
+| Riding with our map | ✅ |
+| Phone rests between two turns, GPS rests off the bike | ✅ real ride pending |
 | The bike's own numbers over its Bluetooth | ✅ built from a recording; real-bike test pending |
 | Turn arrows on the dash | ✅ all arrows tried on a Yezdi Adventure |
 | Clock and signal bars on the dash | ✅ real-bike test pending |

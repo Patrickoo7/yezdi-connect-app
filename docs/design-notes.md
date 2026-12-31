@@ -15,6 +15,7 @@ visual style was reused. No code, images, logos or text were copied.
 | outlineVariant | `#1A1F29` | dividers |
 | text | `#F3F4F6` | primary text |
 | muted | `#949BA6` | secondary text, section labels, inactive icons, outlines of buttons |
+| dim | `#5B616C` | the next turn while the phone rests, nothing else |
 | accent | `#F4C414` | primary buttons, active tab, highlights, the line of the ride on the map |
 | onAccent | `#060709` | text on accent |
 | ok | `#2EC971` | "connected", "allowed" |
@@ -45,7 +46,8 @@ System sans (Roboto on Android). Rough scale at the M31's width (unit ≈ 15 sp)
 ## Layout patterns
 
 - Top bar: wordmark on the left. A full-width status strip sits under it only when there is
-  something to say (e.g. connected, connecting, not connected). Sideways, both are hidden.
+  something to say (e.g. connected, connecting, not connected). Sideways, both are hidden. While the
+  phone shows only the next turn, there are no bars at all.
 - Screen header: big uppercase title + muted subtitle.
 - Stats: two-column grid of tiles (big number, small label).
 - Primary action: full-width accent button.
@@ -53,6 +55,29 @@ System sans (Roboto on Android). Rough scale at the M31's width (unit ≈ 15 sp)
 - Bottom navigation: a floating bar with icon + label; the active tab gets an accent icon/label and a
   tinted pill. While the keyboard is open the bar is gone, so that the places to choose from have its
   room.
+
+## While Google Maps guides
+
+The dash already shows the next turn. So the Map tab shows only what helps right now, and as little of
+it as possible (`nav/RideScreens.kt` decides, `ui/TurnView.kt` draws):
+
+| | When | What |
+|---|---|---|
+| rest | the dash shows the turn, and it is far and not new, or the bike has stood for a minute | symbol, distance and road, small and dim, at 10 % brightness |
+| later | the step is new (8 seconds), or the dash isn't connected | large white arrow, distance, road, rest of the trip |
+| now | 200 m or 30 seconds before the turn | the same in yellow, and the edge on the side of the turn lights up |
+| map | for 20 seconds after a touch, with "Keep the map", and near a turn whose direction the app doesn't know | the app as usual |
+
+- **White means later, yellow means now.** The lit edge is seen without looking at the phone.
+- **Black counts, not only dark:** on this screen, black dots are switched off. At rest the phone gives
+  off less than half a percent of the light of a white screen, and a test watches that.
+- **Nothing moves.** No fading, no countdown: each would draw 60 pictures a second. For the same reason
+  the rev strip jumps from value to value.
+- **All sizes are fixed** (distance 80 dp, road 32, rest of the trip 20, hint 18; at rest 44 and 18). They
+  are large already, and with the phone's largest letters the arrow would have no room left.
+- The whole screen is one button: a glove can't miss it.
+- Without the dash the phone never rests, and the status strip says why.
+- Once a turn is near, the screen stays awake until the next step, also when the rider brakes.
 
 ## Bike tab
 
@@ -129,8 +154,8 @@ So showing a turn takes priority over everything else:
   sending signal bars wait their turn behind it.
 - The clock and all three turn messages go out under one lock, so a read or a signal update cannot
   slip between them; a turn waits for at most one already-running request.
-- While navigating with the map (unless the Bike tab is open), the app doesn't ask for the slow values
-  by itself. Only when the bike sends one, it reads that address once, for the bytes that the message
+- The app only asks for the slow values while the Bike tab is open. Otherwise it listens, which also
+  costs less. Only when the bike sends one, it reads that address once, for the bytes that the message
   leaves out: the bike has just proven to be there.
 - If two connections in a row end because the bike left a subscription or read unanswered during
   navigation, the app stops asking for the bike's own numbers until navigation ends.

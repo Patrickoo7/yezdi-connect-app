@@ -1,7 +1,7 @@
 YEZDI CONNECT - BIKE-DAY CHECKLIST
 ==================================
 
-For app version 0.9.1. Tick each box as you go; "(optional)" items can be
+For app version 1.0.0. Tick each box as you go; "(optional)" items can be
 skipped. More detailed steps are in docs/YOUR-TASKS.txt.
 
 
@@ -9,7 +9,7 @@ A. BEFORE YOU GO  (at home, on Wi-Fi)
 ------------------------------------------------------------
 
 [ ] 1. GitHub: publish this version, so the install link in the README works.
-       Releases -> Draft a new release -> tag v0.9.1 -> attach the
+       Releases -> Draft a new release -> tag v1.0.0 -> attach the
        yezdi-connect.apk I sent (keep that exact file name) -> leave
        "pre-release" UNTICKED -> Publish.  (Details: docs/RELEASING.txt)
 
@@ -82,10 +82,11 @@ B. AT THE BIKE  (in this order)
 [ ] 4. Take a photo of the dash with traction control off, and one with it
        on. Then tap "Stop & share" and send me the file.
 
-[ ] 5. Ride with the new arrows (about 15 minutes): Map tab -> type a place
+[ ] 5. Ride there with the map (about 10 minutes): Map tab -> type a place
        you know, with a few turns in town and a big road on the way. Pick a
        suggestion, tap "Start" (the recording starts by itself; Google Maps
-       opens for a few seconds, then our app comes back).
+       opens for a few seconds, then our app comes back). Then tap "Keep the
+       map" (if the phone is dark already, tap it once first).
 
 [ ] 6. Ride: the dash should show the turns, the time and your signal bars. A
        new kind of turn shows only its distance the first time.
@@ -97,14 +98,19 @@ B. AT THE BIKE  (in this order)
 [ ] 8. Is there a card "New turns from Google Maps" on the Map tab? Tap
        "Show me" and tell the app which way each arrow goes.
 
-[ ] 9. Ignition off. Walk a few steps away and tap "My bike" on the Map tab:
-       Google Maps should show the way back.
+[ ] 9. Ride back with the dark phone, not charging: start the way back, then
+       tap "Rest between turns". The phone should be almost black on long
+       roads and light up about 30 seconds before each turn. Tap it once on
+       the way: the map comes for 20 seconds. Stop the ride at the end.
 
-[ ] 10. Owner's manual: take photos of three pages (warning lamps, service
+[ ] 10. Ignition off. Walk a few steps away and tap "My bike" on the Map tab:
+        Google Maps should show the way back.
+
+[ ] 11. Owner's manual: take photos of three pages (warning lamps, service
         table, tyre pressures).
 
-[ ] 11. Setup tab -> Share diagnostics. Google's small pictures are in it, so
-        that the next version knows them from the start.
+[ ] 12. Setup tab -> Share diagnostics, before you close the app. Google's
+        small pictures and the battery use of both rides are in it.
 
 If something fails, don't retry many times: tap Share diagnostics on the
 Setup tab and send me the file.
