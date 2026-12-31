@@ -144,8 +144,8 @@ class ArrowTestTest {
     }
 
     @Test fun `while Google Maps navigates there is no arrow test`() {
-        NavigationState.update(ManeuverParser.parse("350 m", "Turn left onto MG Road"))
         openBikeTab()
+        compose.runOnUiThread { NavigationState.update(ManeuverParser.parse("350 m", "Turn left onto MG Road")) }
         tap("Test the arrows")
         see("Stop the navigation in Google Maps first.")
         bikeAnswers()

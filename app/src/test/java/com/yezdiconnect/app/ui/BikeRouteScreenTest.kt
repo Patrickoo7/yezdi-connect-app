@@ -224,6 +224,7 @@ class BikeRouteScreenTest {
         gone("Start ride")
         // None of them is the right one, so I start in Google Maps by hand.
         googleMapsSays("350 m", "Turn left onto MG Road")
+        tapForTheMap()
         shows("Start ride")
         compose.runOnUiThread { NavigationState.update(null) }
         compose.waitForIdle()
@@ -349,6 +350,12 @@ class BikeRouteScreenTest {
         compose.waitForIdle()
     }
 
+    /** While Google Maps guides, the phone shows only the next turn until a tap. */
+    private fun tapForTheMap() {
+        compose.onNodeWithText("Tap for the map", substring = true).performClick()
+        compose.waitForIdle()
+    }
+
     private fun pageLoaded() = compose.runOnUiThread { shadowOf(webView()!!).webViewClient.onPageFinished(webView(), "") }
 
     private fun screenStaysOn(v: View = compose.activity.window.decorView): Boolean =
@@ -386,6 +393,7 @@ class BikeRouteScreenTest {
     fun `riding with the phone sideways`() {
         compose.setContent { YezdiAppUi(app) }
         googleMapsSays("1.2 km", "At the roundabout, take the 2nd exit onto Jangli Maharaj Road")
+        tapForTheMap()
         shows("1.2 km", "At the roundabout, take the 2nd exit onto Jangli Maharaj Road", "End")
         compose.onNode(isRoot()).captureRoboImage("build/screenshots/1h-riding-sideways.png")
     }
@@ -413,6 +421,7 @@ class BikeRouteScreenTest {
     @Test fun `End presses Google Maps' own button, or opens Google Maps if there is none`() {
         compose.setContent { YezdiAppUi(app) }
         googleMapsSays("350 m", "Turn left", PendingIntent.getBroadcast(app, 0, Intent("exit"), PendingIntent.FLAG_IMMUTABLE))
+        tapForTheMap()
         compose.onNodeWithText("End").performClick()
         compose.waitForIdle()
         assertEquals(listOf("exit"), shadowOf(app).broadcastIntents.map { it.action }.filter { it == "exit" })

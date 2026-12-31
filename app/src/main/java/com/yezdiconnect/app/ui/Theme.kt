@@ -25,6 +25,7 @@ object YezdiColors {
     val OutlineVariant = Color(0xFF1A1F29)
     val Text = Color(0xFFF3F4F6)
     val Muted = Color(0xFF949BA6)
+    val Dim = Color(0xFF5B616C)
     val Accent = Color(0xFFF4C414)
     /** Text on [Accent]: pure obsidian, for crisp daylight contrast (~12:1 indoors, ~2.7:1 outdoors). */
     val OnAccent = Color(0xFF060709)

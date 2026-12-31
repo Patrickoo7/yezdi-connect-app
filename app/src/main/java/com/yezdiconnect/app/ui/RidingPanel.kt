@@ -327,7 +327,7 @@ fun ReadingRow(r: Reading, modifier: Modifier = Modifier, size: TextUnit = 28.sp
 
 /** A text size that ignores the phone's font setting, for what is drawn to fit the screen. */
 @Composable
-private fun Dp.fixed(): TextUnit = with(LocalDensity.current) { toSp() }
+internal fun Dp.fixed(): TextUnit = with(LocalDensity.current) { toSp() }
 
 @Composable
 private fun fixedStyle(size: Dp) = TextStyle(fontSize = size.fixed(), lineHeight = 1.2.em)

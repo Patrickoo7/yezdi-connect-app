@@ -79,7 +79,7 @@ import com.yezdiconnect.app.rides.Seen
 private const val DOUBLE_TAP_MS = 1_000L
 
 @Composable
-fun MapScreen(app: YezdiApp, liveMap: KeptMap = rememberMap()) {
+fun MapScreen(app: YezdiApp, liveMap: KeptMap = rememberMap(), wish: MapWish = rememberMapWish()) {
     val context = LocalContext.current
     var hasLocation by remember { mutableStateOf(Permissions.hasLocation(context)) }
     // Permission may be granted in system settings while the app was in the background.
@@ -199,6 +199,9 @@ fun MapScreen(app: YezdiApp, liveMap: KeptMap = rememberMap()) {
                     ) { Text(stringResource(R.string.stop_ride)) }
                 }
             }
+            if (navigating) {
+                SecondaryButton(stringResource(if (wish.keepsMap) R.string.map_rest else R.string.map_keep), { wish.keepMap(!wish.keepsMap) }, Modifier.padding(top = 12.dp))
+            }
         }
     }
 
@@ -248,7 +251,7 @@ fun MapScreen(app: YezdiApp, liveMap: KeptMap = rememberMap()) {
     }
 
     // Nobody can tap a phone on the handlebar all the time.
-    val awake = if (navigating) Modifier.keepScreenOn() else Modifier
+    val awake = (if (navigating) Modifier.keepScreenOn() else Modifier).onTouch(wish::touch)
     if (isSideways()) {
         MapBesideCards(map, awake) {
             directions()

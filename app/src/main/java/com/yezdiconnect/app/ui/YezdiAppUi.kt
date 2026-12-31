@@ -62,6 +62,8 @@ import com.yezdiconnect.app.R
 import com.yezdiconnect.app.YezdiApp
 import com.yezdiconnect.app.bike.RecorderState
 import com.yezdiconnect.app.dash.DashState
+import com.yezdiconnect.app.nav.NavigationState
+import com.yezdiconnect.app.nav.RideScreen
 import com.yezdiconnect.app.obd.ObdState
 
 private const val RECORDER_ROUTE = "recorder"
@@ -78,6 +80,11 @@ fun YezdiAppUi(app: YezdiApp) {
     YezdiTheme {
         val nav = rememberNavController()
         val liveMap = rememberMap()
+        val wish = rememberMapWish()
+        val screen by rideScreen(app, wish)
+        val dash by app.dash.state.collectAsStateWithLifecycle()
+        val turn by NavigationState.maneuver.collectAsStateWithLifecycle()
+        val words by NavigationState.words.collectAsStateWithLifecycle()
         val backStack by nav.currentBackStackEntryAsState()
         // Inner screens are not nested under their tab's route, so name their tab here.
         val route = backStack?.destination?.route
@@ -86,6 +93,8 @@ fun YezdiAppUi(app: YezdiApp) {
             RECORDER_ROUTE -> Tab.Bike
             else -> Tab.entries.find { it.route == route }
         }
+        // Only the next turn: the bars would be the brightest thing on the screen.
+        val bare = currentTab == Tab.Map && screen != RideScreen.MAP
         fun open(tab: Tab) = nav.navigate(tab.route) {
             popUpTo(nav.graph.findStartDestination().id) { saveState = true }
             launchSingleTop = true
@@ -95,20 +104,21 @@ fun YezdiAppUi(app: YezdiApp) {
             containerColor = YezdiColors.Background,
             contentWindowInsets = WindowInsets(0.dp),
             topBar = {
-                Column(Modifier.fillMaxWidth().statusBarsPadding()) {
+                // Without the dash, the rider should know why the phone doesn't rest.
+                if (!bare || dash != DashState.Connected) Column(Modifier.fillMaxWidth().statusBarsPadding()) {
                     // Sideways, the content needs all of the height.
                     if (!isSideways()) {
-                        Wordmark(Modifier.padding(horizontal = 16.dp, vertical = 14.dp))
+                        if (!bare) Wordmark(Modifier.padding(horizontal = 16.dp, vertical = 14.dp))
                         StatusStrip(app, route)
                     }
                 }
             },
             bottomBar = {
-                // On top of the keyboard it would only take room from the places to choose from.
-                if (WindowInsets.ime.getBottom(LocalDensity.current) > 0) {
-                    Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.safeDrawing))
-                } else {
-                    FloatingNavDock(
+                when {
+                    bare -> {}
+                    // On top of the keyboard it would only take room from the places to choose from.
+                    WindowInsets.ime.getBottom(LocalDensity.current) > 0 -> Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.safeDrawing))
+                    else -> FloatingNavDock(
                         currentTab = currentTab,
                         onSelect = { tab ->
                             // Tapping the tab you are in goes to its first screen.
@@ -119,7 +129,10 @@ fun YezdiAppUi(app: YezdiApp) {
             },
         ) { padding ->
             NavHost(nav, startDestination = Tab.Map.route, modifier = Modifier.padding(padding)) {
-                composable(Tab.Map.route) { ClearOfSides { MapScreen(app, liveMap) } }
+                composable(Tab.Map.route) {
+                    if (screen == RideScreen.MAP) ClearOfSides { MapScreen(app, liveMap, wish) }
+                    else TurnView(screen, turn, words, onTap = wish::touch)
+                }
                 composable(Tab.Rides.route) { ClearOfSides { RidesScreen(app, onOpen = { id -> nav.navigate("ride/$id") }) } }
                 composable(
                     "ride/{id}",

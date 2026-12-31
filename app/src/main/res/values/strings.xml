@@ -400,4 +400,8 @@
     <string name="update_problem_stopped">Android stopped the update. If it was Google Play Protect: pause its scan in the Play Store, tap Update again, then switch the scan back on.</string>
     <string name="update_problem_space">Your phone doesn\'t have enough free space for the update.</string>
     <string name="update_problem_refused">Android didn\'t accept this version. Share diagnostics shows why.</string>
+    <string name="turn_tap">Tap for the map</string>
+    <string name="turn_show_map">Show the map</string>
+    <string name="map_keep">Keep the map</string>
+    <string name="map_rest">Rest between turns</string>
 </resources>
