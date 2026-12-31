@@ -165,8 +165,9 @@ fun RideDetailScreen(app: YezdiApp, rideId: Long, onDeleted: () -> Unit, onFollo
     }
     if (confirmDelete) {
         ConfirmDelete(stringResource(R.string.ride_delete_title), stringResource(R.string.ride_delete_body), onDismiss = { confirmDelete = false }) {
-            app.appScope.launch { dao.delete(rideId) }
+            // First off the map: once it is deleted, nothing tells any more which ride it was.
             if (app.followedRide.value?.startedAt == ride?.startedAt) app.followedRide.value = null
+            app.appScope.launch { dao.delete(rideId) }
             onDeleted()
         }
     }
