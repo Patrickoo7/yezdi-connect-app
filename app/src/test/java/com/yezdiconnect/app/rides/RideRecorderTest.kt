@@ -115,6 +115,7 @@ class RideRecorderTest {
         assertNull(live.speedKmh)
         assertEquals(100.0, live.distanceMeters, 1.0)
         assertEquals(40.0, live.maxSpeedKmh, 0.0)
+        assertTrue(recorder.stop(time(2)))
         assertEquals(listOf(40.0, 0.0), dao.points(live.rideId).first().map { it.speedKmh })
     }
 
@@ -148,7 +149,6 @@ class RideRecorderTest {
         assertEquals(0.0, underRoof.maxSpeedKmh, 0.0)
         assertEquals(0.0, underRoof.speedKmh!!, 0.0)
         assertEquals(1, underRoof.path.size)
-        assertEquals(listOf(0.0), dao.points(underRoof.rideId).first().map { it.speedKmh })
         assertFalse(recorder.stop(time(5)))
 
         // Without bikeKmh everything stays as it is.
@@ -171,31 +171,69 @@ class RideRecorderTest {
         assertEquals(40.0, before.maxSpeedKmh, 0.0)
     }
 
-    @Test fun `a point that is still being saved when a short ride is deleted can't crash the app`() = runBlocking {
+    @Test(timeout = 10_000) fun `a point that is still being saved when a short ride is deleted can't crash the app`() = runBlocking {
         val inserting = CompletableDeferred<Unit>()
         val gate = CompletableDeferred<Unit>()
         val slowDao = object : RideDao by dao {
-            override suspend fun insertPoint(point: RidePoint) {
+            override suspend fun insertPoint(vararg points: RidePoint) {
                 inserting.complete(Unit)
                 gate.await()
-                dao.insertPoint(point)
+                dao.insertPoint(*points)
             }
         }
         val slow = RideRecorder(slowDao)
         slow.start(time(0))
         val id = slow.live.value!!.rideId
-        val saving = launch { slow.onLocation(time(0), lat(0), 73.85, 0.0, 5f) }
+        val saving = launch { repeat(RideRecorder.PACKET) { slow.onLocation(time(0) + it * 1_000L, lat(0) + it * 0.00005, 73.85, 20.0, 5f) } }
         inserting.await()
         val stopping = launch { slow.stop(time(1)) }
         withTimeoutOrNull(100) { stopping.join() }
         // A second fix arriving while stop() waits for the lock must not insert after the ride is gone either.
-        val late = launch { slow.onLocation(time(0) + 2_000L, lat(0) + 0.0001, 73.85, 20.0, 5f) }
+        val late = launch { slow.onLocation(time(0) + 20_000L, lat(0) + 0.0008, 73.85, 20.0, 5f) }
         yield()
         gate.complete(Unit)
         saving.join()
         stopping.join()
         late.join()
         assertNull(dao.ride(id))
+    }
+
+    @Test fun `points are saved in packets, and the rest when the ride ends`() = runBlocking {
+        recorder.start(time(0))
+        val id = recorder.live.value!!.rideId
+        for (i in 0 until RideRecorder.PACKET - 1) recorder.onLocation(time(i), lat(i), 73.85, 30.0, 5f, bikeKmh = 41)
+        assertEquals(0, dao.points(id).first().size)
+        fix(RideRecorder.PACKET - 1, 41.0)
+        assertEquals("the bike's own speed", List(RideRecorder.PACKET) { 41.0 }, dao.points(id).first().map { it.speedKmh })
+        fix(RideRecorder.PACKET, 30.0)
+        assertTrue(recorder.stop(time(RideRecorder.PACKET + 1)))
+        assertEquals(RideRecorder.PACKET + 1, dao.points(id).first().size)
+    }
+
+    @Test(timeout = 10_000) fun `a position that comes while a ride is being saved gets into no ride`() = runBlocking {
+        val saving = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        val slowDao = object : RideDao by dao {
+            override suspend fun insertPoint(vararg points: RidePoint) {
+                saving.complete(Unit)
+                gate.await()
+                dao.insertPoint(*points)
+            }
+        }
+        val slow = RideRecorder(slowDao)
+        slow.start(time(0))
+        slow.onLocation(time(0), lat(0), 73.85, 30.0, 5f)
+        val stopping = launch { slow.stop(time(1)) }
+        saving.await()
+        slow.onLocation(time(0) + 2_000L, lat(0) + 0.0002, 73.85, 30.0, 5f)
+        gate.complete(Unit)
+        stopping.join()
+
+        slow.start(time(2))
+        val next = slow.live.value!!.rideId
+        for (i in 2..4) slow.onLocation(time(i), lat(i), 73.85, 30.0, 5f)
+        assertTrue(slow.stop(time(5)))
+        assertEquals(listOf(time(2), time(3), time(4)), dao.points(next).first().map { it.time })
     }
 
     @Test fun `a walk after parking isn't part of a ride that ends by itself`() = runBlocking {

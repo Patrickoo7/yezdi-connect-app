@@ -42,6 +42,9 @@ class RideRecorder(private val dao: RideDao) {
 
     private var lastAccepted: RidePoint? = null
 
+    /** Points that aren't in the database yet. If Android closes the app, a ride loses these last seconds. */
+    private val unsaved = mutableListOf<RidePoint>()
+
     /** Of the ride being recorded, or else of the last one. */
     var gpsPace = GpsPace()
         private set
@@ -109,7 +112,8 @@ class RideRecorder(private val dao: RideDao) {
             // Update before the (suspending) insert, so a fix arriving meanwhile measures from this one.
             lastAccepted = point
             // Short rides are deleted in stop(); inserting a point after that fails the foreign key.
-            mutex.withLock { if (_live.value?.rideId == live.rideId) dao.insertPoint(point) }
+            unsaved += point
+            if (unsaved.size >= PACKET) mutex.withLock { if (_live.value?.rideId == live.rideId) saveUnsaved() }
         }
     }
 
@@ -121,6 +125,7 @@ class RideRecorder(private val dao: RideDao) {
         val live = _live.value ?: return@withLock true
         _live.value = null
         lastAccepted = null
+        saveUnsaved()
         save(Ride(live.rideId, live.startedAt, now, live.distanceMeters, live.maxSpeedKmh))
     }
 
@@ -130,6 +135,7 @@ class RideRecorder(private val dao: RideDao) {
         _live.value = null
         lastAccepted = null
         val end = rode?.time ?: live.startedAt
+        saveUnsaved()
         dao.deletePointsAfter(live.rideId, end)
         saveFromPoints(Ride(live.rideId, live.startedAt), endedAt = end)
     }
@@ -158,6 +164,12 @@ class RideRecorder(private val dao: RideDao) {
         )
     }
 
+    private suspend fun saveUnsaved() {
+        val points = unsaved.toTypedArray()
+        unsaved.clear()
+        dao.insertPoint(*points)
+    }
+
     /** Keeps a ride, or removes it when it is too short to be one. */
     private suspend fun save(ride: Ride): Boolean {
         val keep = ride.distanceMeters >= MIN_RIDE_METERS
@@ -167,6 +179,8 @@ class RideRecorder(private val dao: RideDao) {
 
     companion object {
         const val MIN_RIDE_METERS = 100.0
+        /** About 15 seconds of riding. */
+        const val PACKET = 15
         private const val STANDING_KMH = 2.0
         private const val RIDING_KMH = 10.0
     }

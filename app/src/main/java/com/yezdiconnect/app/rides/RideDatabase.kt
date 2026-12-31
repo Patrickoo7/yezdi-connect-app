@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.Flow
 interface RideDao {
     @Insert suspend fun insert(ride: Ride): Long
     @Update suspend fun update(ride: Ride)
-    @Insert suspend fun insertPoint(point: RidePoint)
+    @Insert suspend fun insertPoint(vararg points: RidePoint)
 
     @Query("SELECT * FROM rides WHERE id = :id") suspend fun ride(id: Long): Ride?
     @Query("SELECT * FROM rides WHERE endedAt IS NOT NULL ORDER BY startedAt DESC") fun finishedRides(): Flow<List<Ride>>
