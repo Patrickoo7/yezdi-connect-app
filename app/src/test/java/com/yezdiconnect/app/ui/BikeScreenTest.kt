@@ -185,6 +185,22 @@ class BikeScreenTest {
         assertTrue("moved right: $at", at[0] < at[1] && at[1] < at[2])
     }
 
+    @Test fun `the needle jumps to a new value, without 15 frames in between`() {
+        var rpm by mutableStateOf(2_000.0)
+        compose.setContent { Panel(speed = 40.0, rpm = rpm) }
+        compose.mainClock.autoAdvance = false
+        val before = needleCentre()
+        rpm = 6_000.0
+        compose.waitForIdle()
+        repeat(2) { compose.mainClock.advanceTimeByFrame() }
+        compose.waitForIdle()
+        val soon = needleCentre()
+        assertTrue(soon > before)
+        compose.mainClock.advanceTimeBy(500)
+        compose.waitForIdle()
+        assertEquals(needleCentre(), soon, 0f)
+    }
+
     @Test fun `revs in the red zone fill red`() {
         var rpm by mutableStateOf(7_900.0)
         compose.setContent { Panel(speed = 0.0, rpm = rpm) }

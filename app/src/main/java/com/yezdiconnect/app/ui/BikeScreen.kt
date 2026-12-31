@@ -173,7 +173,7 @@ private fun RidingView(state: ObdState, live: ObdLive?, moving: ObdLive?, bike: 
     val now by produceState(System.currentTimeMillis()) {
         while (true) {
             value = System.currentTimeMillis()
-            delay(1_000)
+            delay(10_000)
         }
     }
     // Every start pulls the voltage down for a few seconds, so a battery problem has to last before it is worth a look.

@@ -1,7 +1,5 @@
 package com.yezdiconnect.app.ui
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -141,14 +139,13 @@ private object SpeedInTheMiddle : Arrangement.Vertical {
  */
 @Composable
 private fun RevStrip(rpm: Double?, left: Dp, right: Dp) {
-    val needle = rpm?.let { animateFloatAsState((it / BikeCheck.MAX_RPM).coerceIn(0.0, 1.0).toFloat(), tween(250), label = "revs") }
+    val at = rpm?.let { (it / BikeCheck.MAX_RPM).coerceIn(0.0, 1.0).toFloat() }
     val spoken = rpm?.let { stringResource(R.string.revs_spoken, String.format(Locale.ROOT, "%,d", (it / 100).roundToInt() * 100)) }
     val unit = stringResource(R.string.revs_unit)
     val texts = rememberTextMeasurer(cacheSize = 11)
     val numeral = fixedStyle(20.dp).copy(fontFamily = InstrumentFont)
     val small = fixedStyle(12.dp)
     Canvas(Modifier.fillMaxWidth().height(STRIP_HEIGHT).semantics { if (spoken != null) contentDescription = spoken }) {
-        val at = needle?.value
         val halfDigit = 20.dp.toPx() * DIGIT_WIDTH / 2
         val zero = left.toPx() + halfDigit
         val nine = size.width - right.toPx() - halfDigit
