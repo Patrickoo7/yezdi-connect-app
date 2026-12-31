@@ -309,6 +309,7 @@ class SavedTripsScreenTest {
         tap("Ride it again")
         waitFor("Your ride of")
         tap("Rides")
+        waitFor("Delete ride")
         tap("Delete ride")
         tap("Delete")
         tap("Map")
