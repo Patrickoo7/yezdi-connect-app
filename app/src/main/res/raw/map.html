@@ -20,11 +20,11 @@
   </svg>
 </button>
 <script>
-  // MapArea.kt fills in the words between % signs, and calls add(), clear(), guide(), show(), pick(), hide() and locate().
+  // MapArea.kt fills in the words between % signs, and calls add(), clear(), guide(), show(), pick(), hide(), locate() and unlocate().
   const LIVE = %LIVE%;
   const button = document.getElementById('center');
   const route = [];
-  let map, line, dot, here, follow = true, watch;
+  let map, line, dot, here, follow = true, watch, locates = false;
   let ways = [], riding = false, off = 0, goal, traffic, later;
   let old = [], past, flag;
 
@@ -45,7 +45,8 @@
   function draw(more) {
     for (const p of more) line.getPath().push(new google.maps.LatLng(p));
     if (!route.length) return;
-    if (LIVE) return moveTo(route[route.length - 1]);
+    // The last three tell at once whether the rider has left the way, also when the map was hidden.
+    if (LIVE) return more.slice(-3).forEach(p => moveTo(p));
     fit(route);
   }
 
@@ -128,13 +129,20 @@
 
   /** Asks for the rider's position. Called again if location is allowed after the page has loaded. */
   function locate() {
-    if (!LIVE || !map) return;
+    locates = true;
+    if (!map) return;
     if (watch != null) navigator.geolocation.clearWatch(watch);
-    // While a ride is recorded, its own GPS moves the dot.
     watch = navigator.geolocation.watchPosition(
-      p => { if (!route.length) moveTo({ lat: p.coords.latitude, lng: p.coords.longitude }, p.coords.accuracy < 50); },
+      p => moveTo({ lat: p.coords.latitude, lng: p.coords.longitude }, p.coords.accuracy < 50),
       () => {}, { enableHighAccuracy: true },
     );
+  }
+
+  /** While a ride is recorded, its own GPS moves the dot. A second search would only cost power. */
+  function unlocate() {
+    locates = false;
+    if (watch != null) navigator.geolocation.clearWatch(watch);
+    watch = null;
   }
 
   /** Google calls this once its script is there. */
@@ -170,7 +178,7 @@
     if (!LIVE) return;
     if (later) later();
     map.addListener('dragstart', () => { follow = false; });
-    locate();
+    if (locates) locate();
   }
 
   /** Google calls this when it refuses the key. WebMap.kt reads the reason from Google's own line before it. */

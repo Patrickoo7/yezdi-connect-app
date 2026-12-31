@@ -147,7 +147,7 @@ fun MapScreen(app: YezdiApp, liveMap: KeptMap = rememberMap()) {
             plan == null && navigating && way != null -> Ways(listOf(way.path), 0, riding = true)
             else -> null
         }
-        MapArea(app, live?.path.orEmpty(), live = true, modifier, ways, followed?.path.orEmpty(), app.routePlanner::leftTheLine, liveMap, hasLocation)
+        MapArea(app, live?.path.orEmpty(), live = true, modifier, ways, followed?.path.orEmpty(), app.routePlanner::leftTheLine, liveMap, hasLocation && live == null)
     }
     val directions = @Composable {
         if (navigating) {

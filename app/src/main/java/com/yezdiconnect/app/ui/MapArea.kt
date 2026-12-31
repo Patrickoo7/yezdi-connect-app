@@ -158,7 +158,7 @@ private class Sent(
     var first: Pair<Double, Double>? = null,
     var guide: List<Pair<Double, Double>> = emptyList(),
     var ways: Ways? = null,
-    var located: Boolean = true,
+    var located: Boolean = false,
 )
 
 private fun List<Pair<Double, Double>>.js() = joinToString(",", "[", "]") { "[${it.first},${it.second}]" }
@@ -189,7 +189,9 @@ private fun WebMap(
             factory = { ctx ->
                 kept.take(page) {
                     WebView(ctx).apply {
-                        tag = Sent(located = located)
+                        tag = Sent()
+                        // While nobody sees the map, Android may take its memory back. It then loads anew.
+                        setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
                         layoutParams = LayoutParams(MATCH_PARENT, MATCH_PARENT) // or the page has no height
                         setBackgroundColor(YezdiColors.Background.toArgb())
                         settings.javaScriptEnabled = true
@@ -229,6 +231,8 @@ private fun WebMap(
                 if (kept.ready) {
                     val sent = view.tag as Sent
                     fun call(js: String) = view.evaluateJavascript(js, null)
+                    if (live && located != sent.located) call(if (located) "locate()" else "unlocate()")
+                    sent.located = located
                     if (sent.points > 0 && (route.size < sent.points || route.firstOrNull() != sent.first)) {
                         call("clear()")
                         sent.points = 0
@@ -248,8 +252,6 @@ private fun WebMap(
                         else -> call("show(${ways.paths.joinToString(",", "[", "]") { it.js() }},${ways.picked}${if (ways.riding) ",true" else ""})")
                     }
                     sent.ways = ways
-                    if (live && located && !sent.located) call("locate()")
-                    sent.located = located
                 }
             },
         )

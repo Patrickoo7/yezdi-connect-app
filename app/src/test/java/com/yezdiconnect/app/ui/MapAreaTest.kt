@@ -299,6 +299,23 @@ class MapAreaTest {
         assertEquals("locate()", shadowOf(first).lastEvaluatedJavascript)
     }
 
+    @Test fun `while a ride is recorded the map looks for no position of its own`() {
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+        app.mapKey.save(KEY)
+        open()
+        val map = web
+        val calls = (shadowOf(map) as RecordingWebView).calls
+        compose.runOnUiThread { shadowOf(map).webViewClient.onPageFinished(map, "") }
+        compose.waitForIdle()
+        assertEquals(listOf("locate()"), calls)
+        runBlocking { app.rideRecorder.start(1_000) }
+        compose.waitForIdle()
+        assertEquals(listOf("locate()", "unlocate()"), calls)
+        runBlocking { app.rideRecorder.stop(2_000) }
+        compose.waitForIdle()
+        assertEquals(listOf("locate()", "unlocate()", "locate()"), calls)
+    }
+
     @Test fun `the map of a finished ride goes with its screen`() {
         val ride = Ride(startedAt = 1_000, endedAt = 61_000, distanceMeters = 900.0, maxSpeedKmh = 60.0)
         runBlocking { app.database.rides().insert(ride) }
